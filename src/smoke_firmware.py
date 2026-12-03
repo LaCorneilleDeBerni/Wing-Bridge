@@ -338,6 +338,7 @@ def test_firmware_capture():
                "en cours, arrêt propre demandé sinon")
 
     _controle_messages_capture(fwc)
+    _controle_usbpcap_ambigu(fwc)
     _controle_assistant_cartons(fwc, wing_handler)
     _controle_chantier_f(fwc)
     _controle_mise_en_route()
@@ -1241,6 +1242,155 @@ process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, ti
     else:
         ok("(6c) assistant : réemploi de fwImportBin / fwImportCapture / fwCaptureAmorcer / "
            "pluginInstaller / configGuideeDemarrer ; avance seulement par « Suivant » (gardé)")
+
+
+def _controle_usbpcap_ambigu(fwc):
+    """USBPcap installé AILLEURS ou à moitié retiré : on ne l'écrase jamais.
+
+    Règle de l'auteur : l'app ne retire ni n'écrase un USBPcap qui n'est pas le
+    sien. Avant, seule l'existence de USBPcapCMD.exe sous Program Files
+    comptait : un USBPcap posé ailleurs (Wireshark, dossier perso), ou dont
+    l'exe manquait alors que le service/pilote existait, était « absent » →
+    l'installeur /S passait par-dessus puis NOTRE désinstallation le retirait.
+      (a) table de cas de `calculer_etat_usbpcap` (sources injectées) ;
+      (b) `usbpcap_present()` ne dit vrai que pour « présent » ;
+      (c) la capture refuse AVANT toute élévation/installeur (ordre dans
+          capturer_firmware et dans le .ps1), DeleteFlag=1 gardant son
+          message dédié ; (d) messages fr/en en parité.
+    ⚠️ PAS DE WINDOWS ICI : (c) lit le code, rien n'a tourné sous PowerShell.
+    Réinjection (03/12/2026) : ancienne détection exe seule, refus retiré,
+    refus placé après l'installeur → ROUGE (voir docs/WINDOWS.md).
+    """
+    import inspect
+    import json
+    import re as _re
+    PF, PF86, SR = r"C:\Program Files", r"C:\Program Files (x86)", r"C:\Windows"
+    K_SVC = fwc._CLE_SERVICE
+    K_CLS = fwc._CLE_CLASSE_USB
+    K_UN, K_UN86 = fwc._CLES_UNINSTALL
+
+    def etat(fichiers=(), registre=None):
+        reg = registre or {}
+        fich = {f.lower() for f in fichiers}
+        return fwc.calculer_etat_usbpcap(
+            [PF, PF86, None], lambda c, v: reg.get((c, v)),
+            lambda c: c.lower() in fich, SR)
+
+    exe = r"\USBPcap\USBPcapCMD.exe"
+    cas = [
+        ("rien", etat(), "absent", None),
+        ("exe standard", etat([PF + exe]), "present", PF + r"\USBPcap"),
+        ("exe x86", etat([PF86 + exe]), "present", PF86 + r"\USBPcap"),
+        ("exe via Uninstall InstallLocation",
+         etat([r"D:\Outils\USBPcap\USBPcapCMD.exe"],
+              {(K_UN, "InstallLocation"): r"D:\Outils\USBPcap"}),
+         "present", r"D:\Outils\USBPcap"),
+        ("exe via UninstallString entre guillemets (Wow6432Node)",
+         etat([r"E:\W\USBPcap\USBPcapCMD.exe"],
+              {(K_UN86, "UninstallString"): '"E:\\W\\USBPcap\\Uninstall.exe" /S'}),
+         "present", r"E:\W\USBPcap"),
+        ("service seul", etat(registre={(K_SVC, None): True}), "ambigu", None),
+        ("pilote seul", etat([SR + r"\System32\drivers\USBPcap.sys"]), "ambigu", None),
+        ("UpperFilters seul",
+         etat(registre={(K_CLS, "UpperFilters"): ["PartMgr", "USBPcap"]}), "ambigu", None),
+        ("entrée Uninstall seule sans exe",
+         etat(registre={(K_UN, None): True}), "ambigu", None),
+        ("Uninstall qui pointe un dossier vide",
+         etat(registre={(K_UN, None): True, (K_UN, "InstallLocation"): r"D:\vide"}),
+         "ambigu", None),
+        ("UpperFilters sans USBPcap", etat(registre={(K_CLS, "UpperFilters"): ["PartMgr"]}),
+         "absent", None),
+    ]
+    faux = [f"{n} → {e['etat']}/{e['dossier']} (attendu {att}/{dos})"
+            for n, e, att, dos in cas if (e["etat"], e["dossier"]) != (att, dos)]
+    df = etat(registre={(K_SVC, None): True, (K_SVC, "DeleteFlag"): 1})
+    if faux:
+        echec("calculer_etat_usbpcap se trompe", " ; ".join(faux))
+    elif not (df["etat"] == "ambigu" and df["suppression_en_attente"]) \
+            or cas[5][1]["suppression_en_attente"]:
+        echec("DeleteFlag=1 n'est pas distingué du service ambigu simple", repr(df))
+    elif cas[5][1]["indices"] != ["service"] or cas[6][1]["indices"] != ["pilote"]:
+        echec("indices ambigus mal nommés", repr([c[1]["indices"] for c in cas]))
+    else:
+        ok(f"état d'USBPcap : {len(cas)} cas (absent, exe standard/x86/Uninstall, "
+           "service, pilote, UpperFilters, Uninstall seul) → bon état ; "
+           "DeleteFlag=1 distinct")
+
+    # (b) usbpcap_present() compatible : vrai seulement pour « présent ».
+    orig = fwc.etat_usbpcap
+    try:
+        res = {}
+        for etat_nom in ("absent", "present", "ambigu"):
+            fwc.etat_usbpcap = lambda e=etat_nom: {"etat": e, "dossier": None,
+                                                   "indices": [], "suppression_en_attente": False}
+            res[etat_nom] = fwc.usbpcap_present()
+    finally:
+        fwc.etat_usbpcap = orig
+    if res != {"absent": False, "present": True, "ambigu": False}:
+        echec("usbpcap_present() n'est pas vrai SEULEMENT pour « présent »", repr(res))
+    elif fwc.etat_usbpcap()["etat"] != "absent" and not sys.platform.startswith("win"):
+        echec("hors Windows, etat_usbpcap() n'est pas neutre")
+    else:
+        ok("usbpcap_present() : vrai seulement pour « présent » ; neutre hors Windows")
+
+    # (c) refus AVANT élévation/installeur : ordre dans le code.
+    src = inspect.getsource(fwc.capturer_firmware)
+    i_etat = src.find("etat_usbpcap()")
+    i_refus = src.find('_echec(_L("firmware.echec.usbpcap_ambigu"')
+    i_excl = src.find('CAPTURE_STATE["usb_exclusif"] = True')
+    i_lance = src.find("_lancer_eleve(")
+    garde = _re.search(r'etat_pcap\["etat"\] == "ambigu" and not etat_pcap\["suppression_en_attente"\]', src)
+    ps_code = _code_ps_local(Path(fwc.SCRIPT_CAPTURE).read_text(encoding="utf-8-sig"))
+    j_deflag = ps_code.find("if (Test-DesinstallationEnAttente)")
+    j_ambigu = ps_code.find("Get-UsbpcapIndicesAmbigus)")
+    j_throw = ps_code.find("throw", j_ambigu)
+    j_inst = ps_code.find("Start-ProcessAvecTimeout -FilePath $InstallerPath")
+    if not (0 <= i_etat < i_refus < i_excl < i_lance) or not garde:
+        echec("capturer_firmware : le refus « ambigu » n'est pas AVANT l'élévation "
+              "(ou n'exempte pas DeleteFlag=1)",
+              f"etat {i_etat}, refus {i_refus}, usb_exclusif {i_excl}, élévation {i_lance}, garde {bool(garde)}")
+    elif not (0 <= j_deflag < j_ambigu < j_throw < j_inst):
+        echec("script élevé : le refus « ambigu » n'est pas AVANT l'installeur "
+              "(ou après le test DeleteFlag perdu)",
+              f"deflag {j_deflag}, ambigu {j_ambigu}, throw {j_throw}, installeur {j_inst}")
+    elif "Get-UsbpcapDossiersUninstall" not in ps_code.split("function Find-UsbpcapDir")[1].split("function ")[0]:
+        echec("Find-UsbpcapDir (capture) ne cherche pas dans le dossier de l'entrée Uninstall")
+    elif "Get-UsbpcapDossiersUninstall" not in _code_ps_local(
+            Path(fwc.SCRIPT_RETIRER).read_text(encoding="utf-8-sig")).split("function Find-UsbpcapDir")[1].split("function ")[0]:
+        echec("Find-UsbpcapDir (retrait) ne cherche pas dans le dossier de l'entrée Uninstall")
+    else:
+        ok("capture : refus « USBPcap ambigu » AVANT élévation et AVANT l'installeur "
+           "(Python + script élevé), DeleteFlag=1 gardé ; Find-UsbpcapDir suit l'entrée Uninstall")
+
+    # (d) messages fr/en : parité, mêmes placeholders, contenu.
+    try:
+        fr = json.loads((HERE / "locales" / "fr.json").read_text(encoding="utf-8"))
+        en = json.loads((HERE / "locales" / "en.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        echec("catalogues fr/en illisibles", f"{type(e).__name__}: {e}")
+        return
+    cles = ("firmware.echec.usbpcap_ambigu", "journal.fw.capture_usbpcap_ambigu")
+    ph = lambda t: sorted(_re.findall(r"\{(\w+)\}", t))
+    if any(k not in fr or k not in en for k in cles):
+        echec("clé(s) « USBPcap ambigu » absente(s) de fr/en", repr(cles))
+    elif any(ph(fr[k]) != ph(en[k]) for k in cles):
+        echec("placeholders fr/en différents pour « USBPcap ambigu »")
+    elif "ne l'écrase pas" not in fr[cles[0]] or "USBPcapCMD.exe" not in fr[cles[0]] \
+            or "Redémarre Windows" not in fr[cles[0]] \
+            or "does not overwrite" not in en[cles[0]] or "Restart Windows" not in en[cles[0]]:
+        echec("le message « USBPcap ambigu » ne dit pas l'essentiel", fr[cles[0]])
+    elif 'firmware.echec.besoin_redemarrage' not in fr:
+        echec("le message d'attente de redémarrage existant a disparu")
+    else:
+        ok("messages « USBPcap ambigu » fr/en : mêmes placeholders, disent "
+           "« ne l'écrase pas / redémarre / retire-le toi-même »")
+
+
+def _code_ps_local(texte):
+    """Code d'un .ps1 sans les lignes de commentaire (# …) ni <# … #>."""
+    import re
+    texte = re.sub(r"<#.*?#>", "", texte, flags=re.S)
+    return "\n".join("" if l.lstrip().startswith("#") else l for l in texte.splitlines())
 
 
 def _controle_messages_capture(fwc):

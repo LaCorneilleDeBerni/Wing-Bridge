@@ -646,8 +646,9 @@ query USBPcap` → 1060), aucun `USBPcap.sys` ni dossier, et `uninstall_ok=True`
 Le service compte donc comme résidu dans le verdict ; **cas non testé** : si le
 détachement échouait, le bouton « Retirer le composant » pourrait afficher un
 échec alors que seul le service attend un redémarrage. Donc
-`usbpcap_present()` ne regarde **que** le dossier `USBPcapCMD.exe` (ce qu'on peut
-effectivement exécuter), jamais `sc query`. Et les messages d'échec ne renvoient
+`usbpcap_present()` ne regarde **que** `USBPcapCMD.exe` (ce qu'on peut
+effectivement exécuter ; Program Files, x86 ou dossier de l'entrée Uninstall —
+voir la section suivante), jamais `sc query` seul. Et les messages d'échec ne renvoient
 **pas** vers « Panneau de configuration → Programmes » (USBPcap n'y apparaît pas,
 ce n'est pas un « Programme »).
 
@@ -657,6 +658,50 @@ NSIS bloquante** (« Reboot is required before installation »), que `/S` et
 `Test-DesinstallationEnAttente` lit `DeleteFlag` avant l'installeur et refuse
 proprement ; `Start-ProcessAvecTimeout` (30 s) enveloppe tous les
 install/désinstall et tue le process si la boîte apparaît.
+
+### Un USBPcap qui n'est pas le nôtre : jamais écrasé, jamais retiré
+
+Règle de l'auteur : l'app ne touche pas à un USBPcap qu'elle n'a pas posé. Avant le
+03/12/2026, « déjà présent » = `USBPcapCMD.exe` sous `Program Files\USBPcap` ou
+`Program Files (x86)\USBPcap`, et rien d'autre : un USBPcap posé ailleurs
+(installeur Wireshark, dossier personnalisé) ou dont l'exe manquait alors que le
+service existait passait pour « absent » → l'installeur `/S` repassait par-dessus,
+puis NOTRE désinstallation le retirait.
+
+`wing_firmware_capture.calculer_etat_usbpcap()` (fonction pure, sources
+injectées — tests dans `smoke_firmware.py`, `_controle_usbpcap_ambigu`) rend :
+
+| État | Critère | Effet |
+|---|---|---|
+| **présent** | `USBPcapCMD.exe` trouvé : Program Files, x86, ou dossier de l'entrée `HKLM\…\Uninstall\USBPcap` (`InstallLocation`, sinon dossier de `UninstallString`, vue 64 et `Wow6432Node`) | utilisé tel quel, `DejaPresent=1`, jamais désinstallé par nous |
+| **ambigu** | aucun exe MAIS un indice : clé de service `Services\USBPcap`, `System32\drivers\USBPcap.sys`, `USBPcap` dans `UpperFilters` de la classe `{36FC9E60-…}`, entrée Uninstall | la capture **refuse** (clé `firmware.echec.usbpcap_ambigu`), sans élévation ni installeur : « USBPcap semble déjà installé ou à moitié retiré… Redémarre Windows ; s'il reste, retire-le toi-même, puis réessaie » |
+| **absent** | rien de tout cela | installation normale |
+
+Exception : **service ambigu + `DeleteFlag=1`** = NOTRE désinstallation qui attend
+un redémarrage. Python laisse passer, et le script élevé garde son message dédié
+(`Test-DesinstallationEnAttente`, testé AVANT le refus « ambigu »).
+`usbpcap_present()` reste vrai **seulement** pour « présent ».
+
+Défense en profondeur : `wing_firmware_capture_eleve.ps1` ne fait pas confiance à
+`DejaPresent='0'`. Avant l'installeur il refuse si un exe est trouvé malgré tout, ou
+si `Get-UsbpcapIndicesAmbigus` rend un indice. `Find-UsbpcapDir` (capture ET retrait)
+cherche aussi dans le dossier de l'entrée Uninstall. La logique de désinstallation
+de fin (`$installedByUs`) n'a PAS changé.
+
+⚠️ **Limites, honnêtement**
+- **Rien de tout cela n'a été exécuté sous Windows ni PowerShell** : la table d'états
+  est testée sur des sources factices (macOS), les scripts `.ps1` sont relus et
+  contrôlés en texte (ordre des blocs). À valider sur une vraie machine : USBPcap
+  Wireshark installé ailleurs ; service seul après retrait raté.
+- Le drapeau « installé par nous » (`usbpcap_installe_par_nous`) **ne distingue pas**
+  notre USBPcap d'un USBPcap que l'utilisateur a réinstallé au même endroit après un
+  retrait raté : dans ce cas le bouton de secours pourrait le retirer.
+- Le script de retrait étant élargi à l'entrée Uninstall, un exe hors Program Files,
+  si le drapeau est vrai, serait désinstallé par lui — comportement non vu en réel.
+- Comportement de l'installeur NSIS lancé **par-dessus** une installation existante :
+  **NON établi** (c'est justement pourquoi on refuse au lieu d'essayer).
+- Un indice « ambigu » résiduel inattendu (ex. entrée Uninstall orpheline) bloque la
+  capture jusqu'à un redémarrage ou un nettoyage manuel : refus voulu, par prudence.
 
 ### Attache À CHAUD du filtre — pas de redémarrage au 1ᵉʳ install
 

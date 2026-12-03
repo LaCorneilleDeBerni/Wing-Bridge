@@ -38,11 +38,43 @@ try {
     icacls $workDir /grant "*${lecteur}:(OI)(CI)RX" /T | Out-Null
 } catch { }
 
+# Même repérage que wing_firmware_capture_eleve.ps1 : Program Files, x86, puis
+# le dossier déclaré par l'entrée Uninstall (USBPcap posé ailleurs).
+$script:ClesUninstallUsbpcap = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap'
+)
+
+function Get-UsbpcapDossiersUninstall {
+    $dirs = @()
+    foreach ($k in $script:ClesUninstallUsbpcap) {
+        try {
+            $p = Get-ItemProperty -Path $k -ErrorAction SilentlyContinue
+            if (-not $p) { continue }
+            $d = $null
+            $loc = ([string]$p.InstallLocation).Trim().Trim('"')
+            if ($loc) {
+                $d = $loc
+            } else {
+                $u = [string]$p.UninstallString
+                if ($u -match '^\s*"([^"]+)"') { $d = Split-Path -Parent $Matches[1] }
+                elseif ($u -match '^\s*(.+?\.exe)') { $d = Split-Path -Parent $Matches[1] }
+            }
+            if ($d) { $dirs += $d }
+        } catch { }
+    }
+    return $dirs
+}
+
 function Find-UsbpcapDir {
+    $cands = @()
     foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         if (-not $base) { continue }
-        $cand = Join-Path $base 'USBPcap'
-        if (Test-Path (Join-Path $cand 'USBPcapCMD.exe')) { return $cand }
+        $cands += (Join-Path $base 'USBPcap')
+    }
+    $cands += @(Get-UsbpcapDossiersUninstall)
+    foreach ($cand in $cands) {
+        if (Test-Path -LiteralPath (Join-Path $cand 'USBPcapCMD.exe')) { return $cand }
     }
     return $null
 }

@@ -9,6 +9,19 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Firmware capture on Windows no longer installs over, or later removes, a
+  USBPcap it did not put there. “Already present” used to mean only
+  `USBPcapCMD.exe` under `Program Files\USBPcap` (or x86); a USBPcap installed
+  elsewhere (Wireshark installer, custom folder) or half-removed (service or
+  driver left, exe missing) looked absent. The exe is now also looked up in the
+  folder of the `Uninstall\USBPcap` registry entry, and when no exe is found
+  but the service key, `USBPcap.sys`, the class `UpperFilters` entry or the
+  Uninstall entry exists, the capture refuses before any elevation or installer
+  run, with a message (fr/en) asking to restart Windows or remove it by hand.
+  A pending removal of our own install (`DeleteFlag=1`) keeps its dedicated
+  message. The elevated script re-checks before the installer. Not run on
+  Windows yet; the behaviour of the NSIS installer over an existing install is
+  not established.
 - Firmware capture on Windows: the final “USBPcap removed” verdict
   (`uninstall_ok`) is now computed after the NSIS uninstaller has finished and
   the final sweep has run, from the real state of the machine (USBPcapCMD.exe,

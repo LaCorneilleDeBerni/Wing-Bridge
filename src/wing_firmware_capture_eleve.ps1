@@ -98,13 +98,65 @@ try {
 # (x86) selon la bitness — jamais vérifié en réel avant ce chantier. On essaie
 # les deux plutôt que de figer un chemin, et on résout à CHAQUE usage (avant
 # ET après l'install) au lieu de figer une seule fois.
+# Un USBPcap posé AILLEURS (installeur Wireshark, dossier personnalisé) est
+# retrouvé par l'entrée Uninstall : InstallLocation, sinon le dossier de
+# UninstallString.
+$script:ClesUninstallUsbpcap = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap'
+)
+
+function Get-UsbpcapDossiersUninstall {
+    $dirs = @()
+    foreach ($k in $script:ClesUninstallUsbpcap) {
+        try {
+            $p = Get-ItemProperty -Path $k -ErrorAction SilentlyContinue
+            if (-not $p) { continue }
+            $d = $null
+            $loc = ([string]$p.InstallLocation).Trim().Trim('"')
+            if ($loc) {
+                $d = $loc
+            } else {
+                $u = [string]$p.UninstallString
+                if ($u -match '^\s*"([^"]+)"') { $d = Split-Path -Parent $Matches[1] }
+                elseif ($u -match '^\s*(.+?\.exe)') { $d = Split-Path -Parent $Matches[1] }
+            }
+            if ($d) { $dirs += $d }
+        } catch { }
+    }
+    return $dirs
+}
+
 function Find-UsbpcapDir {
+    $cands = @()
     foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         if (-not $base) { continue }
-        $cand = Join-Path $base 'USBPcap'
-        if (Test-Path (Join-Path $cand 'USBPcapCMD.exe')) { return $cand }
+        $cands += (Join-Path $base 'USBPcap')
+    }
+    $cands += @(Get-UsbpcapDossiersUninstall)
+    foreach ($cand in $cands) {
+        if (Test-Path -LiteralPath (Join-Path $cand 'USBPcapCMD.exe')) { return $cand }
     }
     return $null
+}
+
+# USBPcap « à moitié là » : aucun USBPcapCMD.exe trouvé MAIS au moins un
+# indice (service, pilote, filtre de classe USB, entrée Uninstall). Mêmes
+# critères que etat_usbpcap() côté Python (qui décide d'abord ; ce script ne
+# fait pas confiance à l'appelant et revérifie avant l'installeur).
+function Get-UsbpcapIndicesAmbigus {
+    $r = @()
+    if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\USBPcap') { $r += 'service' }
+    $sysPath = Join-Path $env:windir 'System32\drivers\USBPcap.sys'
+    if (Test-Path -LiteralPath $sysPath) { $r += 'pilote' }
+    try {
+        $f = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36FC9E60-C465-11CF-8056-444553540000}' -Name 'UpperFilters' -ErrorAction SilentlyContinue).UpperFilters
+        if ($f -and (@($f) -contains 'USBPcap')) { $r += 'UpperFilters' }
+    } catch { }
+    foreach ($k in $script:ClesUninstallUsbpcap) {
+        if (Test-Path $k) { $r += 'Uninstall'; break }
+    }
+    return $r
 }
 
 # ⚠️ DÉCOUVERT EN RÉEL, PAS SUPPOSÉ. Un pilote-filtre de root hub
@@ -318,6 +370,15 @@ try {
     } else {
         if (Test-DesinstallationEnAttente) {
             throw "une désinstallation précédente de USBPcap attend un redémarrage de Windows pour se terminer — redémarre puis réessaie (le pilote ne peut pas se décharger à chaud, cf. docs/WINDOWS.md)"
+        }
+        # Défense en profondeur : jamais d'installeur par-dessus un USBPcap qui
+        # n'est pas le nôtre (exe trouvé malgré « absent », ou indices sans exe).
+        if ($InstallDir) {
+            throw "USBPcap est déjà présent ($InstallDir) alors que l'appelant disait « absent » — Wing Bridge ne l'écrase pas. Réessaie."
+        }
+        $indicesAmbigus = @(Get-UsbpcapIndicesAmbigus)
+        if ($indicesAmbigus.Count -gt 0) {
+            throw "USBPcap semble déjà installé ou à moitié retiré (service/pilote présent mais USBPcapCMD.exe introuvable ; indices : $($indicesAmbigus -join ', ')) ; Wing Bridge ne l'écrase pas. Redémarre Windows ; s'il reste, retire-le toi-même, puis réessaie."
         }
         Write-Status "installation de USBPcap…"
         $p = Start-ProcessAvecTimeout -FilePath $InstallerPath -ArgumentList @('/S') -TimeoutMs 30000
