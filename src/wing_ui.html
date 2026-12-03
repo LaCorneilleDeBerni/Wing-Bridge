@@ -253,6 +253,17 @@ button.btn.primary:disabled, button.btn.green:disabled { border: none; }
 .fwFond { position: fixed; inset: 0; z-index: 800; display: none;
   background: rgba(8,10,13,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .fwFond.ouvert { display: block; }
+/* Icône d'attente des parties AUTOMATIQUES de la capture (carton en cours, ni
+   en attente d'un clic ni fini). Sobre : anneau gris dont un quart est de la
+   couleur du texte, aucune couleur vive. Sans animation si l'utilisateur
+   demande moins de mouvement (l'anneau reste, fixe). Posée par
+   _fwCaptureCartons() (ui/parametres.js), retirée au vert / au rouge. */
+.fwSpinner { display: inline-block; width: 11px; height: 11px; margin-right: 6px;
+  vertical-align: -1px; box-sizing: border-box; border: 2px solid var(--border);
+  border-top-color: var(--muted); border-radius: 50%;
+  animation: fwTourne .9s linear infinite; }
+@keyframes fwTourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fwSpinner { animation: none; } }
 #voileAide { z-index: 900; }   /* l'aide s'ouvre AU-DESSUS de l'assistant de mise en route */
 #mrModal { display: none; }
 #mrModal.ouvert { display: block; }

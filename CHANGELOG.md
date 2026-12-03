@@ -106,6 +106,16 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Windows firmware-capture assistant: while a card is in an AUTOMATIC phase
+  (current card, capture running, no click expected: USBPcap install or removal,
+  waiting), a small waiting ring is shown next to the card's status text, so it
+  is visible that the app is working. It disappears when the card turns green
+  (waiting for the click), on failure and when the capture ends. Plain ring in
+  theme colours (no new vivid colour); no animation under
+  `prefers-reduced-motion`. Covered by check (4) of the firmware smoke test.
+  NOT verified on a real Windows capture (only the pure decision, run in node,
+  and a source audit).
+
 - Setup assistant: the hint “Next turns on when the step is in place.” is now
   hidden on the last card (“Good to go”), where the button is called “Finish”.
   It stays on the other cards. Covered by check (6h), folded into the existing

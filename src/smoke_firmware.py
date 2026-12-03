@@ -541,8 +541,9 @@ def _controle_assistant_cartons(fwc, wing_handler):
     js = (HERE / "ui" / "parametres.js").read_text(encoding="utf-8")
     m_actif = _re.search(r"^function fwSuivantActif\(cap\) \{.*?^\}", js, _re.S | _re.M)
     m_etat = _re.search(r"^function fwEtatCarton\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
-    if not m_actif or not m_etat:
-        echec("(4) fwSuivantActif / fwEtatCarton introuvables dans ui/parametres.js")
+    m_spin = _re.search(r"^function fwSpinnerCarton\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_actif or not m_etat or not m_spin:
+        echec("(4) fwSuivantActif / fwEtatCarton / fwSpinnerCarton introuvables dans ui/parametres.js")
         return
     if "btn.disabled = !fwSuivantActif(cap)" not in js:
         echec("(4) le bouton « Suivant » n'est pas piloté par fwSuivantActif",
@@ -565,9 +566,17 @@ def _controle_assistant_cartons(fwc, wing_handler):
         "automatique": {"actif": True,  "attente_utilisateur": False, "suivant_possible": True},
         "fini":        {"actif": False, "attente_utilisateur": True,  "suivant_possible": True},
     }
-    script = (m_actif.group(0) + "\n" + m_etat.group(0) + "\nconst E = " + json.dumps(etats)
+    script = (m_actif.group(0) + "\n" + m_etat.group(0) + "\n" + m_spin.group(0) + "\nconst E = " + json.dumps(etats)
               + ";\nconst R = {}; for (const k in E) R[k] = fwSuivantActif(E[k]);"
               "\nR.nul = fwSuivantActif(null);"
+              # Icône d'attente : carton 6 en cours (partie automatique / attente de clic /
+              # échec, actif=false), puis un autre carton, un carton à venir, puis null.
+              "\nR.spin = {auto: fwSpinnerCarton(6, {actif: true, phase: 6, attente_utilisateur: false}),"
+              " clic: fwSpinnerCarton(6, {actif: true, phase: 6, attente_utilisateur: true}),"
+              " echec: fwSpinnerCarton(6, {actif: false, phase: 6, ok: false, attente_utilisateur: false}),"
+              " autre: fwSpinnerCarton(5, {actif: true, phase: 6, attente_utilisateur: false}),"
+              " a_venir: fwSpinnerCarton(7, {actif: true, phase: 6, attente_utilisateur: false}),"
+              " nul: fwSpinnerCarton(6, null)};"
               "\nR.cartons = [1,2,3,4,5,6,7].map(i => fwEtatCarton(i, {phase: 6, interrompu_au: 3}));"
               "\nprocess.stdout.write(JSON.stringify(R));")
     r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
@@ -584,9 +593,35 @@ def _controle_assistant_cartons(fwc, wing_handler):
     elif res.get("cartons") != attendu_cartons:
         echec("(4) fwEtatCarton se trompe (phase 6, interrompu au 3)",
               f"{res.get('cartons')!r} ≠ {attendu_cartons!r}")
+    elif res.get("spin") != {"auto": True, "clic": False, "echec": False, "autre": False,
+                             "a_venir": False, "nul": False}:
+        echec("(4) icône d'attente : visible seulement sur le carton EN COURS pendant une partie "
+              "AUTOMATIQUE (pas en attente de clic, ni après échec, ni sur un autre carton)",
+              repr(res.get("spin")))
     else:
         ok("(4) interface : « Suivant » actif sur suivant_possible seulement (4 états + nul, "
-           "exécutés dans node) ; cartons fait / sauté / en cours / à venir cohérents")
+           "exécutés dans node) ; cartons fait / sauté / en cours / à venir cohérents ; "
+           "icône d'attente sur la seule partie automatique du carton en cours")
+    # Audit de source de l'icône d'attente : posée à côté du texte d'état du carton,
+    # sobre (aucune couleur vive en dur), sans animation si « moins de mouvement ».
+    html_s = (HERE / "wing_ui.html").read_text(encoding="utf-8")
+    m_css = _re.search(r"\.fwSpinner \{[^}]*\}", html_s)
+    pb_s = []
+    if not m_css or "animation: fwTourne" not in m_css.group(0):
+        pb_s.append("règle CSS .fwSpinner (animation fwTourne) absente")
+    elif _re.search(r"#[0-9a-fA-F]{3,8}\b|rgb", m_css.group(0)):
+        pb_s.append("la roue d'attente porte une couleur en dur : seulement les variables du thème")
+    if not _re.search(r"@media \(prefers-reduced-motion: reduce\) \{ \.fwSpinner \{ animation: none; \} \}", html_s):
+        pb_s.append("pas de @media (prefers-reduced-motion: reduce) qui coupe l'animation")
+    if "@keyframes fwTourne" not in html_s:
+        pb_s.append("@keyframes fwTourne absent")
+    if "if (fwSpinnerCarton(i, cap))" not in js or 'roue.className = "fwSpinner"' not in js:
+        pb_s.append("_fwCaptureCartons ne pose plus la roue d'attente (fwSpinnerCarton)")
+    if pb_s:
+        echec("(4) icône d'attente : " + " ; ".join(pb_s))
+    else:
+        ok("(4) icône d'attente : CSS sobre (variables du thème), coupée sous prefers-reduced-motion, "
+           "posée par _fwCaptureCartons")
 
 
 def _controle_chantier_f(fwc):

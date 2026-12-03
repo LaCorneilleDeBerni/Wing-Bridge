@@ -1118,3 +1118,28 @@ place. ») est masqué sur le DERNIER carton, où le bouton s'appelle
 « Terminer ». `assistantMiseEnRouteRendre()` le pilote avec la fonction pure
 `mrAideSuivantVisible(i, total)` (visible sauf sur le dernier). Contrôle (6h),
 dans `_controle_mise_en_route` de `smoke_firmware.py`, exécuté dans node.
+
+### Assistant de capture : icône d'attente (groupe 3)
+
+`fwSpinnerCarton(i, cap)` (pure, `ui/parametres.js`) est vraie pour le carton
+EN COURS quand la capture est active (`cap.actif`) et qu'aucun clic n'est
+attendu (`!cap.attente_utilisateur`), c'est-à-dire pendant une partie
+automatique : installation ou retrait d'USBPcap, attente. `_fwCaptureCartons()`
+pose alors un `<span class="fwSpinner">` devant le texte d'état du carton ; il
+est reconstruit à chaque poll, donc il disparaît tout seul au vert (attente du
+clic), au rouge (`actif` faux) et à la fin. Le CSS (`.fwSpinner`, `wing_ui.html`)
+n'utilise que les variables du thème et coupe l'animation sous
+`prefers-reduced-motion: reduce`. Contrôle : (4) de `smoke_firmware.py`
+(décision exécutée dans node + audit de source du CSS).
+
+**Constat sur la numérotation** : la demande parlait du « carton 3 » pour
+l'autorisation Windows et l'installation d'USBPcap ; dans l'assistant ce titre
+est le carton **2** (le 3 est « Branche ta wing »). La roue suit la phase, pas un
+numéro : elle s'applique aux cartons 2 et 6 quand ils travaillent seuls.
+
+**Note sur l'invite de grandMA2 onPC (non ajoutée)** : on a envisagé une note
+« tu peux refuser la confirmation de grandMA2 onPC si elle apparaît ». Ni
+`docs/WINDOWS.md`, ni `docs/HARDWARE.md`, ni le code, ni les textes du
+catalogue n'établissent que grandMA2 onPC affiche une confirmation pendant la
+capture, encore moins qu'on puisse la refuser sans conséquence. Rien n'a donc
+été ajouté. À reprendre quand un constat sur machine Windows l'établira.

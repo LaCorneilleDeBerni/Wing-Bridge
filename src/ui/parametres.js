@@ -165,6 +165,15 @@ function fwEtatCarton(i, cap) {
   return (cap && cap.interrompu_au && i > cap.interrompu_au) ? "saute" : "fait";
 }
 
+// Partie AUTOMATIQUE d'un carton (l'app travaille : installation / retrait
+// d'USBPcap, attente) : carton en cours, capture active, et aucun clic attendu.
+// Alors l'utilisateur voit une icône d'attente ; au vert (en attente du clic),
+// au rouge (échec, actif=false) ou une fois fini, elle disparaît. Pure.
+function fwSpinnerCarton(i, cap) {
+  return !!(cap && cap.actif && !cap.attente_utilisateur
+            && fwEtatCarton(i, cap) === "en_cours");
+}
+
 // Décision PURE de l'affichage de l'assistant (chantier F, 16/11/2026), exécutée
 // telle quelle dans node par le contrôle 49. cap = s.capture (null hors Windows
 // x64).
@@ -234,6 +243,12 @@ function _fwCaptureCartons(cap) {
     const etat = document.getElementById("fwCartonEtat" + i);
     if (etat) {
       etat.textContent = libelle[st];
+      if (fwSpinnerCarton(i, cap)) {
+        const roue = document.createElement("span");
+        roue.className = "fwSpinner";
+        roue.setAttribute("aria-hidden", "true");
+        etat.insertBefore(roue, etat.firstChild);
+      }
       etat.style.color = st === "fait" ? "var(--green)" : st === "en_cours" ? "var(--accent)" : "";
     }
     const past = document.getElementById("fwCartonPastilles" + i);
