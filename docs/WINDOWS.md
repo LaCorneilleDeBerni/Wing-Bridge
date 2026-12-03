@@ -455,9 +455,10 @@ dans grandMA3 (ShCuts actif) :
   modificateur) et `key_up` le relâchement ; le journal dit « ⬇ « s » maintenue » /
   « ⬆ « s » relâchée ». Le **tap** n'a pas changé : `type_spec` passe toujours par
   `type_char` pour ces trois cas. Une majuscule seule garde son Maj et reste un tap.
-  **NON vérifié** : que grandMA3 réagisse à Store maintenu comme sur une console ;
-  le comportement de la répétition automatique de Windows pendant un maintien ;
-  les claviers non AZERTY ; macOS (non touché). Le VK du maintien est celui de la
+  **Mesuré le 03/12/2026 sur l'Asus (build 0ac894d), rapport de l'auteur : Store
+  maintenu fonctionne sur la wing.** **NON vérifié** : le comportement de la
+  répétition automatique de Windows pendant un maintien (non observé) ; les
+  claviers non AZERTY ; macOS (non touché). Le VK du maintien est celui de la
   lettre majuscule, alors que le tap d'une lettre passe par `VkKeyScanW` : les deux
   coïncident pour une minuscule sur AZERTY, pas démontré pour d'autres dispositions.
 - **Caractères accentués / symboles** au-delà des chiffres : repli
