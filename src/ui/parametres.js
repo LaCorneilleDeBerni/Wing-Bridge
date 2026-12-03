@@ -61,6 +61,7 @@ function majFirmware(fw, cap) {
   const btnExport = document.getElementById("fwExportBtn");
   const banner = document.getElementById("firmwareBanner");
   const configure = !!(fw && fw.configure);
+  _fwConfigure = configure;
   if (banner) banner.style.display = configure ? "none" : "";
   if (btnExport) btnExport.style.display = configure ? "" : "none";
   if (etat) {
@@ -176,7 +177,11 @@ function fwEtatCarton(i, cap) {
 //  - capturer : le bouton « Capturer… » disparaît pendant la capture ;
 //  (les imports .pcapng/.bin n'ont plus de décision d'affichage : ils sont
 //  toujours là, dans le <details> « Repli manuel », dernier de la carte.)
-function fwAffichageCapture(cap) {
+//  - principal : « Capturer… » n'est un bouton PRINCIPAL (jaune) que tant que le
+//    firmware est ABSENT ; une fois en place, « Mise en route » est le seul
+//    bouton principal de la carte et « Capturer » passe en secondaire (on peut
+//    encore refaire une capture, mais ce n'est plus l'action attendue) ;
+function fwAffichageCapture(cap, configure) {
   const actif = !!(cap && cap.actif);
   const echec = !!(cap && !cap.actif && cap.phase && cap.ok === false && !cap.annule);
   return {
@@ -184,9 +189,11 @@ function fwAffichageCapture(cap) {
     modal: actif,
     progress: actif || echec,
     capturer: !!cap && !actif,
+    principal: !!cap && !actif && !configure,
   };
 }
 let _fwCaptureDernier = null;
+let _fwConfigure = false;   // firmware en place ? posé par majFirmware(), lu par majCapture()
 
 // Composants de cartons PARTAGÉS entre l'assistant de capture (ci-dessous) et
 // l'assistant de mise en route (assistantMiseEnRoute, plus bas) : mêmes
@@ -732,7 +739,7 @@ function _mrAction(id) {
 
 function majCapture(cap) {
   _fwCaptureDernier = cap || null;
-  const aff = fwAffichageCapture(cap);
+  const aff = fwAffichageCapture(cap, _fwConfigure);
   const bloc = document.getElementById("fwCaptureBloc");
   if (bloc) bloc.style.display = aff.bloc ? "" : "none";
   if (!cap) {
@@ -748,7 +755,8 @@ function majCapture(cap) {
   // Les cartons restent visibles APRÈS la fin (succès, échec, annulation) :
   // c'est là que vivent la pastille rouge qui dit pourquoi et « Réessayer ».
   // Masqués seulement tant qu'aucune capture n'a commencé (phase 0).
-  if (btn) { btn.disabled = !!cap.actif; btn.style.display = aff.capturer ? "" : "none"; }
+  if (btn) { btn.disabled = !!cap.actif; btn.style.display = aff.capturer ? "" : "none";
+              btn.classList.toggle("primary", aff.principal); }
   if (progress) {
     progress.style.display = aff.progress ? "" : "none";
     progress.classList.toggle("fwModal", aff.modal);

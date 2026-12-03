@@ -16,7 +16,7 @@
   "ui.encodeurs.ma3_montre_plugin": "Requires the MA3 plugin.",
   "ui.encodeurs.groupes.titre_hint": "(click wheel N → group N, double-click wheel N → group N+4)",
   "ui.profils.etoile_txt": "The <b>★</b> star marks the profile <b>loaded at startup</b> — the one the wing starts on. Last safe config:",
-  "ui.param.fw.txt": "The wing expects to receive <b>grandMA2 onPC</b>'s firmware every time it's plugged in. This firmware belongs to MA Lighting and isn't provided here: <b>get your own copy</b>, just once — it's cached and reused on every connection. <b>Capturing it directly from this app only works on Windows</b> — on Mac, import a capture (.pcapng) or a .bin file obtained elsewhere.",
+  "ui.param.fw.txt": "The wing expects its firmware every time it is plugged in. This firmware belongs to MA Lighting: <b>get your own copy</b>, just once.",
   "ui.param.fw.confirm_txt": "<b>The wing's firmware belongs to MA Lighting</b> — Wing Bridge can't provide it. The only way to get it: <b>listen to grandMA2 onPC</b> while it sends it to the wing itself. So you need <b>grandMA2 onPC installed and launchable</b> on this PC (just for this operation — you won't need it afterward). <b>Windows x64 only</b> — not Windows ARM: USBPcap and grandMA2 onPC only exist for x64. <br><br> To do this, Wing Bridge <b>temporarily</b> installs USBPcap (an open-source USB capture component), records the firmware <b>once</b>, then <b>uninstalls it</b>. A Windows prompt will ask for permission. <br><br> <b>You'll be guided through 7 cards</b>, and nothing starts without your “Next” click (only enabled when the card's detections are green): preparation (wing unplugged + grandMA2 onPC running) → Windows permission and USBPcap installation → plug in the wing (capture) → <b>close grandMA2 onPC</b> → unplug the wing → USBPcap removal → plug the wing back in → Wing Bridge takes over. <b>Allow 3 to 5 minutes</b>, and during that time the wing will power off/on several times — that's normal, <b>don't plug or unplug anything until the current card asks you to</b>.",
   "ui.param.guide.sauvegarde_en_cours": "saving…",
   "ui.param.guide.sauvegarde_ok": "✓ configuration saved",
@@ -1191,5 +1191,8 @@
   "ui.mr.sauvegarde.orange": "Recommended: save your configuration before starting.",
   "ui.mr.sauvegarde.titre": "Save",
   "ui.mr.sauvegarde.vert": "Your configuration is saved.",
-  "ui.mr.demarrage.demarrer": "Start the bridge"
+  "ui.mr.demarrage.demarrer": "Start the bridge",
+  "aide.firmware.titre": "Getting the wing's firmware",
+  "aide.firmware.court": "The wing receives its firmware every time it is plugged in. It belongs to MA Lighting: Wing Bridge does not provide it. On Windows x64 the app captures it directly from grandMA2 onPC. On Mac, import a capture (.pcapng) or a .bin file obtained elsewhere. It is cached and reused afterwards.",
+  "aide.firmware.html": "\n      <p>The wing expects to be sent <b>grandMA2 onPC</b>'s firmware every time it is plugged in. This firmware belongs to MA Lighting and is not provided with Wing Bridge: you have to <b>get your own copy</b>, just once. It is then cached and sent to the wing on every connection.</p>\n      <h4>On Windows x64</h4>\n      <p>The app can capture it directly from grandMA2 onPC, with the \"Capture from grandMA2 onPC\" button or from the \"Setup\" assistant.</p>\n      <h4>On Mac</h4>\n      <p>Direct capture does not exist: import a capture (<code>.pcapng</code>) or a <code>.bin</code> file obtained elsewhere, for example from a Windows PC where the firmware was already captured (\"Export the firmware\").</p>\n    "
 }

@@ -1092,3 +1092,21 @@ recrée `LOG_FILE.parent` par `mkdir` juste après et laisse une coquille vide.
 **Résidu manuel** (`_desinstall_residu`) : retrait du pilote WinUSB via le
 Gestionnaire de périphériques + corbeille de `dist-windows\`, plus le retrait du
 plugin du pool grandMA3.
+
+## Retours du 03/12/2026 : carte Firmware, assistant de capture, journal
+
+### Carte « Firmware de la wing » (groupe 1)
+
+- **Bouton « Capturer »** : `fwAffichageCapture(cap, configure)` renvoie en plus
+  `principal` (vrai seulement si la capture est possible ET que le firmware est
+  absent). `majFirmware()` pose `_fwConfigure`, `majCapture()` le lit et bascule
+  la classe `primary` de `#fwCaptureBtn`. Firmware en place : le bouton reste
+  visible mais secondaire, « Mise en route » est le seul bouton principal.
+  Firmware absent : inchangé (« Capturer » principal sous Windows x64).
+  Contrôle : (5c) de `smoke_firmware.py`, exécuté dans node sur 4 cas
+  (firmware présent/absent, capture active, `s.capture` nul).
+- **Paragraphe d'en-tête** (`ui.param.fw.txt`) ramené à deux phrases ; le détail
+  (pourquoi, capture directe Windows x64, import sur Mac, cache) est dans la
+  rubrique d'aide `firmware` (`aide.firmware.titre/.court/.html`, classée sous
+  `ui.nav.parametres` dans `ui/aides.js`) derrière un « ? ». Le texte d'état
+  « ✓ Firmware en place (…) » (`#firmwareEtat`) reste visible à côté.

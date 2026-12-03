@@ -106,6 +106,14 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Settings, Firmware card: the description at the top is now one or two
+  sentences; the detail (direct capture on Windows x64, import of a capture or
+  a .bin on Mac, why) moved behind a “?” (help topic `firmware`). When the
+  firmware is already in place, “Capture from grandMA2 onPC” is a secondary
+  button (no longer a second yellow button next to “Setup”); it stays the
+  primary button while the firmware is missing. Covered by the existing check
+  (5c) of the firmware smoke test. NOT verified in a real browser on Windows.
+
 - Firmware card: the two manual imports (`.pcapng` and `.bin`) now live in a single
   collapsible “Manual fallback” block, closed by default and placed last in the
   card, on every system. The old discreet “Manual fallback” link and its

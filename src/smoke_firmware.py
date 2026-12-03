@@ -641,7 +641,7 @@ def _controle_chantier_f(fwc):
             break
         except Exception:
             continue
-    m_aff = _re.search(r"^function fwAffichageCapture\(cap\) \{.*?^\}", js, _re.S | _re.M)
+    m_aff = _re.search(r"^function fwAffichageCapture\(cap, configure\) \{.*?^\}", js, _re.S | _re.M)
     m_cles = _re.search(r"^function clesFirmwareManquant\(s\) \{.*?^\}", jsb, _re.S | _re.M)
     if not m_aff or not m_cles:
         echec("(5) fwAffichageCapture / clesFirmwareManquant introuvables")
@@ -660,6 +660,10 @@ const cas = {
 const R = {};
 for (const k in cas) R[k] = fwAffichageCapture(cas[k]);
 R.nul = fwAffichageCapture(null);
+R.cfg_ok = fwAffichageCapture(cas.neuf, true);
+R.cfg_ko = fwAffichageCapture(cas.neuf, false);
+R.cfg_sans = fwAffichageCapture(cas.neuf);
+R.cfg_nul = fwAffichageCapture(null, true);
 const fw = {configure: false};
 R.cles = {
   win_sans: clesFirmwareManquant({firmware: fw, wing: false, capture: {}}),
@@ -716,11 +720,35 @@ process.stdout.write(JSON.stringify(R));""")
         defauts_c.append(f"s.capture null (macOS/Linux) : bouton de capture masqué attendu {R['nul']!r}")
     if R["neuf"]["capturer"] is not True or R["actif"]["capturer"] is not False:
         defauts_c.append(f"s.capture non null : bouton de capture visible hors capture, masqué pendant {R['neuf']!r}")
+    # (5c) bouton « Capturer » : PRINCIPAL seulement tant que le firmware est
+    # absent ; secondaire (visible, sans `primary`) une fois en place, pour ne
+    # pas faire concurrence à « Mise en route ».
+    if R["cfg_ko"]["principal"] is not True or R["cfg_sans"]["principal"] is not True \
+            or R["cfg_ko"]["capturer"] is not True:
+        defauts_c.append(f"firmware absent : « Capturer » doit rester le bouton principal {R['cfg_ko']!r}")
+    if R["cfg_ok"]["principal"] is not False or R["cfg_ok"]["capturer"] is not True:
+        defauts_c.append(f"firmware en place : « Capturer » doit être visible mais secondaire {R['cfg_ok']!r}")
+    if R["actif"]["principal"] is not False or R["cfg_nul"]["principal"] is not False:
+        defauts_c.append("« Capturer » principal alors qu'il est masqué (capture active / s.capture null)")
+    if 'classList.toggle("primary", aff.principal)' not in js or "_fwConfigure = configure" not in js \
+            or "fwAffichageCapture(cap, _fwConfigure)" not in js:
+        defauts_c.append("majFirmware/majCapture ne propagent plus « firmware en place » au bouton de capture")
+    # Carte Firmware : paragraphe d'en-tête COURT (le détail est derrière le « ? »).
+    if "aide('firmware')" not in carte:
+        defauts_c.append("le « ? » de la carte Firmware (aide('firmware')) a disparu")
+    for lang, cat in (("fr", fr), ("en", en)):
+        if len(cat.get("ui.param.fw.txt", "")) > 190 or "Mac" in cat.get("ui.param.fw.txt", ""):
+            defauts_c.append(f"ui.param.fw.txt ({lang}) est redevenu long : le détail va dans aide.firmware.*")
+        for suf in ("titre", "court", "html"):
+            if f"aide.firmware.{suf}" not in cat:
+                defauts_c.append(f"aide.firmware.{suf} absente de {lang}.json")
     if defauts_c:
         echec("(5c) repli manuel : " + " ; ".join(defauts_c))
     else:
         ok("(5c) repli manuel : <details> fermé, DERNIER de la carte, contenant les deux imports ; "
-           "capture restée dans #fwCaptureBloc, visible seulement si s.capture non null (node)")
+           "capture restée dans #fwCaptureBloc, visible seulement si s.capture non null ; "
+           "« Capturer » principal seulement firmware absent, secondaire une fois en place ; "
+           "en-tête de carte court + « ? » (node)")
     c = R["cles"]
     attendu = {
         "win_sans": ("ui.sante.wing.fw_manque_capture", "ui.bridge.fw_banniere.txt_capture"),
@@ -979,7 +1007,7 @@ process.stdout.write(JSON.stringify(R));
     for sujet_cle in ("aide.pluginSlot.titre", "aide.pluginSlot.court", "aide.pluginSlot.html"):
         if sujet_cle not in fr or sujet_cle not in en:
             pb.append(f"{sujet_cle} absent de fr/en")
-    if '"ui.nav.parametres", ["pluginSlot"]' not in (HERE / "ui" / "aides.js").read_text(encoding="utf-8"):
+    if '"ui.nav.parametres", ["pluginSlot", "firmware"]' not in (HERE / "ui" / "aides.js").read_text(encoding="utf-8"):
         pb.append("pluginSlot n'est pas classée sous ui.nav.parametres (AIDES_PAR_ONGLET)")
     if pb:
         echec("(6f) champ d'emplacement du carton Plugin : " + " ; ".join(pb))
