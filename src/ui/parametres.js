@@ -471,6 +471,13 @@ function mrSuivantActif(carton) {
             && (carton.pastille === "vert" || carton.pastille === "orange"));
 }
 
+// Le texte « Suivant s'active quand l'étape est en place. » n'a de sens que
+// tant qu'il reste un « Suivant » : sur le DERNIER carton le bouton s'appelle
+// « Terminer » et le texte ne le décrit plus.
+function mrAideSuivantVisible(i, total) {
+  return i < total - 1;
+}
+
 // ── Affichage (aucune décision ici : tout vient des fonctions pures) ────────
 let _mr = { ouvert: false, i: 0, signature: "" };
 let _mrStatut = null;                // dernier /api/status vu par le poll
@@ -641,6 +648,8 @@ function assistantMiseEnRouteRendre() {
     suiv.disabled = !mrSuivantActif(cour);
     suiv.textContent = _mr.i === cartons.length - 1 ? t("ui.mr.terminer") : t("ui.mr.suivant");
   }
+  const aideSuiv = document.getElementById("mrAideSuivant");
+  if (aideSuiv) aideSuiv.style.display = mrAideSuivantVisible(_mr.i, cartons.length) ? "" : "none";
   const prec = document.getElementById("mrPrecedentBtn");
   if (prec) prec.style.display = _mr.i > 0 ? "" : "none";
 }

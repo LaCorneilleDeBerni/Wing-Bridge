@@ -1046,6 +1046,29 @@ process.stdout.write(JSON.stringify(R));
             or m_suiv.group(0).index("assistantMiseEnRouteFermer") > m_suiv.group(0).index('data-tab="bridge"'):
         echec("(6g) « Terminer » (dernier carton) doit fermer la fenêtre puis ouvrir l'onglet Bridge")
         return
+    # (6h) Le texte d'aide « Suivant s'active… » disparaît sur le DERNIER carton
+    # (le bouton s'y appelle « Terminer ») et reste sur les autres.
+    m_aide_s = _re.search(r"^function mrAideSuivantVisible\(i, total\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_aide_s:
+        echec("(6h) mrAideSuivantVisible introuvable")
+        return
+    r_h = subprocess.run([node, "-e", m_aide_s.group(0) + """
+const R = {tous: [0,1,2,3,4,5,6,7].map(i => mrAideSuivantVisible(i, 8)), un_seul: mrAideSuivantVisible(0, 1)};
+process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, timeout=20)
+    if r_h.returncode != 0:
+        echec("(6h) mrAideSuivantVisible a planté dans node", r_h.stderr[:300])
+        return
+    R_h = json.loads(r_h.stdout)
+    if R_h["tous"] != [True] * 7 + [False] or R_h["un_seul"] is not False:
+        echec("(6h) le texte d'aide « Suivant » doit être visible sauf sur le dernier carton", repr(R_h))
+        return
+    if 'id="mrAideSuivant"' not in (HERE / "wing_ui.html").read_text(encoding="utf-8") \
+            or "mrAideSuivantVisible(_mr.i, cartons.length)" not in js \
+            or 'getElementById("mrAideSuivant")' not in js:
+        echec("(6h) le texte d'aide « Suivant » (#mrAideSuivant) n'est plus piloté par le carton courant")
+        return
+    ok("(6h) dernier carton (« Terminer ») : le texte « Suivant s'active… » est masqué, "
+       "visible sur les 7 autres (node)")
     for _id in ("mrShcutsEtat", "mrShcutsBtn"):
         if f'id="{_id}"' not in (HERE / "wing_ui.html").read_text(encoding="utf-8"):
             echec(f"(6g) #{_id} absent de wing_ui.html (message / bouton fixes de l'envoi)")

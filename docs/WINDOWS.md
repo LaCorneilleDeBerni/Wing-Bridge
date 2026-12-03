@@ -1110,3 +1110,11 @@ plugin du pool grandMA3.
   rubrique d'aide `firmware` (`aide.firmware.titre/.court/.html`, classée sous
   `ui.nav.parametres` dans `ui/aides.js`) derrière un « ? ». Le texte d'état
   « ✓ Firmware en place (…) » (`#firmwareEtat`) reste visible à côté.
+
+### Assistant « Mise en route » : texte d'aide du dernier carton (groupe 2)
+
+Sous les boutons, `#mrAideSuivant` (« Suivant s'active quand l'étape est en
+place. ») est masqué sur le DERNIER carton, où le bouton s'appelle
+« Terminer ». `assistantMiseEnRouteRendre()` le pilote avec la fonction pure
+`mrAideSuivantVisible(i, total)` (visible sauf sur le dernier). Contrôle (6h),
+dans `_controle_mise_en_route` de `smoke_firmware.py`, exécuté dans node.

@@ -106,6 +106,11 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Setup assistant: the hint “Next turns on when the step is in place.” is now
+  hidden on the last card (“Good to go”), where the button is called “Finish”.
+  It stays on the other cards. Covered by check (6h), folded into the existing
+  setup-assistant check of the firmware smoke test.
+
 - Settings, Firmware card: the description at the top is now one or two
   sentences; the detail (direct capture on Windows x64, import of a capture or
   a .bin on Mac, why) moved behind a “?” (help topic `firmware`). When the
