@@ -800,8 +800,25 @@ process.stdout.write(JSON.stringify(R));""")
             or 'cap ? "ui.param.fw.aucun_capture"' not in js:
         echec("(5e) message « Aucun firmware » : variante capture absente")
     else:
-        ok("(5e) « firmware non configuré » : renvoie vers « Capturer » si s.capture non null, "
-           "vers l'import sinon (4 cas dans node, clés fr + en)")
+        # Journal du moteur (journal.init.fw_non_configure) : le chemin principal est
+        # « Paramètres → Mise en route » ; capture et import ne viennent qu'en REPLI.
+        # Le libellé cité est celui du bouton réel (ui.mr.ouvrir), jamais recopié.
+        pj = []
+        for lang, cat in (("fr", fr), ("en", en)):
+            txt = cat.get("journal.init.fw_non_configure", "")
+            mr = cat.get("ui.mr.ouvrir", "?")
+            if mr not in txt:
+                pj.append(f"{lang} : le journal ne renvoie pas vers « {mr} » (Mise en route)")
+            elif "import" in txt.lower() and txt.lower().index("import") < txt.index(mr):
+                pj.append(f"{lang} : l'import est cité AVANT la Mise en route (chemin principal)")
+            if "Configurer le firmware" in txt or "Configure the firmware" in txt:
+                pj.append(f"{lang} : l'ancien libellé « Configurer le firmware » est revenu")
+        if pj:
+            echec("(5e) journal « firmware non configuré » périmé", " ; ".join(pj))
+        else:
+            ok("(5e) « firmware non configuré » : renvoie vers « Capturer » si s.capture non null, "
+               "vers l'import sinon (4 cas dans node, clés fr + en) ; le journal du moteur renvoie "
+               "vers « Mise en route », capture/import en repli")
 
 
 def _controle_mise_en_route():

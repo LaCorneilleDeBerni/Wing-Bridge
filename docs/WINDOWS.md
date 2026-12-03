@@ -1143,3 +1143,20 @@ numéro : elle s'applique aux cartons 2 et 6 quand ils travaillent seuls.
 catalogue n'établissent que grandMA2 onPC affiche une confirmation pendant la
 capture, encore moins qu'on puisse la refuser sans conséquence. Rien n'a donc
 été ajouté. À reprendre quand un constat sur machine Windows l'établira.
+
+### Journal : « firmware non configuré » (groupe 4)
+
+`journal.init.fw_non_configure` (émise par `wing_init.full_init` quand
+`wing_firmware.resoudre_firmware()` ne trouve rien) renvoie désormais vers
+« Paramètres → Mise en route », le chemin principal ; la capture depuis
+grandMA2 onPC (Windows) et l'import d'une capture .pcapng ou d'un .bin n'y
+figurent que comme repli. Le libellé cité est celui du bouton réel
+(`ui.mr.ouvrir`). Aucun placeholder ; seul usage : `wing_init.py`. Contrôle :
+(5e) de `smoke_firmware.py` (cite « Mise en route », import après, plus
+l'ancien libellé « Configurer le firmware »).
+
+**Restes du même vocabulaire, volontairement non touchés** (hors de la demande) :
+`journal.init.bootloader_fw_absent` (fr + en) renvoie encore vers « Configurer
+le firmware », comme le bouton du bandeau `ui.bridge.fw_banniere.bouton`, des
+commentaires de `wing_firmware.py` / `wing_init.py` et `docs/HARDWARE.md`
+(l. 274, 316).

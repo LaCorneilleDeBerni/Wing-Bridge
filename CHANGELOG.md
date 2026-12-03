@@ -106,6 +106,12 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Engine log, “firmware not configured” message (`journal.init.fw_non_configure`,
+  fr + en): it now points to “Settings → Setup” (the main path) and mentions
+  capture from grandMA2 onPC (Windows) and import of a .pcapng / .bin only as a
+  fallback, instead of the former “Configure the firmware” wording. No
+  placeholders. Covered by check (5e) of the firmware smoke test.
+
 - Windows firmware-capture assistant: while a card is in an AUTOMATIC phase
   (current card, capture running, no click expected: USBPcap install or removal,
   waiting), a small waiting ring is shown next to the card's status text, so it
