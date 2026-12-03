@@ -405,28 +405,48 @@ ponctuation et les touches nommées (seule fonction à construire un triplet) �
 physique) » pour la ponctuation, « combo « Ctrl+M » → scancode US 0x32 (position
 physique) » pour une base lettre/chiffre avec modificateur.
 
-**⚠️ Ce qui n'est PAS vérifié** (aucune exécution sous Windows pour ce retour en
-arrière ; seuls les triplets d'événements sont testés, sur Mac, par fonction
-pure) :
-- les **chiffres** (rangée du haut sans Maj) : jamais revérifiés depuis le
-  retour, ni mesurés dans cette série ;
-- « **+** » (envoyé comme « = » sans Maj) : non testé en réel ;
-- les autres signes de ponctuation par scancode (« semicolon », « comma »,
-  « period », « slash », crochets, etc.) : seul « minus » est mesuré ;
-- les combos autres que **Ctrl+M** (Ctrl+Z, Ctrl+G, Alt+S, Ctrl+Alt+V,
-  Ctrl+1…) : jamais mesurés un à un — la règle « base de combo = position US »
-  est une hypothèse de travail tirée de Ctrl+M ;
-- les combos au clavier non AZERTY ;
+**Mesure 4 (03/12/2026, même machine, build 698591d)** — résultats lus par l'auteur
+dans grandMA3 (ShCuts actif) :
+- *injection par `POST /api/console/test`, une touche à la fois* : « a » → « At »
+  (après le retour des lettres à la disposition) ; « s » → « Store » ; « q » →
+  « At » (avant ce retour) ; « 1 » → « 1 » (grandMA3 ajoute « Fixture » tout seul) ;
+  `equal` → « + » ; `comma` → « xkeys » ; `period` → « . » ; `slash` → « / » ;
+  `minus` → « - » ; `semicolon` → rien (aucune entrée « Semicolon » dans
+  `KeyboardShortCuts.xml` de MA3, ce n'est pas un défaut) ; pageup/pagedown →
+  changement de page lu par la sonde ;
+- *vrai clavier AZERTY de l'auteur, même fenêtre* : la touche étiquetée « ; » (position
+  US de la virgule) affiche « xkeys » ; la touche « = » affiche « + » ; la touche
+  étiquetée W (position US de Z) avec Ctrl déclenche Oops ; la touche M seule ne
+  fait rien (aucune fonction simple liée à M). Donc **la ponctuation et la base
+  d'un combo sont lues par POSITION US ; les lettres seules, par la lettre que la
+  disposition produit** ;
+- *boutons de la wing* : « + » → « + » ; Move (Ctrl+M) → fonctionne ; l'auteur
+  rapporte ensuite que **toutes les touches de la wing fonctionnent** (sans
+  détail touche par touche : seuls Delete et Move apparaissent dans les journaux
+  de l'assistant clavier pour la période du test de combos).
+
+**⚠️ Ce qui n'est PAS vérifié**
+- les **chiffres** autres que « 1 » (rangée du haut sans Maj), jamais mesurés un à
+  un ;
+- les autres combos (Ctrl+Z, Ctrl+G, Alt+S, Ctrl+Alt+V, Ctrl+1…) **par la wing**,
+  un à un : la règle « base de combo = position US » est confirmée sur le clavier
+  de l'auteur (Ctrl+W → Oops, Ctrl+C/D/G/P/S, Ctrl+Alt+V, Alt+S/C) et sur la wing pour
+  Move, pas pour chaque bouton ;
+- les combos au clavier non AZERTY, les claviers QWERTZ ou autres ;
 - les **majuscules** (VK de la lettre avec Maj) : en ShCuts, Maj est la touche
   MA — comportement non vérifié ;
-- les claviers QWERTZ ou autres que AZERTY ;
-- macOS : non traité.
+- macOS : non traité (même problème probable via la table `LAYOUT`).
 
 ### Limites connues, non résolues
 
 - **Appui long (hold)** : le focus est rendu **entre** `hold_down` et `hold_up`.
   Le maintien natif MA3 (Clear maintenu = ClearAll…) n'est pas fiable par ce
-  chemin.
+  chemin. **Mesuré le 03/12/2026** : le maintien de **Oops** (Ctrl+Z, un combo)
+  fonctionne, celui de **Store** (la lettre « s ») NON. Cause lue dans le code :
+  `key_down` ne maintient que ce que `resolve_spec` résout en touche (touches
+  nommées et combos) ; une lettre seule, un chiffre seul ou « + » repartent par
+  `type_char` en un simple tap, et le journal dit « appui long impossible pour
+  « s » (pas de vrai VK) — tap normal ». C'est une limite du code, pas de MA3.
 - **Caractères accentués / symboles** au-delà des chiffres : repli
   `KEYEVENTF_UNICODE`, qui ne déclenche pas les raccourcis ShCuts. Rare pour la
   wing (mots-clés en minuscules), assumé.
