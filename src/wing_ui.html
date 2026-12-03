@@ -474,11 +474,12 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
        « Mise en route » (chemin principal). -->
   <div id="firmwareBanner" style="display:none; padding:12px 20px;
        background:rgba(255,180,0,.14); border:1px solid var(--accent);
-       border-radius:8px; font-size:13px; line-height:1.6; margin-bottom:16px">
+       border-radius:8px; font-size:13px; line-height:1.6; margin-bottom:16px;
+       text-align:center">
     <b style="color:var(--accent)" data-i18n="ui.bridge.fw_banniere.titre">⚠️ Firmware non configuré</b>
     <span class="muted" id="fwBanniereTxt" data-i18n="ui.bridge.fw_banniere.txt" data-i18n-dynamic>— la wing ne peut pas démarrer tant qu'aucun firmware
       n'est en place.</span>
-    <button class="btn primary" style="margin-left:10px"
+    <button class="btn primary" style="display:block; margin:10px auto 0"
             onclick="allerConfigurerFirmware()" data-i18n="ui.bridge.fw_banniere.bouton">Mise en route</button>
   </div>
 
