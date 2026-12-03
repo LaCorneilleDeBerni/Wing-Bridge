@@ -1012,7 +1012,8 @@ def _attendre_termine(status_file: Path, handle, timeout_s: float = 120.0):
             st = nouveau
             if st.get("termine"):
                 _log("journal.fw.capture_script_termine",
-                     uninstall_ok=st.get('uninstall_ok'))
+                     uninstall_ok=("n/a" if st.get('uninstall_ok') is None
+                                   else st.get('uninstall_ok')))
                 return st
         if _process_vivant(handle):
             mort_depuis = None
