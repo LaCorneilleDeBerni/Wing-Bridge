@@ -98,8 +98,8 @@ SCRIPT_RETIRER = os.path.join(_DIR, "wing_firmware_retirer_eleve.ps1")
 # (`_amorce_verifiee`) sur la COPIE qu'elle exécute. ⚠️ À mettre à jour à
 # chaque modification d'un .ps1 : le contrôle test_amorce_elevee_verifiee
 # (smoke_securite.py) échoue tant qu'elles ne correspondent pas aux fichiers.
-SCRIPT_CAPTURE_SHA256 = "7cbf50865043c809ab93e925d30d912e41ade3870904d1287c0d8cf4af39b0cb"
-SCRIPT_RETIRER_SHA256 = "101453a274f155e55096902244ee129ed97f9335844e86dc44c2cf4b559d684a"
+SCRIPT_CAPTURE_SHA256 = "369720118970e6455544f55bb70036f839b3e3e57552f2eaa3b3512258e5827d"
+SCRIPT_RETIRER_SHA256 = "33a593a7c7b03d8aa2657418240d452b9045725210d42951dd6925cf2d0a0529"
 
 # ── État de progression, lu par /api/status à CHAQUE poll (400 ms, voir
 # ui/init.js) — c'est ce qui permet à l'interface d'afficher l'assistant pas à

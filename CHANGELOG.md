@@ -9,6 +9,15 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Firmware capture on Windows: the final “USBPcap removed” verdict
+  (`uninstall_ok`) is now computed after the NSIS uninstaller has finished and
+  the final sweep has run, from the real state of the machine (USBPcapCMD.exe,
+  the `Program Files\USBPcap` folder, `USBPcap.sys` and the USBPcap service),
+  and, if something remains, the error names exactly what. Before, it was
+  computed right after `Uninstall.exe /S`, so two real captures on Windows 11
+  (03/12/2026) reported “not removed” although the machine was clean. Same fix
+  in the “Remove the capture component” rescue script. To be confirmed on a
+  real capture (not run on Windows when fixed).
 - Firmware capture assistant (after a real capture on Windows, 03/12/2026): a
   card whose detection is green and that only waits for the “Next” click now
   reads “done ✓” instead of “in progress”, and shows a neutral “Step done —

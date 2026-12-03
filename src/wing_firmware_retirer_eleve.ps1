@@ -105,6 +105,25 @@ function Start-ProcessAvecTimeout {
     return $p
 }
 
+# Ce qui reste de USBPcap sur la machine, MESURÉ à l'instant de l'appel (état
+# réel, pas ce que Uninstall.exe « devrait » avoir fait). Rend la liste des
+# restes (vide = machine propre) : USBPcapCMD.exe, dossier Program Files\USBPcap
+# (et x86), USBPcap.sys, service USBPcap.
+function Get-UsbpcapResidus {
+    $r = @()
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if (-not $base) { continue }
+        $d = Join-Path $base 'USBPcap'
+        $c = Join-Path $d 'USBPcapCMD.exe'
+        if (Test-Path $c) { $r += "fichier $c" }
+        if (Test-Path $d) { $r += "dossier $d" }
+    }
+    $sys = Join-Path $env:windir 'System32\drivers\USBPcap.sys'
+    if (Test-Path $sys) { $r += "fichier $sys" }
+    if (Get-Service -Name USBPcap -ErrorAction SilentlyContinue) { $r += "service USBPcap" }
+    return $r
+}
+
 $uninstallOk  = $null
 $uninstallErr = $null
 
@@ -126,12 +145,9 @@ try {
         if ($null -eq $u) {
             throw "Uninstall.exe ne s'est pas terminé en 30 s — bloqué sur une confirmation Windows non automatisable ?"
         }
+        # Le verdict n'est PAS rendu ici (Un_A.exe finit encore de vider le
+        # dossier) : il l'est plus bas, après l'attente et le balayage.
         Start-Sleep -Seconds 1
-        $CmdExe = Join-Path $InstallDir 'USBPcapCMD.exe'
-        $uninstallOk = -not (Test-Path $CmdExe)
-        if (-not $uninstallOk) {
-            $uninstallErr = "USBPcapCMD.exe toujours présent après Uninstall.exe /S (code $($u.ExitCode))"
-        }
         # Balayage final : dossier vide et USBPcap.sys (déchargé).
         # PendingFileRenameOperations n'est PAS touché — cf.
         # wing_firmware_capture_eleve.ps1, même endroit.
@@ -164,6 +180,14 @@ try {
             # renommage vers le mauvais chemin. Retiré purement et simplement ; ne pas
             # le remettre sans l'avoir mesuré sur une vraie machine Windows.
         } catch { }
+
+        # Verdict FINAL sur l'ÉTAT RÉEL, APRÈS l'attente de Un_A.exe et le
+        # balayage (03/12/2026 : même défaut d'ordre que le script de capture).
+        $residus = @(Get-UsbpcapResidus)
+        $uninstallOk = ($residus.Count -eq 0)
+        if (-not $uninstallOk) {
+            $uninstallErr = "USBPcap pas entièrement retiré après Uninstall.exe /S (code $($u.ExitCode)) : il reste " + ($residus -join ' ; ')
+        }
     }
 } catch {
     $uninstallOk = $false

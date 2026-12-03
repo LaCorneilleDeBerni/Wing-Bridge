@@ -1261,6 +1261,43 @@ def _defauts_lancement(params: str, script_src: str, attendus: dict) -> list:
     return d
 
 
+def _defauts_verdict_retrait(code: str) -> list:
+    """Défauts du VERDICT `$uninstallOk` d'un script de retrait d'USBPcap
+    (`code` = .ps1 sans commentaires). Bug du 03/12/2026 : le verdict était
+    rendu juste après `Uninstall.exe /S`, AVANT l'attente de `Un_A.exe` et le
+    balayage final → `uninstall_ok=False` alors que la machine était propre.
+    Exigé : verdict final calculé APRÈS l'attente et le balayage, sur l'état
+    réel (USBPcapCMD.exe, dossier, USBPcap.sys, service)."""
+    d = []
+    if "$uninstallOk = -not (Test-Path $CmdExe)" in code:
+        d.append("l'ancien verdict immédiat `-not (Test-Path $CmdExe)` est de retour")
+    verdict = "$uninstallOk = ($residus.Count -eq 0)"
+    if code.count(verdict) != 1:
+        d.append("verdict final `$uninstallOk = ($residus.Count -eq 0)` absent ou en double")
+        return d
+    pos = code.index(verdict)
+    for repere, nom in (("Un_A.exe", "l'attente de Un_A.exe"),
+                        ("Remove-Item $d -Recurse", "le balayage du dossier"),
+                        ("Remove-Item $sys", "la suppression de USBPcap.sys")):
+        if repere not in code:
+            d.append(f"repère « {repere} » introuvable")
+        elif code.rindex(repere) > pos:
+            d.append(f"le verdict est calculé AVANT {nom}")
+    if "@(Get-UsbpcapResidus)" not in code[:pos][-300:]:
+        d.append("le verdict ne vient pas de Get-UsbpcapResidus")
+    m = __import__("re").search(r"function Get-UsbpcapResidus \{(.*?)\n\}\n", code, flags=__import__("re").S)
+    corps = m.group(1) if m else ""
+    for crit, nom in (("USBPcapCMD.exe", "USBPcapCMD.exe"),
+                      ("Join-Path $base 'USBPcap'", "dossier Program Files\\USBPcap (et x86)"),
+                      ("drivers\\USBPcap.sys", "USBPcap.sys"),
+                      ("Get-Service -Name USBPcap", "service USBPcap")):
+        if crit not in corps:
+            d.append(f"Get-UsbpcapResidus ne teste pas : {nom}")
+    if "${env:ProgramFiles(x86)}" not in corps:
+        d.append("Get-UsbpcapResidus ignore Program Files (x86)")
+    return d
+
+
 def test_amorce_elevee_verifiee():
     """Les scripts lancés ÉLEVÉS sous Windows ne peuvent pas être substitués.
 
@@ -1332,11 +1369,17 @@ def test_amorce_elevee_verifiee():
     code_cap = _code_ps(Path(fc.SCRIPT_CAPTURE).read_text(encoding="utf-8-sig"))
     if "GetOwner(" not in code_cap or '"*${lecteur}:(OI)(CI)RX"' not in code_cap:
         defauts.append("icacls n'accorde pas la lecture au propriétaire du dossier de travail")
+    for chemin in (fc.SCRIPT_CAPTURE, fc.SCRIPT_RETIRER):
+        code = _code_ps(Path(chemin).read_text(encoding="utf-8-sig"))
+        for x in _defauts_verdict_retrait(code):
+            defauts.append(f"{Path(chemin).name} : {x}")
     if defauts:
         echec("script élevé non conforme à l'audit", " ; ".join(defauts))
     else:
         ok("scripts : registre PendingFileRenameOperations intouché, $args non "
-           "écrasé, lecture accordée au propriétaire du dossier de travail")
+           "écrasé, lecture accordée au propriétaire du dossier de travail ; "
+           "verdict uninstall_ok calculé APRÈS l'attente de Un_A.exe et le "
+           "balayage, sur l'état réel (exe, dossier, sys, service)")
 
     # (d) Réinjection : l'ancien lancement `-File <original>`.
     import subprocess as _sp
@@ -1346,6 +1389,21 @@ def test_amorce_elevee_verifiee():
         ok("réinjection (ancien lancement -File de l'original) → détecté")
     else:
         echec("réinjection de l'ancien lancement NON détectée — contrôle aveugle")
+    # Réinjection du bug du 03/12/2026 : verdict immédiat, avant l'attente.
+    for chemin in (fc.SCRIPT_CAPTURE, fc.SCRIPT_RETIRER):
+        bon = _code_ps(Path(chemin).read_text(encoding="utf-8-sig"))
+        verdict = "$uninstallOk = ($residus.Count -eq 0)"
+        bug_ordre = bon.replace(verdict, "$x = 1", 1).replace(
+            "Start-Sleep -Seconds 1", "$uninstallOk = -not (Test-Path $CmdExe)\n"
+            "Start-Sleep -Seconds 1", 1)
+        bug_avant = bon.replace(verdict, "$x = 1", 1).replace(
+            "$fin = (Get-Date)", verdict + "\n$fin = (Get-Date)", 1)
+        if _defauts_verdict_retrait(bug_ordre) and _defauts_verdict_retrait(bug_avant):
+            ok(f"réinjection ({Path(chemin).name} : ancien verdict immédiat / "
+               "verdict avant l'attente de Un_A.exe) → détectée")
+        else:
+            echec(f"réinjection du verdict prématuré NON détectée ({Path(chemin).name})"
+                  " — contrôle aveugle")
     ancien_code = ("$pfro = Get-ItemProperty -Name PendingFileRenameOperations\n"
                    "$args = @('-d')")
     if "PendingFileRenameOperations" in _code_ps(ancien_code) and \

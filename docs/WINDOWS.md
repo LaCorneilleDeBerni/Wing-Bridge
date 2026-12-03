@@ -706,6 +706,42 @@ chaînes vides du `REG_MULTI_SZ` (hypothèse jamais vérifiée), les paires
 devenait un renommage vers un mauvais chemin. Ne pas le remettre sans l'avoir
 mesuré sur une vraie machine Windows.
 
+**03/12/2026 : `uninstall_ok=False` à tort, verdict calculé AVANT la fin du
+nettoyage.** *Constat* : deux captures réussies sur le même Asus Windows 11
+(build adbf106) ont journalisé « elevated script finished (uninstall_ok=False) »
+puis, côté Python, « USBPcap not removed » + « USBPcapCMD.exe absent → warning
+ignored » (compensation de `_garder_flag_verifie`), alors que l'état final
+mesuré sur la machine était propre (aucun pilote, `sc query USBPcap` → 1060,
+dossiers et `USBPcap.sys` absents, aucune entrée Uninstall, aucun
+`UpperFilters`). *Cause, établie par LECTURE du code (pas par exécution)* : dans
+le `finally`, `$uninstallOk = -not (Test-Path $CmdExe)` était évalué 1 s après
+`Uninstall.exe /S`, donc avant l'attente de `Un_A.exe` (qui finit de vider le
+dossier après le retour de `Uninstall.exe`) et avant le balayage final ; si
+`USBPcapCMD.exe` existait encore à cet instant, le verdict était faux alors que
+le balayage nettoyait juste après. Le script de secours
+(`wing_firmware_retirer_eleve.ps1`) avait exactement le même ordre. Non
+mesuré : que `USBPcapCMD.exe` soit réellement encore présent à l'instant du
+test sur l'Asus (aucun journal ne l'établit) — l'ordre fautif est prouvé par le
+code, son déclenchement effectif reste l'hypothèse la plus cohérente avec les
+observations. Autres causes possibles lues dans le code et écartées sans
+preuve réelle : code de sortie de `Uninstall.exe` (il n'entrait pas dans le
+verdict, seulement dans le message), `$u` nul (donnerait le message « ne s'est
+pas terminé en 30 s », pas observé), exception avalée par le `try` interne du
+balayage (n'affectait pas `$uninstallOk`). *Correction* : dans les deux scripts,
+le verdict est désormais rendu APRÈS l'attente de `Un_A.exe` et le balayage, par
+`Get-UsbpcapResidus` qui mesure l'état réel : `USBPcapCMD.exe`, dossier
+`Program Files\USBPcap` (et x86), `USBPcap.sys`, service `USBPcap`. Vrai
+seulement si rien ne reste ; sinon faux, avec `uninstall_error` qui nomme
+précisément ce qui reste. Inchangés : « Uninstall.exe introuvable » et le délai
+de 30 s (restent faux), `PendingFileRenameOperations` (intouché),
+`installedByUs`, `needsReboot`. Le filet Python est conservé ; quand le script
+dit vrai, `_doit_garder_flag_installe` rend faux AVANT le message
+« avertissement ignoré », qui n'est donc plus journalisé. Gardé par le contrôle
+71 (ordre des offsets, quatre critères, absence de l'ancien calcul, réinjection
+des deux défauts). **À VÉRIFIER en réel** (PowerShell non exécutable lors de ce
+correctif ; syntaxe du .ps1 non testée sous Windows) : la prochaine capture sur
+l'Asus doit journaliser `uninstall_ok=True`, sans ligne « USBPcap not removed ».
+
 ### Nettoyage différé
 
 Si le flag persistant `usbpcap_installe_par_nous` était vrai **avant** un run
