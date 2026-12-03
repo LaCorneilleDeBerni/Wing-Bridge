@@ -1401,7 +1401,7 @@ class Handler(BaseHTTPRequestHandler):
                          daemon=True).start()
         self._json({"ok": True, "force": force})
 
-    # ══ CONFIGURER LE FIRMWARE ═══════════════════════════════════════════════
+    # ══ FIRMWARE : CAPTURE ET IMPORT ═══════════════════════════════════════════════
     #
     # Le firmware appartient à MA Lighting : la distribution OSS ne le livre pas.
     # Chaque utilisateur importe SA copie — extraite de sa capture (.pcapng) ou

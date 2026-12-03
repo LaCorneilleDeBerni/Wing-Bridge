@@ -271,7 +271,7 @@ fois** sur n'importe quel PC Windows, puis rapporte le `.bin` (bouton
 
 ### 1. Capturer — voie intégrée (recommandée)
 
-**Paramètres → Configurer le firmware → « 📡 Capturer depuis grandMA2 onPC »**
+**Paramètres → Mise en route** (chemin principal, dont une étape lance cette capture), ou en repli **Paramètres → carte Firmware → « 📡 Capturer depuis grandMA2 onPC »**
 — Wing Bridge fait tout : installe **temporairement** USBPcap (le composant de
 capture USB, vendoré et vérifié par sha256, voir `docs/WINDOWS.md`,
 « Capture firmware intégrée »), capture pendant que tu rebranches la wing avec
@@ -313,7 +313,7 @@ only, voir plus haut) :
    ce qui compte, c'est que onPC pousse le firmware à une wing en bootloader.
    L'upload dure **~2-3 s** (les LED de la wing s'animent).
 5. **Arrête la capture** et **enregistre en `.pcapng`**.
-6. **Paramètres → Configurer le firmware → « Importer une capture (.pcapng) »** :
+6. **Paramètres → carte Firmware → « Importer une capture (.pcapng) »** (repli ; le chemin principal reste « Mise en route ») :
    Wing Bridge repère la séquence d'upload, réassemble les 34 624 o et vérifie
    le sha256. **Tu sauras que c'est bon : à l'import, le sha256 matche**
    (message vert « Firmware en place, empreinte confirmée »).

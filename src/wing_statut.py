@@ -129,7 +129,7 @@ def statut() -> dict:
                                    else None)},
         # Firmware : configuré (cache ou blob livré) ou non. Lu à
         # CHAQUE poll — l'interface bloque proprement la connexion wing
-        # et renvoie vers « Configurer le firmware » quand il manque.
+        # et renvoie vers « Mise en route » quand il manque.
         "firmware":   wing_firmware.firmware_statut(),
         # Capture intégrée (Windows) : progression EN DIRECT pendant
         # les ~45 s-2 min de wing_firmware_capture.capturer_firmware

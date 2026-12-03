@@ -127,9 +127,9 @@ info → Run anyway**. One time only.
    **Closing the window shuts Wing Bridge down** (no server left running in the
    background); the wing then goes back to its bootloader, exactly as with the
    **⏻ Quit** button.
-5. **Configure the firmware.** Without firmware, the **Bridge** tab shows a
-   “Firmware not configured” banner; the button points to **Settings → 🧩 Wing
-   firmware** (see below).
+5. **Set up the firmware.** Without firmware, the **Bridge** tab shows a
+   “Firmware not configured” banner; its **Setup** button points to **Settings →
+   🧩 Wing firmware**, where the **Setup** assistant is (see below).
 6. **Configure grandMA3.** The full instructions are in the **Bridge** tab
    (“Check the configuration” button): `Menu → In & Out → OSC`, port 8000,
    `Enable Input` on, `Receive` and `Receive Command` = `Yes`, and
@@ -288,7 +288,7 @@ hardware you use alongside Wing Bridge.
   back). If this happens to you: close grandMA2 onPC, restart Windows once,
   and use the manual fallback — capture with Wireshark (which bundles
   USBPcap) while grandMA2 onPC pushes the firmware, then *Settings →
-  Configure the firmware → Import a capture*. See `docs/WINDOWS.md`.
+  Wing firmware → Import a capture*. See `docs/WINDOWS.md`.
 - **All dots grey (“…”) and an empty log on a Windows PC that has been “shut
   down” but not restarted for weeks.** Windows can stop recycling closed
   connections on the local port 8765 until nothing can listen there any more

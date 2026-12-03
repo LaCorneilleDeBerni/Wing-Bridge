@@ -11,7 +11,7 @@ async function saveLedMa3() {
   await api("/api/led", {ma3: document.getElementById("ledMa3").checked});
 }
 
-// ── Configurer le firmware ────────────────────────────────────────────
+// ── Firmware : capture et import (repli de la Mise en route) ─────────────────────────────────────
 // Le firmware appartient à MA Lighting : la distrib OSS ne le livre pas. On
 // importe une capture (.pcapng, extraite côté serveur) ou un .bin, mis en cache.
 // Les sélecteurs de fichier sont NATIFS et ouverts côté serveur (voir
@@ -883,7 +883,8 @@ function _designer(el, delaiMs) {
   if (delaiMs) setTimeout(go, delaiMs); else go();
 }
 
-// Depuis le bandeau du Bridge : ouvrir Paramètres et pointer la carte firmware.
+// Depuis le bandeau du Bridge : ouvrir Paramètres et pointer la carte firmware
+// (où se trouve le bouton « Mise en route »).
 function allerConfigurerFirmware() {
   const b = document.querySelector('nav button[data-tab="parametres"]');
   if (b) b.click();

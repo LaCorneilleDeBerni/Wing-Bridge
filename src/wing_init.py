@@ -1067,7 +1067,7 @@ def _liberer(dev):
 # réessayer est vraiment impossible sans coupure d'alimentation — une erreur
 # transitoire (« Pipe error ») ne doit jamais faire afficher « débranche la
 # wing ». `firmware_absent` : on n'a même PAS de firmware à envoyer — la
-# réponse est « Paramètres → Configurer le firmware ». Voir full_init, cas 2.
+# réponse est « Paramètres → Mise en route ». Voir full_init, cas 2.
 DERNIER_ECHEC = {"firmware_bloque": False, "firmware_absent": False, "raison": "",
                   # `envoi_tente` : au moins un OCTET de firmware a été écrit
                   # sur le fil, que l'envoi ait fini par réussir ou non. Posé

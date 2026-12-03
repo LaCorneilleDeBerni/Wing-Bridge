@@ -805,14 +805,24 @@ process.stdout.write(JSON.stringify(R));""")
         # Le libellé cité est celui du bouton réel (ui.mr.ouvrir), jamais recopié.
         pj = []
         for lang, cat in (("fr", fr), ("en", en)):
-            txt = cat.get("journal.init.fw_non_configure", "")
             mr = cat.get("ui.mr.ouvrir", "?")
-            if mr not in txt:
-                pj.append(f"{lang} : le journal ne renvoie pas vers « {mr} » (Mise en route)")
-            elif "import" in txt.lower() and txt.lower().index("import") < txt.index(mr):
-                pj.append(f"{lang} : l'import est cité AVANT la Mise en route (chemin principal)")
-            if "Configurer le firmware" in txt or "Configure the firmware" in txt:
-                pj.append(f"{lang} : l'ancien libellé « Configurer le firmware » est revenu")
+            # Les trois messages du journal qui renvoient l'utilisateur vers le firmware,
+            # et le bouton du bandeau : même vocabulaire, jamais l'ancien libellé.
+            for cle in ("journal.init.fw_non_configure", "journal.init.bootloader_fw_absent",
+                        "journal.init.fw_empreinte", "ui.bridge.fw_banniere.bouton"):
+                txt = cat.get(cle, "")
+                if mr not in txt:
+                    pj.append(f"{lang} : {cle} ne renvoie pas vers « {mr} » (Mise en route)")
+                elif cle.startswith("journal.") and "import" in txt.lower() \
+                        and txt.lower().index("import") < txt.index(mr):
+                    pj.append(f"{lang} : {cle} cite l'import AVANT la Mise en route (chemin principal)")
+                if "Configurer le firmware" in txt or "Configure the firmware" in txt:
+                    pj.append(f"{lang} : {cle} : l'ancien libellé « Configurer le firmware » est revenu")
+        html_src = html
+        if 'data-i18n="ui.bridge.fw_banniere.bouton">' + fr.get("ui.bridge.fw_banniere.bouton", "?") + "</button>" not in html_src:
+            pj.append("wing_ui.html : le bouton du bandeau diffère de fr.json")
+        if "Configurer le firmware" in html_src:
+            pj.append("wing_ui.html : l'ancien libellé « Configurer le firmware » est revenu")
         if pj:
             echec("(5e) journal « firmware non configuré » périmé", " ; ".join(pj))
         else:

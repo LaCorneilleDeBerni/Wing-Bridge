@@ -106,6 +106,16 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Remaining “Configure the firmware” wording aligned on the single “Setup”
+  assistant (Settings → Setup, the main path; capture and import only as a
+  fallback): engine log `journal.init.bootloader_fw_absent` and
+  `journal.init.fw_empreinte` (fr + en, placeholders unchanged), the Bridge
+  warning banner button (`ui.bridge.fw_banniere.bouton`, now “Setup” / « Mise en
+  route »; its behaviour is unchanged: it opens Settings and highlights the
+  Firmware card, where the Setup button is) and the two banner texts that said
+  “imported” (“in place” instead), code comments, build script comments and
+  `docs/HARDWARE.md`. Covered by check (5e) of the firmware smoke test.
+
 - Engine log, “firmware not configured” message (`journal.init.fw_non_configure`,
   fr + en): it now points to “Settings → Setup” (the main path) and mentions
   capture from grandMA2 onPC (Windows) and import of a .pcapng / .bin only as a
