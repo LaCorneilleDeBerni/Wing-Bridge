@@ -458,12 +458,12 @@ chiffres seuls = disposition. Détail et mesures : `WINDOWS.md`, sections
 « Ponctuation : scancode de position US ; lettres et chiffres : disposition » et
 « Base d'un combo ». **Non vérifié** : chiffres, « + », autres signes de
 ponctuation que « minus », combos autres que Ctrl+M (Ctrl+Z, Alt+S…),
-majuscules, claviers QWERTZ/autres. macOS non traité.
+majuscules, claviers QWERTZ/autres. macOS : voir la mesure du 03-04/12/2026 plus bas.
 ⚠️ **Limite connue (audit 03/12/2026, lecture seule, non observée sur Mac)** : la
 normalisation côté serveur (`nommer_ponctuation`) vaut pour les deux
 plateformes. Un « - » saisi à la main est stocké « minus » ; sur macOS, il part
 donc par key code de position US et non plus par la disposition (`LAYOUT`).
-Effet réel sur un Mac AZERTY : non mesuré. Même limite pour le bouton « Retirer
+Effet réel sur un Mac AZERTY : voir la mesure plus bas (`minus` = « - », OK). Même limite pour le bouton « Retirer
 le composant de capture » (Windows) : jamais exécuté, voir `docs/WINDOWS.md`.
 
 **« + » : pas la cause, traitement inchangé.** Le token « + » n'est pas dans
@@ -791,6 +791,32 @@ active, UCKeyTranslate) pour une lettre/un chiffre seul ; et `key_down` maintien
 les lettres seules. Le code Windows a été aligné dessus le 03/12/2026
 (`698591d`, `0ac894d`). Vérifié par calcul sur le Mac de l'auteur (AZERTY, sans rien
 envoyer) : `Ctrl+M` → key code 46 (position US de M), `minus` → 27, `equal` → 24,
-« + » → 69 (pavé numérique, sans Maj), « a » → 12 (la touche étiquetée A). **Non
-mesuré à l'écran sur macOS** : aucune de ces frappes n'a été observée dans MA3 sur
-Mac pendant cette série.
+« + » → 69 (pavé numérique, sans Maj), « a » → 12 (la touche étiquetée A).
+
+**Mesuré à l'écran sur macOS le 03-04/12/2026** (Mac de l'auteur, AZERTY, grandMA3,
+ShCuts actif, build #267 `3032d5c` ; frappes envoyées une par une par
+`POST /api/console/test`, l'auteur lit la ligne de commande de MA3). La règle de
+Windows est **confirmée** :
+
+| Envoyé | Lu dans MA3 |
+|---|---|
+| `1` à `9`, `0` (via le pavé numérique, key codes 83…) | les chiffres |
+| `+` (key code 69, pavé) | « + » |
+| `minus` (key code 27) | « - » |
+| `a` seul (key code 12) | « At » |
+| `s` seul | Store |
+| `period`, `comma`, `slash` | « . », « xkeys », « / » |
+| `Ctrl+M`, `Ctrl+Z`, `Ctrl+D` | Move, Oops, Delete |
+| `delete` (⌦, key code 117) | Clear (vide la ligne ; un « 1 » tapé juste avant disparaît) |
+| `semicolon` | rien (pas d'entrée dans la table de MA3, comme sous Windows) |
+
+⚠️ Un « - » **brut** (caractère, pas le nom `minus`) part par la disposition
+(key code 24 sur AZERTY) et MA3 le lit « + » : la ponctuation suit la position
+physique US. Le chemin réel est sûr : le profil par défaut envoie `minus`,
+`period`, `slash`, et la saisie d'un « - » à la main est normalisée en `minus`.
+Ne pas conclure d'un test qui passerait « - » brut à un défaut de la wing.
+⚠️ `a` ne s'enchaîne pas derrière « + » ou « - » dans la ligne de commande de MA3
+(syntaxe) : lire les touches seules, ligne effacée entre deux.
+**Non mesuré sur macOS** : Store maintenu (appui long), une touche de la wing
+physique pressée à la main, les majuscules, les claviers non AZERTY, `q` seul
+(raccourci `SET`, rien de visible).
