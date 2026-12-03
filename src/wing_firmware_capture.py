@@ -144,7 +144,7 @@ CAPTURE_STATE = {"actif": False, "etape": "", "ok": None, "raison": None,
                  "chemin": None, "usb_exclusif": False,
                  "attente_utilisateur": False, "pastilles": [],
                  "suivant_possible": False, "suivant_cle": None,
-                 "interrompu_au": None}
+                 "interrompu_au": None, "fin_wing_pas_reprise": None}
 
 # ── Annulation « à tout moment » ─────────────────────────────────────────────
 # Bouton « Annuler la démarche » de l'assistant (dispo tout du long). On NE TUE
@@ -250,7 +250,7 @@ def _reset_state():
                           "usb_exclusif": False,
                           "attente_utilisateur": False, "pastilles": [],
                           "suivant_possible": False, "suivant_cle": None,
-                          "interrompu_au": None})
+                          "interrompu_au": None, "fin_wing_pas_reprise": None})
     _phase_horodate[0] = 0.0   # une 2e capture dans le même process repart propre
     _phase_min[0] = _PHASE_MIN_S
     _ANNULER.clear()           # une annulation ne déborde pas sur la capture suivante
@@ -1636,6 +1636,12 @@ def capturer_firmware(timeout_s: float = 150.0) -> dict:
         _publier_pastilles(pastilles_fin, attente=False)   # _phase() les avait vidées
         CAPTURE_STATE["ok"] = True
         CAPTURE_STATE["note"] = note_finale or None
+        if not ok_complet and not interrompu:
+            # Fin « wing pas reprise » : si la wing finit par se connecter APRÈS
+            # (rebranchement manuel), le statut doit le dire — voir
+            # promouvoir_fin_wing_reprise(), appliquée à chaque /api/status.
+            CAPTURE_STATE["fin_wing_pas_reprise"] = {
+                "o": res["longueur"], "chemin": chemin, "note": residu or None}
         return {"ok": True, "longueur": res["longueur"], "residu": note_finale,
                 "chemin": chemin}
     finally:
@@ -1650,6 +1656,33 @@ def capturer_firmware(timeout_s: float = 150.0) -> dict:
                     pass
             shutil.rmtree(run_dir, ignore_errors=True)
         CAPTURE_STATE["actif"] = False
+
+
+def promouvoir_fin_wing_reprise(d: dict, wing_connectee: bool) -> dict:
+    """Fonction PURE : une capture terminée en « wing pas reprise » (avertissement
+    + pastilles rouges) redevient une fin normale dès que la wing est connectée.
+
+    Sans ça, l'assistant (qui n'est plus mis à jour une fois fini) gardait à
+    l'écran « L'app n'a pas repris la main… » et deux pastilles rouges alors que
+    la wing était connectée depuis un moment (constaté sur l'Asus, 03/12/2026).
+    Ne touche à rien tant que la capture est active, interrompue ou échouée.
+    """
+    info = d.get("fin_wing_pas_reprise")
+    if (not info or d.get("actif") or not wing_connectee
+            or d.get("ok") is not True or d.get("annule")):
+        return d
+    import wing_i18n
+    d = dict(d)
+    d["phase"] = PHASES_TOTAL
+    d["phase_titre"] = wing_i18n.L("firmware.phase.fin.titre_ok")
+    d["etape"] = wing_i18n.L("firmware.phase.fin.etape_ok",
+                             o=info["o"], chemin=info["chemin"])
+    d["note"] = info.get("note")
+    d["pastilles"] = [
+        _pastille("rebranche", "vert", "firmware.pastille.rebranche_ok"),
+        _pastille("connectee", "vert", "firmware.pastille.connectee_ok")]
+    d["fin_wing_pas_reprise"] = None
+    return d
 
 
 def _cle_aucun_transfert(enregistrement_ouvert: bool, wing_deja_la,

@@ -339,6 +339,7 @@ def test_firmware_capture():
 
     _controle_messages_capture(fwc)
     _controle_usbpcap_ambigu(fwc)
+    _controle_fin_wing_reprise(fwc)
     _controle_assistant_cartons(fwc, wing_handler)
     _controle_chantier_f(fwc)
     _controle_mise_en_route()
@@ -1242,6 +1243,44 @@ process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, ti
     else:
         ok("(6c) assistant : réemploi de fwImportBin / fwImportCapture / fwCaptureAmorcer / "
            "pluginInstaller / configGuideeDemarrer ; avance seulement par « Suivant » (gardé)")
+
+
+def _controle_fin_wing_reprise(fwc):
+    """Fin de capture « wing pas reprise » : l'avertissement et les pastilles
+    rouges doivent disparaître dès que la wing est connectée (Asus, 03/12/2026 :
+    ils restaient affichés alors que la wing l'était depuis un moment)."""
+    base = {"actif": False, "ok": True, "annule": False, "phase": 7,
+            "etape": "AVERTISSEMENT", "note": "AVERTISSEMENT",
+            "pastilles": [{"cle": "connectee", "etat": "rouge", "texte": "x"}],
+            "fin_wing_pas_reprise": {"o": 34624, "chemin": "C:/f.bin", "note": None}}
+    defauts = []
+    r = fwc.promouvoir_fin_wing_reprise(dict(base), True)
+    if "AVERTISSEMENT" in r["etape"] or r["note"] is not None:
+        defauts.append("wing connectée : l'avertissement reste")
+    if any(p["etat"] != "vert" for p in r["pastilles"]) or len(r["pastilles"]) != 2:
+        defauts.append("wing connectée : pastilles pas toutes vertes")
+    if "34624" not in r["etape"]:
+        defauts.append("la fin normale n'indique pas la taille du firmware")
+    if fwc.promouvoir_fin_wing_reprise(dict(base), False) != base:
+        defauts.append("wing absente : l'état est modifié à tort")
+    for ch, v in (("actif", True), ("ok", False), ("annule", True)):
+        d = dict(base); d[ch] = v
+        if fwc.promouvoir_fin_wing_reprise(d, True) != d:
+            defauts.append(f"état « {ch}={v} » promu à tort")
+    d = dict(base); d["fin_wing_pas_reprise"] = None
+    if fwc.promouvoir_fin_wing_reprise(d, True) != d:
+        defauts.append("sans fin « wing pas reprise », l'état est modifié")
+    if base["etape"] != "AVERTISSEMENT":
+        defauts.append("la fonction modifie son entrée")
+    src = (Path(HERE) / "wing_statut.py").read_text(encoding="utf-8")
+    if "promouvoir_fin_wing_reprise" not in src:
+        defauts.append("wing_statut.py n'applique pas la promotion")
+    if defauts:
+        echec("fin de capture « wing pas reprise » : état final périmé",
+              " ; ".join(defauts))
+    else:
+        ok("fin « wing pas reprise » : promue en fin normale dès que la wing "
+           "est connectée, intacte sinon")
 
 
 def _controle_usbpcap_ambigu(fwc):
