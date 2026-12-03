@@ -351,13 +351,39 @@ def parse_spec(spec: str):
     return mods, base
 
 
+def vk_caractere_seul_maintenable(spec: str):
+    """VK d'un caractère SEUL qu'on sait maintenir (appui long), ou None.
+    FONCTION PURE. Trois cas, exactement ceux que `type_char` envoie sans Maj :
+    lettre MINUSCULE a–z (VK de la lettre majuscule), chiffre 0–9 (VK 0x30 + n,
+    rangée du haut), « + » (touche « equal », VK 0xBB). Une majuscule seule garde
+    son Maj : elle n'est PAS maintenable ici (None) et reste un tap."""
+    parsed = parse_spec(spec)
+    if not parsed or parsed[0]:
+        return None
+    base = parsed[1]
+    if len(base) != 1:
+        return None
+    if base == "+":
+        return NAMED_VK["equal"]
+    if "a" <= base <= "z" or "0" <= base <= "9":
+        return ord(base.upper())
+    return None
+
+
 def resolve_spec(spec: str):
     """Résout un spec en (vk, [vk modificateurs], message_log|None), ou None si
-    seul un caractère imprimable sans modificateur (→ type_char via VkKeyScan)."""
+    seul un caractère imprimable sans modificateur qu'on ne sait pas maintenir
+    (majuscule, ponctuation littérale… → type_char via VkKeyScan).
+    Une lettre minuscule seule, un chiffre seul et « + » renvoient (vk, [], None) :
+    `key_down` / `key_up` peuvent les maintenir. `type_spec`, lui, continue de les
+    taper par `type_char` (voir plus bas) : le tap ne change pas."""
     parsed = parse_spec(spec)
     if not parsed:
         return None
     mods, base = parsed
+    vk_seul = vk_caractere_seul_maintenable(spec)
+    if vk_seul is not None:
+        return vk_seul, [], None
     low = base.lower()
     if low in NAMED_VK:
         if low in NAMED_SCAN_US:
@@ -520,13 +546,17 @@ def type_char(ch: str):
 def type_spec(spec: str):
     """Tape un raccourci nommé / une touche avec modificateurs, ou à défaut le
     caractère littéral."""
-    resolved = resolve_spec(spec)
-    if resolved:
-        vk, mods, msg = resolved
-        if msg:
-            flog(msg)
-        _tap(vk, mods, combo=True)
-        return
+    # Caractère seul maintenable (s, 1, +) : le TAP reste celui de `type_char`
+    # (VkKeyScanW pour les lettres, rangée du haut pour les chiffres, « equal »
+    # pour « + »), exactement comme avant que `key_down` sache les maintenir.
+    if vk_caractere_seul_maintenable(spec) is None:
+        resolved = resolve_spec(spec)
+        if resolved:
+            vk, mods, msg = resolved
+            if msg:
+                flog(msg)
+            _tap(vk, mods, combo=True)
+            return
     parsed = parse_spec(spec)
     if parsed and len(parsed[1]) == 1:
         type_char(parsed[1])

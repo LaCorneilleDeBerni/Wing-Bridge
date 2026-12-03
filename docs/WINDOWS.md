@@ -441,12 +441,25 @@ dans grandMA3 (ShCuts actif) :
 
 - **Appui long (hold)** : le focus est rendu **entre** `hold_down` et `hold_up`.
   Le maintien natif MA3 (Clear maintenu = ClearAll…) n'est pas fiable par ce
-  chemin. **Mesuré le 03/12/2026** : le maintien de **Oops** (Ctrl+Z, un combo)
-  fonctionne, celui de **Store** (la lettre « s ») NON. Cause lue dans le code :
-  `key_down` ne maintient que ce que `resolve_spec` résout en touche (touches
-  nommées et combos) ; une lettre seule, un chiffre seul ou « + » repartent par
-  `type_char` en un simple tap, et le journal dit « appui long impossible pour
-  « s » (pas de vrai VK) — tap normal ». C'est une limite du code, pas de MA3.
+  chemin. **Historique, mesuré le 03/12/2026** : le maintien de **Oops** (Ctrl+Z,
+  un combo) fonctionnait, celui de **Store** (la lettre « s ») NON. Cause lue
+  dans le code : `key_down` ne maintenait que ce que `resolve_spec` résolvait en
+  touche (touches nommées et combos) ; une lettre seule, un chiffre seul ou « + »
+  repartaient par `type_char` en un simple tap, et le journal disait « appui long
+  impossible pour « s » (pas de vrai VK) — tap normal ».
+  **Corrigé (code, non mesuré sur machine)** : `vk_caractere_seul_maintenable`
+  rend maintenables la lettre **minuscule** seule (VK de la lettre majuscule, sans
+  Maj), le chiffre seul (VK 0x30 + chiffre, sans Maj) et « + » (touche « equal »,
+  VK 0xBB, scancode US 0x0D, sans Maj). `resolve_spec` renvoie alors `(vk, [], None)`,
+  `key_down` envoie l'appui (`evenement_base_combo` → `evenement_touche`, sans
+  modificateur) et `key_up` le relâchement ; le journal dit « ⬇ « s » maintenue » /
+  « ⬆ « s » relâchée ». Le **tap** n'a pas changé : `type_spec` passe toujours par
+  `type_char` pour ces trois cas. Une majuscule seule garde son Maj et reste un tap.
+  **NON vérifié** : que grandMA3 réagisse à Store maintenu comme sur une console ;
+  le comportement de la répétition automatique de Windows pendant un maintien ;
+  les claviers non AZERTY ; macOS (non touché). Le VK du maintien est celui de la
+  lettre majuscule, alors que le tap d'une lettre passe par `VkKeyScanW` : les deux
+  coïncident pour une minuscule sur AZERTY, pas démontré pour d'autres dispositions.
 - **Caractères accentués / symboles** au-delà des chiffres : repli
   `KEYEVENTF_UNICODE`, qui ne déclenche pas les raccourcis ShCuts. Rare pour la
   wing (mots-clés en minuscules), assumé.

@@ -9,6 +9,17 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Windows keyboard helper: a long press of a lone lowercase letter (a–z), a lone
+  digit (0–9) or “+” is now really held (key down on press, key up on release)
+  instead of being typed as a plain tap. Measured on Windows 11 / AZERTY /
+  grandMA3 2.5.1.0 (03/12/2026): holding Oops (Ctrl+Z) worked, holding Store
+  (letter “s”) did not, and the log said “appui long impossible ... tap normal”.
+  The down and up events are exactly those of the tap (layout virtual key, no
+  Shift; “+” as the Equal key, US scancode 0x0D, no Shift). Tap, capital letters,
+  named punctuation, combos and macOS are unchanged.
+  NOT verified: that grandMA3 reacts to a held Store like on a console; Windows
+  key auto-repeat during a hold; non-AZERTY layouts; macOS (not touched).
+
 - Windows keyboard helper: the base key of a combo with at least one modifier
   (Ctrl, Alt, Shift) and a letter a–z or digit 0–9 is again injected by US
   physical-position scancode (`KEYEVENTF_SCANCODE`), modifiers stay virtual keys;

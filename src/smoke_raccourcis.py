@@ -85,11 +85,83 @@ def _controle_ponctuation_scancode(wm):
                 if ev != attendu:
                     pb.append(f"« {c} » {'relâchement' if relache else 'appui'} : {ev}, "
                               f"attendu {attendu} (par VK de la disposition)")
-        # Résolution : lettre/chiffre minuscule seul → type_char (None) ; combo →
-        # VK sans « scancode US » dans le journal ; majuscule seule → type_char.
-        for spec in ("m", "a", "1"):
+        # Résolution : lettre minuscule seule, chiffre seul et « + » sont
+        # MAINTENABLES (appui long, 03/12/2026 : Store maintenu ne marchait pas,
+        # `key_down` les tapait) → (vk, [], None) ; combo → VK avec « scancode US »
+        # dans le journal ; majuscule seule → None (garde son Maj, tap).
+        for spec, vk_att in (("s", 0x53), ("m", 0x4D), ("a", 0x41), ("1", 0x31),
+                             ("0", 0x30), ("+", 0xBB)):
+            r = ww.resolve_spec(spec)
+            if r != (vk_att, [], None):
+                pb.append(f"resolve_spec({spec!r}) = {r}, attendu ({vk_att:#04x}, [], None)")
+        for spec in ("M", "S", "A"):
             if ww.resolve_spec(spec) is not None:
-                pb.append(f"resolve_spec({spec!r}) devrait être None (type_char)")
+                pb.append(f"resolve_spec({spec!r}) devrait rester None (majuscule seule)")
+        # Appui ET relâchement de s / 1 / + : exactement les triplets du tap
+        # (VK + scancode de la disposition, SANS Maj ; « + » = Equal, scancode US
+        # 0x0D), séparés dans le temps.
+        for spec, att_bas, att_haut in (
+                ("s", (0x53, 0x99, 0), (0x53, 0x99, ww.KEYEVENTF_KEYUP)),
+                ("1", (0x31, 0x99, 0), (0x31, 0x99, ww.KEYEVENTF_KEYUP)),
+                ("+", (0, 0x0D, ww.KEYEVENTF_SCANCODE),
+                 (0, 0x0D, ww.KEYEVENTF_SCANCODE | ww.KEYEVENTF_KEYUP))):
+            r = ww.resolve_spec(spec)
+            if not r:
+                continue
+            bas = ww.evenement_base_combo(r[0], r[1], False, faux_scan)
+            haut = ww.evenement_base_combo(r[0], r[1], True, faux_scan)
+            if bas != att_bas or haut != att_haut:
+                pb.append(f"{spec!r} appui/relâchement : {bas} / {haut}, attendu {att_bas} / {att_haut}")
+        # Comportement réel de key_down / key_up / type_spec avec un faux envoi
+        # (aucun appel Windows) : « s » est ENFONCÉ puis RELÂCHÉ séparément, sans
+        # « appui long impossible » ; le tap de type_spec = celui de type_char.
+        memo_ww = {k: getattr(ww, k) for k in ("_send_events", "flog", "_scan", "_win", "_tap")}
+        try:
+            envoyes, journal, taps = [], [], []
+            ww._send_events = lambda ev: envoyes.append(list(ev))
+            ww.flog = lambda m: journal.append(m)
+            ww._scan = faux_scan
+            ww._tap = lambda vk, mods=(), combo=False: taps.append((vk, list(mods), combo))
+            class _U32:
+                @staticmethod
+                def VkKeyScanW(ch):
+                    return ord(ch.upper())          # lettre minuscule : VK, sans Maj
+            ww._win = lambda: {"user32": _U32}
+            ww._held.clear()
+            for spec, att_bas, att_haut in (
+                    ("s", (0x53, 0x99, 0), (0x53, 0x99, ww.KEYEVENTF_KEYUP)),
+                    ("1", (0x31, 0x99, 0), (0x31, 0x99, ww.KEYEVENTF_KEYUP)),
+                    ("+", (0, 0x0D, ww.KEYEVENTF_SCANCODE),
+                     (0, 0x0D, ww.KEYEVENTF_SCANCODE | ww.KEYEVENTF_KEYUP))):
+                envoyes.clear(); journal.clear()
+                ww.key_down(spec)
+                if envoyes != [[att_bas]]:
+                    pb.append(f"key_down({spec!r}) a envoyé {envoyes}, attendu [[{att_bas}]]")
+                ww.key_up(spec)
+                if envoyes != [[att_bas], [att_haut]]:
+                    pb.append(f"key_up({spec!r}) : envois {envoyes}, attendu appui puis {att_haut}")
+                if any("impossible" in m for m in journal):
+                    pb.append(f"key_down({spec!r}) logue encore « appui long impossible » : {journal}")
+                if not (any(f"⬇ « {spec} » maintenue" in m for m in journal)
+                        and any(f"⬆ « {spec} » relâchée" in m for m in journal)):
+                    pb.append(f"journal de maintien incomplet pour {spec!r} : {journal}")
+                # Tap : type_spec doit produire le MÊME _tap que type_char.
+                taps.clear(); ww.type_char(spec); ref = list(taps)
+                taps.clear(); ww.type_spec(spec); got = list(taps)
+                if not ref or got != ref:
+                    pb.append(f"tap de {spec!r} : type_spec {got} != type_char {ref}")
+            # Majuscule seule : toujours un tap avec son Maj (inchangé).
+            ww._win = lambda: {"user32": type("U", (), {"VkKeyScanW": staticmethod(
+                lambda ch: ord(ch.upper()) | (1 << 8))})}
+            taps.clear(); ww.type_spec("S")
+            if taps != [(0x53, [ww.VK_SHIFT], False)]:
+                pb.append(f"type_spec('S') : {taps}, attendu un tap avec Maj")
+            if ww._held:
+                pb.append(f"_held non purgé : {ww._held}")
+        finally:
+            for k, v in memo_ww.items():
+                setattr(ww, k, v)
+            ww._held.clear()
         r = ww.resolve_spec("Ctrl+M")
         if (not r or r[0] != ord("M") or
                 "combo « Ctrl+M » → scancode US 0x32 (position physique)" not in (r[2] or "")):

@@ -35,6 +35,11 @@ Décision : appui court / appui long relayés **par défaut**, pour toutes les
 touches, sans case à cocher — le comportement doit être transparent. (Une
 première version enfermait ça dans une case « long » par touche.)
 
+⚠️ Windows : jusqu'au 03/12/2026, une lettre seule, un chiffre seul ou « + » était
+tapée même en appui long (Store maintenu sans effet, mesuré) ; elle est désormais
+maintenue comme le reste — voir `docs/WINDOWS.md`, « Limites connues » (maintien de
+Store dans grandMA3 non encore mesuré).
+
 ### Pourquoi c'est la bonne conception
 
 Le comportement de maintien est **natif côté MA3**, pas côté wing :
