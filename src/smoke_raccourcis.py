@@ -91,8 +91,43 @@ def _controle_ponctuation_scancode(wm):
             if ww.resolve_spec(spec) is not None:
                 pb.append(f"resolve_spec({spec!r}) devrait être None (type_char)")
         r = ww.resolve_spec("Ctrl+M")
-        if not r or r[0] != ord("M") or "scancode" in (r[2] or "") or "VK 0x4d" not in (r[2] or ""):
-            pb.append(f"resolve_spec('Ctrl+M') = {r} (VK, pas de scancode US)")
+        if (not r or r[0] != ord("M") or
+                "combo « Ctrl+M » → scancode US 0x32 (position physique)" not in (r[2] or "")):
+            pb.append(f"resolve_spec('Ctrl+M') = {r} (journal attendu : scancode US 0x32)")
+        # COMBOS (au moins un modificateur) : la base lettre/chiffre part par
+        # scancode US (mesuré : Ctrl+M), les modificateurs restent en VK ; sans
+        # modificateur → VK de la disposition ; majuscule seule → garde son Maj.
+        for spec, mods_vk, base in (("Ctrl+M", [0x11], "m"), ("Ctrl+Z", [0x11], "z"),
+                                    ("Ctrl+Alt+V", [0x11, 0x12], "v"),
+                                    ("Ctrl+Alt+G", [0x11, 0x12], "g"),
+                                    ("Alt+S", [0x12], "s"), ("Ctrl+1", [0x11], "1")):
+            r = ww.resolve_spec(spec)
+            if not r or r[1] != mods_vk:
+                pb.append(f"resolve_spec({spec!r}) = {r}, modificateurs attendus {mods_vk}")
+                continue
+            sc = SCANCODES_US_LETTRES_CHIFFRES[base]
+            for relache in (False, True):
+                ev = ww.evenement_base_combo(r[0], r[1], relache, faux_scan)
+                att = (0, sc, ww.KEYEVENTF_SCANCODE | (ww.KEYEVENTF_KEYUP if relache else 0))
+                if ev != att:
+                    pb.append(f"{spec} base {'relâchement' if relache else 'appui'} : {ev}, attendu {att}")
+                for m in r[1]:
+                    evm = ww.evenement_touche(m, relache, faux_scan)
+                    if evm != (m, 0x99, ww.KEYEVENTF_KEYUP if relache else 0):
+                        pb.append(f"{spec} modificateur {m:#04x} : {evm} (doit rester en VK)")
+            if f"scancode US {sc:#04x} (position physique)" not in (r[2] or ""):
+                pb.append(f"{spec} : journal {r[2]!r} sans « scancode US {sc:#04x} »")
+        for c in ("m", "a", "1"):          # seuls (liste de mods vide) : par VK
+            vk = ord(c.upper())
+            for relache in (False, True):
+                ev = ww.evenement_base_combo(vk, [], relache, faux_scan)
+                att = (vk, 0x99, ww.KEYEVENTF_KEYUP if relache else 0)
+                if ev != att:
+                    pb.append(f"« {c} » seul {'relâchement' if relache else 'appui'} : {ev}, attendu {att}")
+        # Ponctuation nommée avec modificateur : inchangée (déjà scancode US).
+        if ww.evenement_base_combo(ww.NAMED_VK["minus"], [0x11], False, faux_scan) != \
+                (0, 0x0C, ww.KEYEVENTF_SCANCODE):
+            pb.append("Ctrl+minus : la ponctuation doit rester par scancode US")
         if ww.resolve_spec("M") is not None:
             pb.append("une majuscule seule ne doit pas perdre son Maj")
         m_tc = re.search(r"^def type_char\(ch: str\):.*?^def ", src_w, re.S | re.M)
@@ -117,6 +152,17 @@ def _controle_ponctuation_scancode(wm):
         pb.append("_ev_down ne passe plus par evenement_touche")
     if not re.search(r"def _ev_up\(vk\):\s+return evenement_touche\(vk, True\)", src):
         pb.append("_ev_up ne passe plus par evenement_touche")
+    # Base de combo : tap, appui long et relâchement passent par la MÊME fonction
+    # pure ; type_char (caractère seul, Maj compris) n'y passe jamais.
+    if not re.search(r"_tap\(vk, mods, combo=True\)", src):
+        pb.append("type_spec : la base d'un combo doit passer par _tap(..., combo=True)")
+    if not re.search(r"ev = \[_ev_down\(m\) for m in mods\] \+ \[evenement_base_combo\(vk, mods, False\)\]", src):
+        pb.append("key_down : la base du combo ne passe plus par evenement_base_combo")
+    if not re.search(r'evenement_base_combo\(held\["vk"\], held\["mods"\], True\)', src):
+        pb.append("key_up : la base du combo ne passe plus par evenement_base_combo")
+    m_tc2 = re.search(r"^def type_char\(ch: str\):.*?^def ", src, re.S | re.M)
+    if m_tc2 and ("combo=True" in m_tc2.group(0) or "evenement_base_combo" in m_tc2.group(0)):
+        pb.append("type_char ne doit pas utiliser la base de combo (lettres seules par VK)")
     if len(re.findall(r"\b_scan\b", src)) != 2:     # sa définition + son seul usage
         pb.append("un triplet est construit hors evenement_touche (appel de _scan en trop)")
     msg = (ww.resolve_spec("minus") or (0, 0, ""))[2] or ""
@@ -128,8 +174,9 @@ def _controle_ponctuation_scancode(wm):
     else:
         ok(f"Windows : {len(SCANCODES_US_PONCTUATION)} ponctuations : appui et "
            "relâchement par scancode US + KEYEVENTF_SCANCODE ; lettres, chiffres "
-           "et touches non OEM par VK de la disposition (envoi réel : non "
-           "vérifié sur Windows)")
+           "et touches non OEM seuls par VK de la disposition ; base d'un combo "
+           "lettre/chiffre (Ctrl+M…) par scancode US, modificateurs en VK (envoi "
+           "réel : non vérifié sur Windows, seul Ctrl+M mesuré)")
 
 
 def test_raccourcis(wm, wk):

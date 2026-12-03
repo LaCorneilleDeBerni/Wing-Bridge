@@ -443,11 +443,16 @@ mesuré le 03/12/2026, « minus » → « - » apparaît. Le passage des lettres
 chiffres par scancode (17/11) était une **erreur pour les lettres** : sur AZERTY,
 « a » par scancode US 0x1E ne donnait rien d'utile et le scancode US 0x10
 (touche étiquetée A) donnait « At » — grandMA3 lit la lettre produite par la
-disposition, pas la position physique. Lettres et chiffres repartent donc par VK
-de la disposition (chiffres : rangée du haut sans Maj) ; les modificateurs restent
-en VK. Détail et mesures : `WINDOWS.md`, section « Ponctuation : scancode de
-position US ; lettres et chiffres : disposition ». **Non vérifié** : chiffres,
-« + », autres signes de ponctuation que « minus », combos Ctrl+lettre,
+disposition, pas la position physique. Lettres et chiffres SEULS repartent donc
+par VK de la disposition (chiffres : rangée du haut sans Maj) ; les modificateurs
+restent en VK. **Mais la base d'un COMBO** (au moins un modificateur) **est lue en
+position US** : mesuré le 03/12/2026, « Ctrl+M » (Move) ne faisait rien avec la
+base par VK (MA3 recevait « Ctrl+Semicolon ») et marchait avec le scancode US
+0x32. Règle mesurée : ponctuation et base de combo = position US ; lettres et
+chiffres seuls = disposition. Détail et mesures : `WINDOWS.md`, sections
+« Ponctuation : scancode de position US ; lettres et chiffres : disposition » et
+« Base d'un combo ». **Non vérifié** : chiffres, « + », autres signes de
+ponctuation que « minus », combos autres que Ctrl+M (Ctrl+Z, Alt+S…),
 majuscules, claviers QWERTZ/autres. macOS non traité.
 
 **« + » : pas la cause, traitement inchangé.** Le token « + » n'est pas dans

@@ -283,7 +283,8 @@ NAMED_VK = {
 # « a » envoyé par scancode US 0x1E ne donnait rien d'utile, et le scancode US
 # 0x10 (touche étiquetée A sur AZERTY) donnait « At ». Les lettres, les chiffres
 # et les touches nommées non OEM (Enter, F1…) restent donc envoyés par VK, avec
-# le scancode de la disposition.
+# le scancode de la disposition — SAUF la base d'un combo avec modificateur
+# (Ctrl+M…), lue en position US (voir `_SCAN_US_LETTRES_CHIFFRES`).
 # ⚠️ NON VÉRIFIÉ : « semicolon », « comma », « period », « slash » et les autres
 # signes (seul « minus » est mesuré) ; clavier QWERTZ ou autre que AZERTY.
 NAMED_SCAN_US = {
@@ -296,6 +297,24 @@ NAMED_SCAN_US = {
 # VK → scancode US, pour les chemins qui ne manipulent que le VK (appui,
 # relâchement, tap). Les alias « quote »/« apostrophe » partagent VK et scancode.
 _SCAN_US_PAR_VK = {NAMED_VK[nom]: sc for nom, sc in NAMED_SCAN_US.items()}
+
+# ── Base d'un COMBO (au moins un modificateur) : scancode de position US ──────
+# MESURÉ le 03/12/2026 (Windows 11, AZERTY, grandMA3 2.5.1.0, ShCuts actif) : le
+# bouton Move réglé sur « Ctrl+M » ne faisait RIEN quand la base partait par VK
+# (VK « M » + scancode de la disposition = 0x27 sur AZERTY, soit la position US
+# de « ; » : MA3 recevait « Ctrl+Semicolon »), et MARCHAIT quand la base partait
+# par scancode US 0x32 (KEYEVENTF_SCANCODE), modificateurs en VK. Donc AVEC
+# modificateur, grandMA3 lit la POSITION US de la touche de base ; SANS
+# modificateur, la lettre produite par la disposition (lettres/chiffres seuls
+# restent par VK, voir type_char).
+# ⚠️ NON VÉRIFIÉ combo par combo : seul Ctrl+M est mesuré (Ctrl+Z, Ctrl+G, Alt+S…
+# jamais essayés un à un) ; claviers non AZERTY non plus.
+_SCAN_US_LETTRES_CHIFFRES = {
+    **{ord(c): sc for c, sc in zip("QWERTYUIOP", range(0x10, 0x1A))},
+    **{ord(c): sc for c, sc in zip("ASDFGHJKL", range(0x1E, 0x27))},
+    **{ord(c): sc for c, sc in zip("ZXCVBNM", range(0x2C, 0x33))},
+    **{ord(c): sc for c, sc in zip("1234567890", range(0x02, 0x0C))},
+}
 
 # ⚠️ Pas de « Command » sous Windows : « cmd » rabattu sur Ctrl.
 MOD_VK = {
@@ -350,7 +369,8 @@ def resolve_spec(spec: str):
         return NAMED_VK[low], mods, msg
     vk = _letter_digit_vk(base)
     if mods and vk is not None:
-        return vk, mods, f"combo « {spec} » → VK {vk:#04x} (position US)"
+        return vk, mods, (f"combo « {spec} » → scancode US "
+                          f"{_SCAN_US_LETTRES_CHIFFRES[vk]:#04x} (position physique)")
     return None
 
 
@@ -414,6 +434,19 @@ def evenement_touche(vk: int, relache: bool, scan=None):
     return (vk, (scan or _scan)(vk), up)
 
 
+def evenement_base_combo(vk: int, mods, relache: bool, scan=None):
+    """Triplet de la touche de BASE d'un combo. FONCTION PURE (testable hors
+    Windows). Avec au moins un modificateur et une base lettre a–z / chiffre 0–9
+    → (0, scancode US, SCANCODE[|KEYUP]) ; sinon exactement `evenement_touche`
+    (ponctuation par scancode US, touches nommées par VK). Les modificateurs, eux,
+    restent envoyés par VK (`_ev_down`/`_ev_up`). Un caractère SEUL, même
+    majuscule (Maj), ne passe PAS par ici : il garde le VK de la disposition."""
+    sc_us = _SCAN_US_LETTRES_CHIFFRES.get(vk) if mods else None
+    if sc_us is not None:
+        return (0, sc_us, KEYEVENTF_SCANCODE | (KEYEVENTF_KEYUP if relache else 0))
+    return evenement_touche(vk, relache, scan)
+
+
 def _ev_down(vk):
     return evenement_touche(vk, False)
 
@@ -422,10 +455,15 @@ def _ev_up(vk):
     return evenement_touche(vk, True)
 
 
-def _tap(vk: int, mods=()):
-    """Coup sec d'une touche VK, modificateurs enfoncés autour."""
+def _tap(vk: int, mods=(), combo: bool = False):
+    """Coup sec d'une touche VK, modificateurs enfoncés autour. `combo=True` :
+    la base suit `evenement_base_combo` (lettre/chiffre → scancode US) ; sinon
+    (caractère seul, majuscule comprise) elle reste par VK de la disposition."""
     ev = [_ev_down(m) for m in mods]
-    ev += [_ev_down(vk), _ev_up(vk)]
+    if combo:
+        ev += [evenement_base_combo(vk, mods, False), evenement_base_combo(vk, mods, True)]
+    else:
+        ev += [_ev_down(vk), _ev_up(vk)]
     ev += [_ev_up(m) for m in reversed(list(mods))]
     _send_events(ev)
 
@@ -487,7 +525,7 @@ def type_spec(spec: str):
         vk, mods, msg = resolved
         if msg:
             flog(msg)
-        _tap(vk, mods)
+        _tap(vk, mods, combo=True)
         return
     parsed = parse_spec(spec)
     if parsed and len(parsed[1]) == 1:
@@ -515,7 +553,7 @@ def key_down(spec: str):
     vk, mods, msg = resolved
     if msg:
         flog(msg)
-    ev = [_ev_down(m) for m in mods] + [_ev_down(vk)]
+    ev = [_ev_down(m) for m in mods] + [evenement_base_combo(vk, mods, False)]
     _send_events(ev)
     with _held_lock:
         _held[spec] = {"vk": vk, "mods": list(mods), "t": time.time()}
@@ -527,7 +565,7 @@ def key_up(spec: str):
         held = _held.pop(spec, None)
     if not held:
         return
-    ev = [_ev_up(held["vk"])] + [_ev_up(m) for m in reversed(held["mods"])]
+    ev = [evenement_base_combo(held["vk"], held["mods"], True)] + [_ev_up(m) for m in reversed(held["mods"])]
     _send_events(ev)
     flog(f"⬆ « {spec} » relâchée")
 

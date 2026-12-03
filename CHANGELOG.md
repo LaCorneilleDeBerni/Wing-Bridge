@@ -9,6 +9,17 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Windows keyboard helper: the base key of a combo with at least one modifier
+  (Ctrl, Alt, Shift) and a letter a–z or digit 0–9 is again injected by US
+  physical-position scancode (`KEYEVENTF_SCANCODE`), modifiers stay virtual keys;
+  a lone letter or digit still goes by the layout's virtual key. Measured on
+  Windows 11 / AZERTY / grandMA3 2.5.1.0: the Move button set to “Ctrl+M” did
+  nothing with the virtual-key base (grandMA3 received “Ctrl+Semicolon”) and
+  worked with US scancode 0x32, so with a modifier grandMA3 reads the physical
+  US position. Press, release, tap and long press share one pure function.
+  NOT verified: combos other than Ctrl+M (Ctrl+Z, Alt+S…), non-AZERTY layouts,
+  capital letters. macOS not changed.
+
 - Windows keyboard helper: punctuation keys (`minus`, `equal`, `semicolon`,
   `apostrophe`, `grave`, `comma`, `period`, `slash`, brackets, `backslash`) are
   now injected by the scancode of their US physical position

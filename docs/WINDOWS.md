@@ -373,13 +373,37 @@ renvoie `(vk, scancode de la disposition, 0[|KEYUP])`) :
 - chiffre : VK de la rangée du haut (`0x30`–`0x39`) SANS Maj (envoi « validé par
   l'auteur » avant 6cb8e1f, rétabli) ;
 - « + » : touche `equal` (VK 0xBB → scancode US 0x0D) sans Maj, inchangé (e09e4d2) ;
-- combo « Ctrl+C » : base par VK de la lettre, journal
-  « combo « Ctrl+C » → VK 0x43 (position US) » (comportement d'avant 6cb8e1f).
+- combo (au moins un modificateur) : voir la section suivante — la base part par
+  scancode US, pas par VK.
 
-Chemin d'une frappe : `type_spec` / `key_down` / `key_up` → `resolve_spec` (VK) →
-`_ev_down` / `_ev_up` → **`evenement_touche`** (fonction pure, seule à construire
-un triplet) → `_send_events` → `SendInput`. Le journal d'une ponctuation écrit
-« « minus » → scancode US 0x0c (position physique) ».
+### Base d'un combo (Ctrl/Alt/Maj + lettre ou chiffre) : position US
+
+**Mesure 3 (03/12/2026, même machine)** : le bouton Move réglé sur « Ctrl+M »
+(table MA3 : `KeyCode="MOVE" Shortcut="Ctrl+M"` dans les deux fichiers) ne faisait
+**rien** avec le build 775f21d, dont le journal disait « combo « Ctrl+M » → VK
+0x4d (position US) » : VK 'M' + scancode de la DISPOSITION (0x27 sur AZERTY, la
+position US de « ; »), donc MA3 recevait « Ctrl+Semicolon ». Avec les builds
+6cb8e1f/e09e4d2 (base du combo par scancode US 0x32, `KEYEVENTF_SCANCODE`,
+modificateurs en VK), Move avec Ctrl+M **marchait**.
+
+**Règle mesurée** : *avec* modificateur, grandMA3 lit la POSITION US de la touche
+de base ; *sans* modificateur, la lettre produite par la disposition. En code :
+`evenement_base_combo(vk, mods, relache)` (fonction pure) renvoie, pour une base
+lettre a–z ou chiffre 0–9 avec au moins un modificateur,
+`(0, scancode US, SCANCODE[|KEYUP])` (table `_SCAN_US_LETTRES_CHIFFRES` : Q 0x10…
+P 0x19, A 0x1E… L 0x26, Z 0x2C… M 0x32, 1…9 = 0x02…0x0A, 0 = 0x0B) ; sinon elle
+rend exactement `evenement_touche`. Les modificateurs restent envoyés par VK.
+Un caractère SEUL (`type_char`, majuscule et son Maj comprise) n'y passe jamais.
+
+Chemin d'une frappe : `type_spec` / `key_down` / `key_up` → `resolve_spec` →
+modificateurs par `_ev_down` / `_ev_up` → **`evenement_touche`** ; **base** :
+`type_spec` → `_tap(..., combo=True)` (appui puis relâchement), `key_down`
+(appui long : appui), `key_up` (relâchement avec les modificateurs mémorisés) →
+tous par **`evenement_base_combo`**, qui retombe sur `evenement_touche` pour la
+ponctuation et les touches nommées (seule fonction à construire un triplet) →
+`_send_events` → `SendInput`. Journal : « « minus » → scancode US 0x0c (position
+physique) » pour la ponctuation, « combo « Ctrl+M » → scancode US 0x32 (position
+physique) » pour une base lettre/chiffre avec modificateur.
 
 **⚠️ Ce qui n'est PAS vérifié** (aucune exécution sous Windows pour ce retour en
 arrière ; seuls les triplets d'événements sont testés, sur Mac, par fonction
@@ -389,7 +413,10 @@ pure) :
 - « **+** » (envoyé comme « = » sans Maj) : non testé en réel ;
 - les autres signes de ponctuation par scancode (« semicolon », « comma »,
   « period », « slash », crochets, etc.) : seul « minus » est mesuré ;
-- les combos Ctrl+lettre : non testés en réel après le retour ;
+- les combos autres que **Ctrl+M** (Ctrl+Z, Ctrl+G, Alt+S, Ctrl+Alt+V,
+  Ctrl+1…) : jamais mesurés un à un — la règle « base de combo = position US »
+  est une hypothèse de travail tirée de Ctrl+M ;
+- les combos au clavier non AZERTY ;
 - les **majuscules** (VK de la lettre avec Maj) : en ShCuts, Maj est la touche
   MA — comportement non vérifié ;
 - les claviers QWERTZ ou autres que AZERTY ;
