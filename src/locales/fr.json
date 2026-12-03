@@ -376,7 +376,6 @@
   "ui.param.fw.annul_arret": "arrêt en cours — retrait de USBPcap si besoin…",
   "ui.param.fw.annul_echec_requete": "✗ échec de la requête d'annulation",
   "ui.param.fw.annul_demandee": "annulation demandée — l'assistant se referme dès l'arrêt propre terminé.",
-  "ui.param.plugin.lance_ma3": "Lance grandMA3 onPC, puis clique Installer.",
   "ui.param.plugin.install_en_cours": "installation en cours… (~3 s)",
   "ui.param.echec_requete": "✗ échec de la requête",
   "ui.param.gma3.osc_ok": "connecté — MA3 répond",

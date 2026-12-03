@@ -376,7 +376,6 @@
   "ui.param.fw.annul_arret": "stopping — removing USBPcap if needed…",
   "ui.param.fw.annul_echec_requete": "✗ cancellation request failed",
   "ui.param.fw.annul_demandee": "cancellation requested — the assistant will close as soon as the clean shutdown finishes.",
-  "ui.param.plugin.lance_ma3": "Launch grandMA3 onPC, then click Install.",
   "ui.param.plugin.install_en_cours": "installing… (~3 s)",
   "ui.param.echec_requete": "✗ request failed",
   "ui.param.gma3.osc_ok": "connected — MA3 responds",
