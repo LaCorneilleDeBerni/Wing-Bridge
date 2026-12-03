@@ -111,6 +111,27 @@ def test_poll_pkt(wb, wi):
             etapes.append("bloque alors qu'aucun fichier n'est injecté")
         wing_etat_materiel._marquer_firmware_envoye()      # ne doit pas lever
         wing_etat_materiel.effacer_etat_materiel()
+        # Le drapeau « USBPcap posé par nous » partage ce fichier : il doit
+        # survivre à l'horodatage d'un envoi, à une coupure et à un init réussi
+        # (sinon le bouton de secours et le nettoyage différé sont perdus), et
+        # le fichier doit disparaître quand le drapeau est faux.
+        wing_etat_materiel.ETAT_FICHIER = Path(tempfile.mkdtemp()) / "hw2.json"
+        wing_etat_materiel.ETAT_FICHIER.write_text(
+            json.dumps({"usbpcap_installe_par_nous": True}))
+        wing_etat_materiel._marquer_firmware_envoye()
+        d2 = json.loads(wing_etat_materiel.ETAT_FICHIER.read_text())
+        if d2.get("usbpcap_installe_par_nous") is not True:
+            etapes.append("l'horodatage d'un envoi efface le drapeau USBPcap")
+        wing_etat_materiel.effacer_etat_materiel()
+        if not wing_etat_materiel._drapeau_usbpcap_par_nous():
+            etapes.append("une coupure / un init réussi efface le drapeau USBPcap")
+        if wing_etat_materiel._firmware_envoye_recemment():
+            etapes.append("le drapeau USBPcap garde un blocage périmé")
+        wing_etat_materiel.ETAT_FICHIER.write_text(
+            json.dumps({"usbpcap_installe_par_nous": False}))
+        wing_etat_materiel.effacer_etat_materiel()
+        if wing_etat_materiel.ETAT_FICHIER.exists():
+            etapes.append("le fichier survit alors que le drapeau est faux")
         if etapes:
             echec("l'anti-martèlement persistant se comporte mal",
                   " ; ".join(etapes))

@@ -68,9 +68,33 @@ def _ecrire_etat_fichier(d: dict):
     import json
     if ETAT_FICHIER is None:
         return
+    # Le drapeau « USBPcap posé par nous » vit dans CE fichier (voir
+    # wing_firmware_capture._ecrire_etat_installe) mais n'a rien à voir avec
+    # l'anti-martèlement : ni l'horodatage d'un envoi, ni une coupure du bus,
+    # ni un init réussi ne doivent l'effacer. Sans cette garde, il disparaissait
+    # au plus tard à la reconnexion de la wing, et un USBPcap resté en place
+    # était ensuite pris pour celui de l'utilisateur (constaté sur l'Asus le
+    # 03/12/2026 : il vivait ~5 s wing débranchée).
+    if CLE_USBPCAP_PAR_NOUS not in d and _drapeau_usbpcap_par_nous():
+        d = dict(d, **{CLE_USBPCAP_PAR_NOUS: True})
     tmp = ETAT_FICHIER.with_suffix(".part")
     tmp.write_text(json.dumps(d), encoding="utf-8")
     os.replace(tmp, ETAT_FICHIER)
+
+
+CLE_USBPCAP_PAR_NOUS = "usbpcap_installe_par_nous"
+
+
+def _drapeau_usbpcap_par_nous() -> bool:
+    """Le drapeau « USBPcap posé par nous » est-il VRAI dans le fichier d'état ?"""
+    if ETAT_FICHIER is None:
+        return False
+    try:
+        import json
+        d = json.loads(ETAT_FICHIER.read_text(encoding="utf-8"))
+        return bool(d.get(CLE_USBPCAP_PAR_NOUS))
+    except Exception:
+        return False
 
 
 def _marquer_firmware_envoye():
@@ -185,7 +209,12 @@ def effacer_etat_materiel():
     if ETAT_FICHIER is None:
         return
     try:
-        ETAT_FICHIER.unlink(missing_ok=True)
+        if _drapeau_usbpcap_par_nous():
+            # Ne garde QUE le drapeau USBPcap : tout le reste est de
+            # l'anti-martèlement, périmé par définition ici.
+            _ecrire_etat_fichier({CLE_USBPCAP_PAR_NOUS: True})
+        else:
+            ETAT_FICHIER.unlink(missing_ok=True)
     except Exception:
         pass
 
