@@ -433,17 +433,22 @@ physique « - » d'AZERTY soit la touche « 6 » (VK 0x36) est une connaissance 
 clavier, **non vérifiée sur la machine**. Enregistrer « minus » aligne ce qui
 est tapé sur ce que MA3 lit (sa table nomme des positions US).
 
-**Mise à jour (17/11/2026) — Windows : scancode de position US.** Le paragraphe
-ci-dessus (« VK 0xBD, position physique ») est **faux** : mesuré sur Windows 11
-AZERTY, « minus » (VK 0xBD) a le scancode 0x00 et « semicolon » (0xBA) le 0x1B ;
-MA3 ne réagissait pas. L'assistant clavier Windows injecte désormais ponctuation
-nommée, lettres a–z et chiffres 0–9 par SCANCODE de position US
-(`KEYEVENTF_SCANCODE`, tables `NAMED_SCAN_US` / `SCAN_US_LETTRES` /
-`SCAN_US_CHIFFRES`) ; les modificateurs restent en VK. Détail, mesure et chemin
-d'une frappe : `WINDOWS.md`, section « Ponctuation, lettres, chiffres : scancode
-de position US ». **Non vérifié** : que MA3 réagisse (test réel Asus), qu'il
-identifie les touches par scancode (hypothèse), le comportement hors AZERTY.
-macOS non traité.
+**Mise à jour (17/11/2026, corrigée le 03/12/2026) — Windows : scancode de
+position US pour la PONCTUATION seulement.** Le paragraphe ci-dessus
+(« VK 0xBD, position physique ») est **faux** : mesuré sur Windows 11 AZERTY,
+« minus » (VK 0xBD) a le scancode 0x00 et « semicolon » (0xBA) le 0x1B ; MA3 ne
+réagissait pas. L'assistant clavier Windows injecte donc la ponctuation nommée
+par SCANCODE de position US (`KEYEVENTF_SCANCODE`, table `NAMED_SCAN_US`) :
+mesuré le 03/12/2026, « minus » → « - » apparaît. Le passage des lettres et
+chiffres par scancode (17/11) était une **erreur pour les lettres** : sur AZERTY,
+« a » par scancode US 0x1E ne donnait rien d'utile et le scancode US 0x10
+(touche étiquetée A) donnait « At » — grandMA3 lit la lettre produite par la
+disposition, pas la position physique. Lettres et chiffres repartent donc par VK
+de la disposition (chiffres : rangée du haut sans Maj) ; les modificateurs restent
+en VK. Détail et mesures : `WINDOWS.md`, section « Ponctuation : scancode de
+position US ; lettres et chiffres : disposition ». **Non vérifié** : chiffres,
+« + », autres signes de ponctuation que « minus », combos Ctrl+lettre,
+majuscules, claviers QWERTZ/autres. macOS non traité.
 
 **« + » : pas la cause, traitement inchangé.** Le token « + » n'est pas dans
 `TOKEN_VERS_KEYCODE` ; son KeyCode serait « + », absent de la table de MA3 : il

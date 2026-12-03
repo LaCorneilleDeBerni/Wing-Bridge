@@ -275,14 +275,17 @@ NAMED_VK = {
 #   et « semicolon » sur la mauvaise touche physique — et grandMA3 ne réagissait
 #   pas, alors que la sonde confirmait la table et que le journal notait la frappe.
 # On injecte donc ces touches par SCANCODE de la position physique US (jeu de
-# scancodes 1, IBM PC/AT) avec KEYEVENTF_SCANCODE : c'est le nom que MA3 donne à
-# la touche, quelle que soit la disposition.
-# ⚠️ NON VÉRIFIÉ sur Windows : (a) que grandMA3 réagisse à ces événements (test
-# réel nécessaire) ; (b) que MA3 identifie bien les touches par scancode (c'est
-# une hypothèse de travail) ; (c) le comportement sur un clavier non AZERTY (même
-# position physique, donc même résultat attendu, mais jamais essayé).
-# Les lettres, les chiffres et les touches nommées non OEM (Enter, F1…) restent
-# envoyés par VK, comme avant.
+# scancodes 1, IBM PC/AT) avec KEYEVENTF_SCANCODE.
+# MESURÉ le 03/12/2026 (Windows 11, AZERTY, grandMA3 2.5.1.0, ShCuts actif) :
+# « minus » par scancode US 0x0C → « - » apparaît dans la ligne de commande.
+# ⚠️ Cela vaut pour la PONCTUATION seulement. Pour les LETTRES, grandMA3 lit la
+# lettre produite par la disposition de l'utilisateur, PAS la position physique :
+# « a » envoyé par scancode US 0x1E ne donnait rien d'utile, et le scancode US
+# 0x10 (touche étiquetée A sur AZERTY) donnait « At ». Les lettres, les chiffres
+# et les touches nommées non OEM (Enter, F1…) restent donc envoyés par VK, avec
+# le scancode de la disposition.
+# ⚠️ NON VÉRIFIÉ : « semicolon », « comma », « period », « slash » et les autres
+# signes (seul « minus » est mesuré) ; clavier QWERTZ ou autre que AZERTY.
 NAMED_SCAN_US = {
     "minus": 0x0C, "equal": 0x0D,
     "leftbracket": 0x1A, "rightbracket": 0x1B,
@@ -294,27 +297,6 @@ NAMED_SCAN_US = {
 # relâchement, tap). Les alias « quote »/« apostrophe » partagent VK et scancode.
 _SCAN_US_PAR_VK = {NAMED_VK[nom]: sc for nom, sc in NAMED_SCAN_US.items()}
 
-# Lettres a–z et chiffres 0–9 (RANGÉE DU HAUT, pas le pavé numérique) : même
-# principe, même hypothèse non vérifiée. Sur AZERTY, `VkKeyScanW('m')` donne la
-# touche physique de position US « ; » (0x27) alors que « M » désigne, dans la
-# table de MA3, la position US de « M » (0x32) ; idem A/Q, Z/W ; et les chiffres
-# s'écrivent AVEC Maj sur AZERTY. Scancodes US du jeu 1 (IBM PC/AT) : rangée
-# QWERTY 0x10–0x19, rangée ASDF 0x1E–0x26, rangée ZXCV 0x2C–0x32, chiffres
-# 1…9 = 0x02…0x0A et 0 = 0x0B.
-# ⚠️ Les VK de lettres/chiffres sont ceux des caractères (ord('A'), ord('0')).
-SCAN_US_LETTRES = {
-    "q": 0x10, "w": 0x11, "e": 0x12, "r": 0x13, "t": 0x14, "y": 0x15,
-    "u": 0x16, "i": 0x17, "o": 0x18, "p": 0x19,
-    "a": 0x1E, "s": 0x1F, "d": 0x20, "f": 0x21, "g": 0x22, "h": 0x23,
-    "j": 0x24, "k": 0x25, "l": 0x26,
-    "z": 0x2C, "x": 0x2D, "c": 0x2E, "v": 0x2F, "b": 0x30, "n": 0x31,
-    "m": 0x32,
-}
-SCAN_US_CHIFFRES = {"1": 0x02, "2": 0x03, "3": 0x04, "4": 0x05, "5": 0x06,
-                    "6": 0x07, "7": 0x08, "8": 0x09, "9": 0x0A, "0": 0x0B}
-for _c, _sc in {**SCAN_US_LETTRES, **SCAN_US_CHIFFRES}.items():
-    _SCAN_US_PAR_VK[ord(_c.upper())] = _sc
-
 # ⚠️ Pas de « Command » sous Windows : « cmd » rabattu sur Ctrl.
 MOD_VK = {
     "ctrl": 0x11, "control": 0x11, "ctl": 0x11,
@@ -325,7 +307,7 @@ MOD_VK = {
 
 
 def _letter_digit_vk(base: str):
-    """VK d'une lettre/chiffre à sa position US (défauts de raccourcis MA3)."""
+    """VK d'une lettre/chiffre (défauts de raccourcis MA3)."""
     if len(base) == 1:
         c = base.upper()
         if "A" <= c <= "Z" or "0" <= c <= "9":
@@ -367,12 +349,8 @@ def resolve_spec(spec: str):
                    if mods else None)
         return NAMED_VK[low], mods, msg
     vk = _letter_digit_vk(base)
-    if vk is not None and (mods or not base.isupper()):
-        # Lettre/chiffre : scancode de la position US (voir SCAN_US_LETTRES). Seule
-        # une MAJUSCULE sans modificateur passe par type_char (elle réclame Maj).
-        msg = (f"combo « {spec} » → scancode US {_SCAN_US_PAR_VK[vk]:#04x} "
-               f"(position physique)" if mods else None)
-        return vk, mods, msg
+    if mods and vk is not None:
+        return vk, mods, f"combo « {spec} » → VK {vk:#04x} (position US)"
     return None
 
 
@@ -427,8 +405,8 @@ def evenement_touche(vk: int, relache: bool, scan=None):
     Windows) : `scan` est la fonction VK → scancode de la disposition, utilisée
     seulement pour les touches envoyées par VK.
     Ponctuation de NAMED_SCAN_US → (0, scancode US, SCANCODE[|KEYUP]) ; le reste
-    (lettres, chiffres, modificateurs, touches nommées) → (vk, scancode, 0[|KEYUP])
-    comme avant."""
+    (lettres, chiffres, modificateurs, touches nommées) → (vk, scancode de la
+    disposition, 0[|KEYUP]) : grandMA3 lit la lettre produite par la disposition."""
     up = KEYEVENTF_KEYUP if relache else 0
     sc_us = _SCAN_US_PAR_VK.get(vk)
     if sc_us is not None:
@@ -466,16 +444,16 @@ def type_char(ch: str):
     clavier). En ShCuts ON, c'est ce qui permet à MA3 de déclencher le raccourci
     (« s » → Store). Repli unicode seulement si le caractère n'a pas de VK.
 
-    ⚠️ CHIFFRES = position US SANS Shift, validé. Sur AZERTY,
-    `VkKeyScanW('8')` réclame Shift (le 8 est en second niveau) ; or en ShCuts,
-    « Shift = touche MA » → « MA+8 » au lieu de « 8 », et rien ne s'écrit. MA3
-    lit la POSITION de la touche, pas le caractère produit : on envoie donc le
-    VK de la rangée du haut (0x30–0x39) tel quel. Même principe « position US »
-    que pour les raccourcis à modificateur (cf. KEYBOARD_MAPPING.md). Les
-    LETTRES ASCII passent désormais AUSSI par scancode US (le VK de `s` est
-    commun à AZERTY/QWERTY — validé « s » → Store — mais pas la position de `m`
-    ni de `a`/`q`/`z`/`w`) : voir SCAN_US_LETTRES. Les autres caractères
-    imprimables (« é », « ç »…) gardent VkKeyScanW comme avant."""
+    ⚠️ CHIFFRES = VK de la rangée du haut SANS Shift, validé par l'auteur. Sur
+    AZERTY, `VkKeyScanW('8')` réclame Shift (le 8 est en second niveau) ; or en
+    ShCuts, « Shift = touche MA » → « MA+8 » au lieu de « 8 », et rien ne
+    s'écrit : on envoie donc le VK de la rangée du haut (0x30–0x39) tel quel.
+    (Non revérifié depuis le retour à cet envoi, 03/12/2026.)
+    LETTRES = VK de la disposition via VkKeyScanW. MESURÉ le 03/12/2026 sur
+    AZERTY : grandMA3 lit la lettre produite par la disposition, PAS la position
+    physique (« s » → Store ; un scancode US 0x1E pour « a » ne faisait rien, et
+    le scancode US 0x10, étiqueté A sur AZERTY, donnait « At »). Seule la
+    PONCTUATION nommée passe par scancode US (voir NAMED_SCAN_US)."""
     if ch == "+":
         # « + » = la touche « = » de position US, SANS Maj. VkKeyScanW('+')
         # réclame Maj sur AZERTY ; or en ShCuts « Maj = touche MA » : MA+« = »
@@ -484,13 +462,8 @@ def type_char(ch: str):
         # PLUS = Equal (et kpAdd) : on envoie Equal, sans modificateur.
         _tap(NAMED_VK["equal"], [])  # VK 0xBB → scancode US 0x0D (Equal), sans Maj
         return
-    if len(ch) == 1 and ch in SCAN_US_CHIFFRES:
-        _tap(ord(ch), [])            # scancode US de la rangée du haut, sans Maj
-        return
-    if len(ch) == 1 and ch.lower() in SCAN_US_LETTRES:
-        # Lettre ASCII : scancode de la position US (A/Q, Z/W, Y/Z, M/; diffèrent
-        # selon la disposition). Majuscule = Maj + même touche physique.
-        _tap(ord(ch.upper()), [VK_SHIFT] if ch.isupper() else [])
+    if len(ch) == 1 and ch.isdigit():
+        _tap(0x30 + int(ch), [])
         return
     w = _win()
     r = w["user32"].VkKeyScanW(ch)

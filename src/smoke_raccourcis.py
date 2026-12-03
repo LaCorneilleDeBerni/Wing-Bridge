@@ -42,7 +42,8 @@ def _controle_ponctuation_scancode(wm):
     (VK 0xBA) → 0x1B ; MA3 ne réagissait pas. Contrôle statique + fonction pure
     `evenement_touche` (aucun appel Windows) : NAMED_SCAN_US couvre chaque
     ponctuation de TOUCHES_NOMMEES avec le bon scancode, l'appui ET le relâchement
-    portent KEYEVENTF_SCANCODE, les lettres/chiffres/touches non OEM restent par VK.
+    portent KEYEVENTF_SCANCODE, les lettres/chiffres/touches non OEM restent par VK (lettres : mesuré, grandMA3
+    lit la lettre de la disposition, pas la position).
     ⚠️ Que MA3 réagisse réellement n'est PAS vérifié ici (test réel Windows)."""
     import wing_keyboard_windows as ww
     pb = []
@@ -73,26 +74,25 @@ def _controle_ponctuation_scancode(wm):
             ev = ww.evenement_touche(vk, False, faux_scan)
             if ev != (vk, 0x99, 0):
                 pb.append(f"VK {vk:#04x} ne devait pas changer de chemin : {ev}")
-        # Lettres a–z et chiffres 0–9 (rangée du haut) : scancode US aussi.
-        for c, sc in SCANCODES_US_LETTRES_CHIFFRES.items():
+        # Lettres a–z et chiffres 0–9 : PAS de scancode US (mesuré 03/12/2026 sur
+        # AZERTY : « a » par scancode US 0x1E ne donnait rien, 0x10 donnait « At »).
+        # Ils partent par VK, avec le scancode de la disposition.
+        for c in SCANCODES_US_LETTRES_CHIFFRES:
             vk = ord(c.upper())
-            bas = ww.evenement_touche(vk, False, faux_scan)
-            haut = ww.evenement_touche(vk, True, faux_scan)
-            if bas != (0, sc, ww.KEYEVENTF_SCANCODE):
-                pb.append(f"« {c} » appui : {bas}")
-            if haut != (0, sc, ww.KEYEVENTF_SCANCODE | ww.KEYEVENTF_KEYUP):
-                pb.append(f"« {c} » relâchement : {haut}")
-        # Résolution : lettre/chiffre seul → touche à scancode ; combo → ligne de
-        # journal « scancode US » ; majuscule seule → type_char (réclame Maj).
-        r = ww.resolve_spec("m")
-        if not r or r[0] != ord("M") or r[1]:
-            pb.append(f"resolve_spec('m') = {r}")
-        r = ww.resolve_spec("1")
-        if not r or r[0] != ord("1"):
-            pb.append(f"resolve_spec('1') = {r} (appui long impossible)")
+            for relache in (False, True):
+                ev = ww.evenement_touche(vk, relache, faux_scan)
+                attendu = (vk, 0x99, ww.KEYEVENTF_KEYUP if relache else 0)
+                if ev != attendu:
+                    pb.append(f"« {c} » {'relâchement' if relache else 'appui'} : {ev}, "
+                              f"attendu {attendu} (par VK de la disposition)")
+        # Résolution : lettre/chiffre minuscule seul → type_char (None) ; combo →
+        # VK sans « scancode US » dans le journal ; majuscule seule → type_char.
+        for spec in ("m", "a", "1"):
+            if ww.resolve_spec(spec) is not None:
+                pb.append(f"resolve_spec({spec!r}) devrait être None (type_char)")
         r = ww.resolve_spec("Ctrl+M")
-        if not r or "scancode US 0x32" not in (r[2] or ""):
-            pb.append(f"resolve_spec('Ctrl+M') = {r}")
+        if not r or r[0] != ord("M") or "scancode" in (r[2] or "") or "VK 0x4d" not in (r[2] or ""):
+            pb.append(f"resolve_spec('Ctrl+M') = {r} (VK, pas de scancode US)")
         if ww.resolve_spec("M") is not None:
             pb.append("une majuscule seule ne doit pas perdre son Maj")
         m_tc = re.search(r"^def type_char\(ch: str\):.*?^def ", src_w, re.S | re.M)
@@ -100,9 +100,14 @@ def _controle_ponctuation_scancode(wm):
                 r'if ch == "\+":(?:\s*#[^\n]*)*\s+_tap\(NAMED_VK\["equal"\], \[\]\)', m_tc.group(0)):
             pb.append("type_char(\"+\") doit envoyer Equal SANS Maj (en ShCuts, Maj = touche MA : "
                       "« + » affichait « Next » dans grandMA3)")
-        if not re.search(r"in SCAN_US_CHIFFRES:\s+_tap\(ord\(ch\), \[\]\)", src_w) \
-                or "ch.lower() in SCAN_US_LETTRES" not in src_w:
-            pb.append("type_char ne passe plus par les scancodes pour lettres/chiffres")
+        if hasattr(ww, "SCAN_US_LETTRES") or hasattr(ww, "SCAN_US_CHIFFRES"):
+            pb.append("SCAN_US_LETTRES/SCAN_US_CHIFFRES sont revenues")
+        if m_tc and re.search(r"SCAN_US_LETTRES|SCAN_US_CHIFFRES|_SCAN_US_PAR_VK|KEYEVENTF_SCANCODE",
+                           m_tc.group(0)):
+            pb.append("type_char utilise une table de scancode US (lettres/chiffres par VK)")
+        if not m_tc or not re.search(r"if len\(ch\) == 1 and ch\.isdigit\(\):\s+_tap\(0x30 \+ int\(ch\), \[\]\)",
+                                     m_tc.group(0)):
+            pb.append("type_char : chiffre = VK de la rangée du haut SANS Maj (0x30 + chiffre)")
     except Exception as e:
         pb.append(f"{type(e).__name__}: {e}")
     # Audit de source : appui, relâchement, tap et appui long passent TOUS par
@@ -121,10 +126,10 @@ def _controle_ponctuation_scancode(wm):
         echec("ponctuation Windows : pas injectée par scancode de position US",
               " ; ".join(pb))
     else:
-        ok(f"Windows : {len(SCANCODES_US_PONCTUATION)} ponctuations + "
-           f"{len(SCANCODES_US_LETTRES_CHIFFRES)} lettres/chiffres : appui et "
-           "relâchement par scancode US + KEYEVENTF_SCANCODE, touches non OEM "
-           "inchangées (envoi réel : non vérifié sur Windows)")
+        ok(f"Windows : {len(SCANCODES_US_PONCTUATION)} ponctuations : appui et "
+           "relâchement par scancode US + KEYEVENTF_SCANCODE ; lettres, chiffres "
+           "et touches non OEM par VK de la disposition (envoi réel : non "
+           "vérifié sur Windows)")
 
 
 def test_raccourcis(wm, wk):
