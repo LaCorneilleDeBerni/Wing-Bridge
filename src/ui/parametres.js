@@ -159,10 +159,37 @@ function fwSuivantActif(cap) {
 // à venir — ou « sauté » (fait sans l'avoir été : l'assistant a été interrompu
 // à `interrompu_au` et a filé au retrait d'USBPcap). Pure, testée dans node.
 function fwEtatCarton(i, cap) {
+  // Capture TERMINÉE avec SUCCÈS (actif=false, ok=true) : tout est fait, y
+  // compris le dernier carton (phase 7), qui restait sinon « en cours ».
+  if (cap && !cap.actif && cap.ok === true) return "fait";
   const phase = (cap && cap.phase) || 0;
   if (i === phase) return "en_cours";
   if (i > phase) return "a_venir";
   return (cap && cap.interrompu_au && i > cap.interrompu_au) ? "saute" : "fait";
+}
+
+// Carton courant VERT qui attend seulement le clic « Suivant » : la détection
+// est verte (suivant_possible), l'étape est faite. Pure, testée dans node.
+function fwCartonVertAttente(cap) {
+  return !!(cap && cap.actif && cap.attente_utilisateur && cap.suivant_possible);
+}
+
+// État AFFICHÉ (libellé, bordure, couleur) : comme fwEtatCarton, sauf que le
+// carton courant dont la détection est verte et qui attend le clic montre
+// « fait » (03/12/2026 : il disait « en cours » à côté d'une pastille verte).
+// L'état de fwEtatCarton, lui, reste « en_cours » : c'est dans ce carton que
+// vivent les pastilles et les boutons. Le carton suivant ne passe « en cours »
+// qu'après le clic (le serveur change alors `phase`). Pure.
+function fwEtatCartonAffiche(i, cap) {
+  const st = fwEtatCarton(i, cap);
+  return (st === "en_cours" && fwCartonVertAttente(cap)) ? "fait" : st;
+}
+
+// La consigne du serveur (cap.etape) contient des interdictions (« laisse-la
+// branchée », « ne rebranche pas encore »…) devenues hors de propos une fois le
+// carton vert : on affiche alors une consigne neutre. Pure.
+function fwConsigneNeutre(i, cap) {
+  return fwEtatCarton(i, cap) === "en_cours" && fwCartonVertAttente(cap);
 }
 
 // Partie AUTOMATIQUE d'un carton (l'app travaille : installation / retrait
@@ -238,18 +265,19 @@ function _fwCaptureCartons(cap) {
     const li = document.getElementById("fwCarton" + i);
     if (!li) continue;
     const st = fwEtatCarton(i, cap);
+    const stAff = fwEtatCartonAffiche(i, cap);   // « fait » si vert et en attente du clic
     li.style.opacity = st === "a_venir" ? "0.5" : "1";
-    li.style.borderColor = bordure[st];
+    li.style.borderColor = bordure[stAff];
     const etat = document.getElementById("fwCartonEtat" + i);
     if (etat) {
-      etat.textContent = libelle[st];
+      etat.textContent = libelle[stAff];
       if (fwSpinnerCarton(i, cap)) {
         const roue = document.createElement("span");
         roue.className = "fwSpinner";
         roue.setAttribute("aria-hidden", "true");
         etat.insertBefore(roue, etat.firstChild);
       }
-      etat.style.color = st === "fait" ? "var(--green)" : st === "en_cours" ? "var(--accent)" : "";
+      etat.style.color = stAff === "fait" ? "var(--green)" : stAff === "en_cours" ? "var(--accent)" : "";
     }
     const past = document.getElementById("fwCartonPastilles" + i);
     if (past) {
@@ -262,9 +290,10 @@ function _fwCaptureCartons(cap) {
     }
     const cons = document.getElementById("fwCartonConsigne" + i);
     if (cons) {
-      const montrer = st === "en_cours" && !!cap.etape;
+      const neutre = fwConsigneNeutre(i, cap);
+      const montrer = st === "en_cours" && (neutre || !!cap.etape);
       cons.style.display = montrer ? "" : "none";
-      cons.textContent = montrer ? cap.etape : "";
+      cons.textContent = !montrer ? "" : neutre ? t("ui.param.fw.carton.consigne_prete") : cap.etape;
     }
     const slot = document.getElementById("fwCartonActions" + i);
     if (slot && actions && st === "en_cours" && actions.parentNode !== slot) slot.appendChild(actions);
@@ -494,7 +523,7 @@ function mrAideSuivantVisible(i, total) {
 }
 
 // ── Affichage (aucune décision ici : tout vient des fonctions pures) ────────
-let _mr = { ouvert: false, i: 0, signature: "" };
+let _mr = { ouvert: false, i: 0, signature: "", apresCapture: false };
 let _mrStatut = null;                // dernier /api/status vu par le poll
 let _mrVerifPassee = false;          // « Passer cette étape » cliqué
 let _mrVerifFaite = false;           // configuration guidée allée jusqu'au bout
@@ -505,9 +534,23 @@ function _mrCartons() {
     { verifFaite: _mrVerifFaite, verifPassee: _mrVerifPassee });
 }
 
-function assistantMiseEnRouteOuvrir(i) {
+// Carton de DÉPART. Ouverte par le bouton « Mise en route » : le premier. Ouverte
+// JUSTE APRÈS une capture réussie : le premier carton NON vert (le firmware vient
+// d'être mis en place, on ne repart pas dessus — 03/12/2026, l'auteur avait eu
+// l'impression de recommencer), sinon le dernier. Pure, testée dans node.
+function mrIndexDepart(cartons, apresCapture) {
+  if (!apresCapture || !cartons || !cartons.length) return 0;
+  for (let k = 0; k < cartons.length; k++) {
+    if (cartons[k].pastille !== "vert") return k;
+  }
+  return cartons.length - 1;
+}
+
+function assistantMiseEnRouteOuvrir(i, apresCapture) {
   _mr.ouvert = true;
+  _mr.apresCapture = !!apresCapture;
   _mr.i = i || 0;
+  if (apresCapture && _mrStatut) _mr.i = mrIndexDepart(_mrCartons(), true);
   _mr.signature = "";
   const fond = document.getElementById("mrFond");
   const modal = document.getElementById("mrModal");
@@ -521,6 +564,9 @@ function assistantMiseEnRouteOuvrir(i) {
 // (verte / rouge) se recalcule à la réouverture.
 function assistantMiseEnRouteFermer() {
   _mr.ouvert = false;
+  _mr.apresCapture = false;     // le bandeau de transition disparaît avec la fenêtre
+  const bandeau = document.getElementById("mrBandeau");
+  if (bandeau) bandeau.style.display = "none";
   const fond = document.getElementById("mrFond");
   const modal = document.getElementById("mrModal");
   if (fond) fond.classList.remove("ouvert");
@@ -544,6 +590,8 @@ function majMiseEnRoute(s) {
 function assistantMiseEnRouteRendre() {
   const liste = document.getElementById("mrCartons");
   if (!liste || !_mrStatut) return;
+  const bandeau = document.getElementById("mrBandeau");
+  if (bandeau) bandeau.style.display = (_mr.ouvert && _mr.apresCapture) ? "" : "none";
   const cartons = _mrCartons();
   if (_mr.i >= cartons.length) _mr.i = cartons.length - 1;
   const sig = JSON.stringify([cartons, _mr.i]);
@@ -816,7 +864,9 @@ function majCapture(cap) {
       _fwCaptureResultat(base, cap.note ? "warn" : "ok");
       // L'assistant de mise en route s'ouvre ici, firmware en vert. Son
       // action « Exporter le firmware » couvre le cas « autre ordinateur ».
-      assistantMiseEnRouteOuvrir();
+      // Ouverte APRÈS une capture réussie : bandeau de transition, et départ
+      // au premier carton non vert (pas de retour sur « Firmware »).
+      assistantMiseEnRouteOuvrir(0, true);
     } else if (cap.annule) {
       // Annulation demandée par l'utilisateur : message NEUTRE, pas la
       // bannière rouge, et PAS d'aiguillage. Un résidu USBPcap est repris tel

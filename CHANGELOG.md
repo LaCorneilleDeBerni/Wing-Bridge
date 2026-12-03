@@ -9,6 +9,14 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- Firmware capture assistant (after a real capture on Windows, 03/12/2026): a
+  card whose detection is green and that only waits for the “Next” click now
+  reads “done ✓” instead of “in progress”, and shows a neutral “Step done —
+  click Next” instruction instead of stale prohibitions (“leave it plugged in”,
+  “do not replug yet”). At the end of a successful capture all seven cards read
+  “done”, and the Setup window that opens next now shows a short transition
+  banner and starts on the first step that is not green, instead of looking like
+  the whole procedure restarted on step 1.
 - Windows keyboard helper: a long press of a lone lowercase letter (a–z), a lone
   digit (0–9) or “+” is now really held (key down on press, key up on release)
   instead of being typed as a plain tap. Measured on Windows 11 / AZERTY /

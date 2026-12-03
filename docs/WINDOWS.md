@@ -1144,6 +1144,66 @@ catalogue n'établissent que grandMA2 onPC affiche une confirmation pendant la
 capture, encore moins qu'on puisse la refuser sans conséquence. Rien n'a donc
 été ajouté. À reprendre quand un constat sur machine Windows l'établira.
 
+#### 03/12/2026 : capture réelle sur l'Asus, build adbf106 : RÉUSSIE
+
+Première vraie capture du firmware avec l'assistant 7 cartons, sur un Asus
+Windows. **Côté serveur, elle a réussi** : durée d'environ 5 minutes (de 14:16:43
+à 14:21:22 d'après le journal), les 7 cartons passés, firmware capturé et
+enregistré (empreinte `86a19dfc…4454` et taille identiques à la référence),
+USBPcap retiré (plus aucun pilote ni dossier), wing reconnectée. `/api/status`
+final : `capture.actif=False, ok=True, phase=7, phase_total=7,
+phase_titre="Wing connectée", attente_utilisateur=False, suivant_possible=False`.
+Le relevé du serveur toutes les 3 s n'a enregistré aucun retour à la phase 1.
+Le script élevé a rapporté `uninstall_ok=False`, mais `USBPcapCMD.exe` était
+absent : le code ignore cet avertissement et USBPcap était bien parti. La wing a
+repassé par le bootloader puis démarré seule au carton 7 (« Late auto-start »),
+comme à chaque connexion sur cette machine.
+
+Trois défauts **d'affichage** ont été constatés dans l'interface :
+
+1. **Carton vert, libellé « en cours ».** Un carton dont la détection est verte
+   et qui attend seulement le clic « Suivant » disait encore « en cours ».
+   Corrigé : `fwEtatCartonAffiche` (pure) donne « fait ✓ » (libellé, bordure et
+   couleur vertes) dès que `actif`, `attente_utilisateur` et `suivant_possible`
+   sont vrais ; « en cours » seulement tant que la détection n'est pas verte ou
+   que l'app travaille seule. Le carton suivant ne passe « en cours » qu'après le
+   clic (le serveur change alors `phase`). `fwEtatCarton` reste inchangée pour
+   le placement des pastilles et des boutons.
+2. **Consigne périmée sur un carton vert.** `cap.etape` garde les interdictions
+   du moment (carton 3 « LAISSE-LA BRANCHÉE, ne touche à rien », carton 5 « NE
+   REBRANCHE PAS encore », carton 2 « ne branche rien pendant ce temps »).
+   Corrigé : sur un carton vert qui attend le clic (`fwConsigneNeutre`), le
+   carton affiche la clé `ui.param.fw.carton.consigne_prete` (« ✓ Étape faite —
+   clique « Suivant » pour continuer. », fr + en) ; la consigne détaillée du
+   serveur n'est montrée que tant que le carton n'est pas vert. Le serveur
+   (`wing_firmware_capture.py`) n'est pas modifié. **Non établi** : laquelle de
+   ces consignes l'auteur a lue comme « NE DÉBRANCHE PAS ». La bannière fixe en haut
+   de la fenêtre (`ui.param.fw.progress.avertissement`, « Ne branche / débranche
+   la wing QUE quand le carton en cours te le demande ») reste toujours visible ;
+   elle est volontairement conservée, elle n'interdit que hors demande.
+3. **Retour apparent au « carton 1 » à la fin.** Cause **établie par l'auteur** et
+   confirmée par la lecture du code : à la fin d'une capture réussie,
+   `majCapture` appelait `assistantMiseEnRouteOuvrir()` sans argument, donc
+   l'assistant « Mise en route » (8 cartons) s'ouvrait sur son carton 1
+   (Firmware, vert « déjà en place »). Ce n'était pas un retour de la capture
+   mais une autre étape, mal présentée. L'ouverture est voulue et conservée ;
+   corrigé : ouverte juste après une capture réussie, la fenêtre affiche un
+   bandeau de transition (`ui.mr.bandeau_apres_capture`, « ✓ Firmware capturé et
+   en place. Maintenant, on paramètre la wing dans grandMA3 : OSC, plugin,
+   raccourcis. ») et démarre au premier carton non vert (`mrIndexDepart`, pure ;
+   le dernier si tout est vert). Ouverte par le bouton « Mise en route », elle
+   démarre toujours au carton 1. Le bandeau disparaît à la fermeture.
+   Défaut annexe corrigé : `fwEtatCarton` renvoyait « en cours » pour le carton 7
+   une fois la capture terminée avec succès (`actif` faux, `ok` vrai, `phase` 7) ;
+   elle renvoie désormais « fait » pour tous les cartons.
+   **Non vérifié** : si `s.firmware.configure` est déjà vrai dans le même tick
+   que la fin de capture. Sinon le carton Firmware serait encore rouge et la
+   fenêtre s'ouvrirait dessus (cas sans gravité : il passe au vert au tick suivant).
+
+Contrôles : (4) (cas carton vert, carton non vert, capture réussie, échec) et
+(6i) (carton de départ, bandeau, clés) de `smoke_firmware.py`, chacun vu rouge
+par réinjection puis vert.
+
 ### Journal : « firmware non configuré » (groupe 4)
 
 `journal.init.fw_non_configure` (émise par `wing_init.full_init` quand

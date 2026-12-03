@@ -542,8 +542,12 @@ def _controle_assistant_cartons(fwc, wing_handler):
     m_actif = _re.search(r"^function fwSuivantActif\(cap\) \{.*?^\}", js, _re.S | _re.M)
     m_etat = _re.search(r"^function fwEtatCarton\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
     m_spin = _re.search(r"^function fwSpinnerCarton\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
-    if not m_actif or not m_etat or not m_spin:
-        echec("(4) fwSuivantActif / fwEtatCarton / fwSpinnerCarton introuvables dans ui/parametres.js")
+    m_vert = _re.search(r"^function fwCartonVertAttente\(cap\) \{.*?^\}", js, _re.S | _re.M)
+    m_aff = _re.search(r"^function fwEtatCartonAffiche\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
+    m_neutre = _re.search(r"^function fwConsigneNeutre\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_actif or not m_etat or not m_spin or not m_vert or not m_aff or not m_neutre:
+        echec("(4) fwSuivantActif / fwEtatCarton / fwSpinnerCarton / fwCartonVertAttente / "
+              "fwEtatCartonAffiche / fwConsigneNeutre introuvables dans ui/parametres.js")
         return
     if "btn.disabled = !fwSuivantActif(cap)" not in js:
         echec("(4) le bouton « Suivant » n'est pas piloté par fwSuivantActif",
@@ -566,7 +570,8 @@ def _controle_assistant_cartons(fwc, wing_handler):
         "automatique": {"actif": True,  "attente_utilisateur": False, "suivant_possible": True},
         "fini":        {"actif": False, "attente_utilisateur": True,  "suivant_possible": True},
     }
-    script = (m_actif.group(0) + "\n" + m_etat.group(0) + "\n" + m_spin.group(0) + "\nconst E = " + json.dumps(etats)
+    script = (m_actif.group(0) + "\n" + m_etat.group(0) + "\n" + m_spin.group(0) + "\n"
+              + m_vert.group(0) + "\n" + m_aff.group(0) + "\n" + m_neutre.group(0) + "\nconst E = " + json.dumps(etats)
               + ";\nconst R = {}; for (const k in E) R[k] = fwSuivantActif(E[k]);"
               "\nR.nul = fwSuivantActif(null);"
               # Icône d'attente : carton 6 en cours (partie automatique / attente de clic /
@@ -578,6 +583,21 @@ def _controle_assistant_cartons(fwc, wing_handler):
               " a_venir: fwSpinnerCarton(7, {actif: true, phase: 6, attente_utilisateur: false}),"
               " nul: fwSpinnerCarton(6, null)};"
               "\nR.cartons = [1,2,3,4,5,6,7].map(i => fwEtatCarton(i, {phase: 6, interrompu_au: 3}));"
+              # 03/12/2026 : carton VERT qui attend le clic (carton 3, phase 3) -> libellé
+              # « fait » (pas « en cours ») et consigne neutre ; carton non vert ou partie
+              # automatique -> « en cours » et consigne du serveur ; carton suivant -> à venir.
+              "\nconst VERT = {actif: true, phase: 3, attente_utilisateur: true, suivant_possible: true};"
+              "\nconst ROUGE = {actif: true, phase: 3, attente_utilisateur: true, suivant_possible: false};"
+              "\nconst AUTO = {actif: true, phase: 3, attente_utilisateur: false, suivant_possible: false};"
+              "\nR.vert_attente = {aff: fwEtatCartonAffiche(3, VERT), neutre: fwConsigneNeutre(3, VERT),"
+              " suivant: fwEtatCartonAffiche(4, VERT), neutre_suivant: fwConsigneNeutre(4, VERT),"
+              " precedent: fwEtatCartonAffiche(2, VERT), brut: fwEtatCarton(3, VERT)};"
+              "\nR.pas_vert = {rouge: [fwEtatCartonAffiche(3, ROUGE), fwConsigneNeutre(3, ROUGE)],"
+              " auto: [fwEtatCartonAffiche(3, AUTO), fwConsigneNeutre(3, AUTO)]};"
+              # Capture terminée avec succès : phase 7, actif=false, ok=true -> tout « fait ».
+              "\nconst FINI = {actif: false, ok: true, phase: 7, phase_total: 7, attente_utilisateur: false, suivant_possible: false};"
+              "\nR.fini_ok = [1,2,3,4,5,6,7].map(i => fwEtatCartonAffiche(i, FINI));"
+              "\nR.fini_echec = [1,2,3,4,5,6,7].map(i => fwEtatCarton(i, {actif: false, ok: false, phase: 3}));"
               "\nprocess.stdout.write(JSON.stringify(R));")
     r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
     if r.returncode != 0:
@@ -593,15 +613,35 @@ def _controle_assistant_cartons(fwc, wing_handler):
     elif res.get("cartons") != attendu_cartons:
         echec("(4) fwEtatCarton se trompe (phase 6, interrompu au 3)",
               f"{res.get('cartons')!r} ≠ {attendu_cartons!r}")
+    elif res.get("vert_attente") != {"aff": "fait", "neutre": True, "suivant": "a_venir",
+                                     "neutre_suivant": False, "precedent": "fait", "brut": "en_cours"}:
+        echec("(4) carton VERT en attente du clic : libellé « fait » (pas « en cours ») et "
+              "consigne neutre attendus ; le carton suivant reste « à venir » jusqu'au clic",
+              repr(res.get("vert_attente")))
+    elif res.get("pas_vert") != {"rouge": ["en_cours", False], "auto": ["en_cours", False]}:
+        echec("(4) carton NON vert (détection rouge, partie automatique) : doit rester « en cours » "
+              "avec la consigne du serveur", repr(res.get("pas_vert")))
+    elif res.get("fini_ok") != ["fait"] * 7:
+        echec("(4) capture terminée avec SUCCÈS : les 7 cartons doivent être « fait » (le carton 7 "
+              "restait « en cours »)", repr(res.get("fini_ok")))
+    elif res.get("fini_echec") != ["fait", "fait", "en_cours", "a_venir", "a_venir", "a_venir", "a_venir"]:
+        echec("(4) capture terminée en ÉCHEC : le carton où elle a échoué doit rester repérable",
+              repr(res.get("fini_echec")))
     elif res.get("spin") != {"auto": True, "clic": False, "echec": False, "autre": False,
                              "a_venir": False, "nul": False}:
         echec("(4) icône d'attente : visible seulement sur le carton EN COURS pendant une partie "
               "AUTOMATIQUE (pas en attente de clic, ni après échec, ni sur un autre carton)",
               repr(res.get("spin")))
     else:
+        ok("(4) carton vert en attente du clic : « fait » + consigne neutre ; capture réussie : "
+           "7 cartons « fait » (node)")
         ok("(4) interface : « Suivant » actif sur suivant_possible seulement (4 états + nul, "
            "exécutés dans node) ; cartons fait / sauté / en cours / à venir cohérents ; "
            "icône d'attente sur la seule partie automatique du carton en cours")
+    if "fwEtatCartonAffiche(i, cap)" not in js or "fwConsigneNeutre(i, cap)" not in js \
+            or "ui.param.fw.carton.consigne_prete" not in js:
+        echec("(4) _fwCaptureCartons n'emploie plus fwEtatCartonAffiche / fwConsigneNeutre "
+              "(libellé « fait » et consigne neutre du carton vert)")
     # Audit de source de l'icône d'attente : posée à côté du texte d'état du carton,
     # sobre (aucune couleur vive en dur), sans animation si « moins de mouvement ».
     html_s = (HERE / "wing_ui.html").read_text(encoding="utf-8")
@@ -1131,6 +1171,56 @@ process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, ti
         return
     ok("(6h) dernier carton (« Terminer ») : le texte « Suivant s'active… » est masqué, "
        "visible sur les 7 autres (node)")
+    # (6i) Mise en route ouverte JUSTE APRÈS une capture réussie (03/12/2026) : départ
+    # au premier carton NON vert (jamais « Firmware » déjà vert), sinon le dernier ;
+    # ouverture normale : carton 1 ; bandeau de transition masqué à la fermeture.
+    m_dep = _re.search(r"^function mrIndexDepart\(cartons, apresCapture\) \{.*?^\}", js, _re.S | _re.M)
+    m_ouv = _re.search(r"^function assistantMiseEnRouteOuvrir\(i, apresCapture\) \{.*?^\}", js, _re.S | _re.M)
+    m_fer = _re.search(r"^function assistantMiseEnRouteFermer\(\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_dep or not m_ouv or not m_fer:
+        echec("(6i) mrIndexDepart / assistantMiseEnRouteOuvrir(i, apresCapture) / Fermer introuvables")
+        return
+    r_i = subprocess.run([node, "-e", m_dep.group(0) + """
+const V = {pastille: "vert"}, R_ = {pastille: "rouge"}, O = {pastille: "orange"};
+const R = {
+  fw_vert: mrIndexDepart([V, R_, R_, R_, R_, O, R_, V], true),
+  normal: mrIndexDepart([V, R_, R_, R_, R_, O, R_, V], false),
+  fw_rouge: mrIndexDepart([R_, V, V, V, V, V, V, V], true),
+  orange: mrIndexDepart([V, V, V, V, V, O, V, V], true),
+  tout_vert: mrIndexDepart([V, V, V, V, V, V, V, V], true),
+  vide: mrIndexDepart([], true)};
+process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, timeout=20)
+    if r_i.returncode != 0:
+        echec("(6i) mrIndexDepart a planté dans node", r_i.stderr[:300])
+        return
+    R_i = json.loads(r_i.stdout)
+    if R_i != {"fw_vert": 1, "normal": 0, "fw_rouge": 0, "orange": 5, "tout_vert": 7, "vide": 0}:
+        echec("(6i) carton de départ après capture : premier NON vert (sinon le dernier), "
+              "carton 1 hors capture", repr(R_i))
+        return
+    html_i = (HERE / "wing_ui.html").read_text(encoding="utf-8")
+    pb_i = []
+    if "mrIndexDepart(_mrCartons(), true)" not in m_ouv.group(0):
+        pb_i.append("assistantMiseEnRouteOuvrir n'emploie plus mrIndexDepart après capture")
+    if "assistantMiseEnRouteOuvrir(0, true)" not in js:
+        pb_i.append("majCapture n'ouvre plus la Mise en route en mode « après capture »")
+    if 'id="mrBandeau"' not in html_i or 'data-i18n="ui.mr.bandeau_apres_capture"' not in html_i:
+        pb_i.append("#mrBandeau absent de wing_ui.html")
+    if '_mr.apresCapture = false' not in m_fer.group(0) or 'getElementById("mrBandeau")' not in m_fer.group(0):
+        pb_i.append("la fermeture ne masque plus le bandeau de transition")
+    if "(_mr.ouvert && _mr.apresCapture)" not in js:
+        pb_i.append("le rendu n'affiche plus le bandeau seulement après une capture")
+    for lg, cat in (("fr", fr), ("en", en)):
+        for cle in ("ui.mr.bandeau_apres_capture", "ui.param.fw.carton.consigne_prete"):
+            if not cat.get(cle):
+                pb_i.append(f"clé {cle} absente en {lg}")
+    if fr.get("ui.mr.bandeau_apres_capture") and fr["ui.mr.bandeau_apres_capture"] not in html_i:
+        pb_i.append("le texte de repli de #mrBandeau diffère de fr.json")
+    if pb_i:
+        echec("(6i) transition capture -> Mise en route : " + " ; ".join(pb_i))
+        return
+    ok("(6i) Mise en route après une capture réussie : départ au premier carton non vert (node), "
+       "bandeau de transition masqué à la fermeture, clés fr/en présentes")
     for _id in ("mrShcutsEtat", "mrShcutsBtn"):
         if f'id="{_id}"' not in (HERE / "wing_ui.html").read_text(encoding="utf-8"):
             echec(f"(6g) #{_id} absent de wing_ui.html (message / bouton fixes de l'envoi)")
