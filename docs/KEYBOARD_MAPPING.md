@@ -767,3 +767,25 @@ disponible.
 Contrôle : `_controle_mise_en_route` (6a, 6d, 6c, 6g), `smoke_firmware.py`.
 Réinjections vues rouges : Accessibilité ignorée, bridge toujours « démarré »,
 envoi sans `shcutsEnvoyer`, clé anglaise absente.
+
+## Règle de lecture des touches par grandMA3 — mesurée sous Windows, déjà celle de macOS (03/12/2026)
+
+**Mesuré sur un Asus Windows 11, clavier AZERTY, grandMA3 2.5.1.0, ShCuts actif**
+(lecture visuelle de l'auteur ; détail et sorties dans `docs/WINDOWS.md`, « Mesure 4 ») :
+
+| Frappe | Ce que grandMA3 lit |
+|---|---|
+| lettre seule, chiffre seul | la lettre/le chiffre que la **disposition** produit (« q » envoyé par scancode US donnait « At ») |
+| ponctuation (`minus`, `equal`, `comma`, `period`, `slash`…) | la **position US** de la touche (la touche étiquetée « ; » d'un AZERTY donne « xkeys ») |
+| base d'un combo avec Ctrl/Alt/Maj (`Ctrl+M`, `Ctrl+Z`…) | la **position US** (Ctrl + la touche étiquetée W déclenche Oops sur AZERTY) |
+
+**macOS** (`wing_keyboard_macos.py`, `resolve_spec`) applique **déjà** cette règle :
+`NAMED_KEYS` (ponctuation, touches nommées) = key codes de position ANSI ;
+`US_KEYCODES` pour la base d'un combo = position US ; `LAYOUT` (disposition
+active, UCKeyTranslate) pour une lettre/un chiffre seul ; et `key_down` maintient
+les lettres seules. Le code Windows a été aligné dessus le 03/12/2026
+(`698591d`, `0ac894d`). Vérifié par calcul sur le Mac de l'auteur (AZERTY, sans rien
+envoyer) : `Ctrl+M` → key code 46 (position US de M), `minus` → 27, `equal` → 24,
+« + » → 69 (pavé numérique, sans Maj), « a » → 12 (la touche étiquetée A). **Non
+mesuré à l'écran sur macOS** : aucune de ces frappes n'a été observée dans MA3 sur
+Mac pendant cette série.
