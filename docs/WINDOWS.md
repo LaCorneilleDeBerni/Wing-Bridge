@@ -638,7 +638,14 @@ dans le paragraphe précédent.
 - le **service** reste `RUNNING` avec `DeleteFlag=1` au registre ;
 - `USBPcap.sys` reste **chargé** jusqu'au prochain redémarrage de Windows.
 
-C'est le comportement standard d'un pilote-filtre actif sur un root hub. Donc
+C'est le comportement standard d'un pilote-filtre actif sur un root hub.
+⚠️ **Mise à jour 03/12/2026** : ce constat est antérieur au détachement du filtre
+de classe (`Remove-UsbpcapClassFilter`) qui précède maintenant `Un_A.exe`. Sur
+l'Asus, avec ce détachement, une capture réelle a laissé **aucun service** (`sc
+query USBPcap` → 1060), aucun `USBPcap.sys` ni dossier, et `uninstall_ok=True`.
+Le service compte donc comme résidu dans le verdict ; **cas non testé** : si le
+détachement échouait, le bouton « Retirer le composant » pourrait afficher un
+échec alors que seul le service attend un redémarrage. Donc
 `usbpcap_present()` ne regarde **que** le dossier `USBPcapCMD.exe` (ce qu'on peut
 effectivement exécuter), jamais `sc query`. Et les messages d'échec ne renvoient
 **pas** vers « Panneau de configuration → Programmes » (USBPcap n'y apparaît pas,

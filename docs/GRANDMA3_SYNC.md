@@ -1556,8 +1556,8 @@ même qu'avant) :
 | MA3 pas lancé | rouge : « grandMA3 ne répond pas » | `ma3_reachable() === "off"` |
 
 Les cartons Plugin (Installer / Relancer), Raccourcis clavier (envoi des
-raccourcis, Accessibilité) et Sauvegarde / Démarrage (`allerDemarrerBridge()`,
-qui démarre réellement le bridge) suivent. Tout est recalculé à CHAQUE poll
+raccourcis, Accessibilité) et Sauvegarde, Démarrage (`_mrDemarrer()`,
+qui démarre réellement le bridge) et Fin suivent. Tout est recalculé à CHAQUE poll
 (400 ms) à partir de l'état réel, pas déclenché une fois pour toutes. Le
 contrôle de non-retour de l'ancien fil est dans `smoke_ma3_sync.py`
 (`test_plugin_install`). Les passages décrits ici (« vérifié en réel, les deux

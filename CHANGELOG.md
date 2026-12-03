@@ -107,6 +107,9 @@ the project aims for [semantic versioning](https://semver.org/).
   button is the same send as the Keys tab. A note says that turning ShCuts on in
   grandMA3 cannot be checked by the app. “Save and start” is green when the
   bridge is running; it offers “Save the configuration” and “Start the bridge”.
+- Setup assistant (final shape): 8 cards — Firmware, OSC, Plugin, Check, Keyboard
+  shortcuts, Save, Start, and a closing “Good to go 🎉” card. Save and Start are
+  separate cards, Start keeps the window open, and “Finish” opens the Bridge tab.
 
 ### Removed
 

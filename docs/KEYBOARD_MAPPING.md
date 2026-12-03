@@ -459,6 +459,12 @@ chiffres seuls = disposition. Détail et mesures : `WINDOWS.md`, sections
 « Base d'un combo ». **Non vérifié** : chiffres, « + », autres signes de
 ponctuation que « minus », combos autres que Ctrl+M (Ctrl+Z, Alt+S…),
 majuscules, claviers QWERTZ/autres. macOS non traité.
+⚠️ **Limite connue (audit 03/12/2026, lecture seule, non observée sur Mac)** : la
+normalisation côté serveur (`nommer_ponctuation`) vaut pour les deux
+plateformes. Un « - » saisi à la main est stocké « minus » ; sur macOS, il part
+donc par key code de position US et non plus par la disposition (`LAYOUT`).
+Effet réel sur un Mac AZERTY : non mesuré. Même limite pour le bouton « Retirer
+le composant de capture » (Windows) : jamais exécuté, voir `docs/WINDOWS.md`.
 
 **« + » : pas la cause, traitement inchangé.** Le token « + » n'est pas dans
 `TOKEN_VERS_KEYCODE` ; son KeyCode serait « + », absent de la table de MA3 : il
@@ -755,14 +761,13 @@ reprend l'ancienne étape D de l'ancien fil A-E (retiré le 17/11/2026), **sans 
   la note du carton le dit. `shcuts_horodate` prouve un envoi, pas que ShCuts
   est actif.
 
-Le carton 6 « Sauvegarde et démarrage » (ancienne étape E) : vert si
-`s.mode === "bridge"`. « Sauvegarder la configuration » réemploie
-`sauvegarderConfigWizard("mrMsg")` (donc `saveActiveProfile()`) ; la
-sauvegarde elle-même n'est pas détectable, le bouton est proposé, jamais
-exigé. « Démarrer le bridge » ferme la fenêtre (elle vit dans l'onglet
-Paramètres) puis appelle `allerDemarrerBridge()`, comme l'ancien bouton.
-« Terminer » reste grisé tant que le bridge ne tourne pas ; « Fermer » reste
-disponible.
+Les cartons 6 « Sauvegarde » et 7 « Démarrage » (anciennement une seule étape E)
+sont séparés : un geste par carton. « Sauvegarde » réemploie
+`saveActiveProfile()` ; la sauvegarde elle-même n'est pas détectable, le
+bouton est proposé, jamais exigé. « Démarrage » (vert si `s.mode === "bridge"`)
+appelle `_mrDemarrer()` et **reste dans la fenêtre**. Le carton 8 « Bonne
+utilisation 🎉 » conclut ; « Terminer » ferme la fenêtre et ouvre l'onglet
+Bridge. `allerDemarrerBridge()` n'existe plus (ancien assistant A–E retiré).
 
 Contrôle : `_controle_mise_en_route` (6a, 6d, 6c, 6g), `smoke_firmware.py`.
 Réinjections vues rouges : Accessibilité ignorée, bridge toujours « démarré »,
