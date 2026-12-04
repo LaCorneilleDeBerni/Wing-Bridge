@@ -7,6 +7,20 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.3] — 2026-12-04
+
+Build **#268** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
+PC (AZERTY keyboard, wing, grandMA3 2.5.1.0) and on a Mac (AZERTY, grandMA3,
+wing): full integrated firmware capture runs (USBPcap absent, and already
+installed), the capture rescue button, every wing key including long presses on
+the Mac, and the one-click plugin install. Highlights: **one unified “Setup”
+assistant (8 cards)**, **keyboard shortcuts that follow grandMA3's real reading
+rules** (Windows fixed, macOS confirmed), and **a firmware capture that never
+overwrites or removes an USBPcap it did not install**.
+Not verified: keyboard layouts other than AZERTY, upper-case letters as
+shortcuts, the cause of one unexplained wing disconnection at the last card of
+a capture (once in six runs, on a PC with a suspect USB cable).
+
 ### Fixed
 
 - Firmware capture on Windows no longer installs over, or later removes, a

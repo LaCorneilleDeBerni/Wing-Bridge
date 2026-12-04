@@ -278,6 +278,10 @@ hardware you use alongside Wing Bridge.
 - **Intel Mac: never validated on real hardware.** The app is built universal
   (Intel + Apple Silicon, macOS 11+) and the x86_64 code has been checked under
   Rosetta, but no Intel machine could be tested, wing included.
+- **Keyboard layouts: AZERTY only has been verified** (Windows and macOS, with
+  grandMA3's shortcuts on). Letters follow your layout, punctuation follows the
+  physical US position; other layouts (QWERTZ…) follow the same rules in code
+  but were never seen on screen. `;` has no grandMA3 shortcut to react to.
 - **Firmware capture: Windows x64 only.** Elsewhere, import a `.pcapng` capture
   made on a Windows PC, or a `.bin`.
 - **Known issue — integrated firmware capture can hang on some PCs.** On one
