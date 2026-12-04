@@ -171,7 +171,7 @@ def capture_statut():
         return None
     if not fwc.capture_supportee():
         return None
-    d = fwc.promouvoir_fin_wing_reprise(
-        dict(fwc.CAPTURE_STATE), bool(etat.E.STATE.get("wing")))
+    d = fwc.appliquer_promotion_fin_wing_reprise(
+        fwc.CAPTURE_STATE, bool(etat.E.STATE.get("wing")))
     d["bouton_secours"] = fwc.statut_bouton_secours()
     return d

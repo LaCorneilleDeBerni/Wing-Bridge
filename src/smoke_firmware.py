@@ -1272,8 +1272,24 @@ def _controle_fin_wing_reprise(fwc):
         defauts.append("sans fin « wing pas reprise », l'état est modifié")
     if base["etape"] != "AVERTISSEMENT":
         defauts.append("la fonction modifie son entrée")
+    # Durable : la wing se débranche de nouveau → la fin reste promue.
+    st = dict(base)
+    fwc.appliquer_promotion_fin_wing_reprise(st, True)
+    r2 = fwc.appliquer_promotion_fin_wing_reprise(st, False)
+    if "AVERTISSEMENT" in r2["etape"] or r2["fin_wing_pas_reprise"] is not None:
+        defauts.append("la promotion retombe quand la wing se débranche")
+    st2 = dict(base)
+    fwc.appliquer_promotion_fin_wing_reprise(st2, False)
+    if st2 != base:
+        defauts.append("wing absente : l'état partagé est modifié")
+    # Interface : message de fin sans doublon, et mis à jour à la promotion.
+    js = (Path(HERE) / "ui" / "parametres.js").read_text(encoding="utf-8")
+    if "function _fwTexteFinCapture" not in js or "indexOf(note) >= 0" not in js:
+        defauts.append("le message de fin peut afficher l'avertissement deux fois")
+    if "_fwResultatFin !== null" not in js or js.count("_fwResultatFin = null") < 2:
+        defauts.append("le message de fin ne suit pas la promotion (ou écrase un autre message)")
     src = (Path(HERE) / "wing_statut.py").read_text(encoding="utf-8")
-    if "promouvoir_fin_wing_reprise" not in src:
+    if "appliquer_promotion_fin_wing_reprise" not in src:
         defauts.append("wing_statut.py n'applique pas la promotion")
     if defauts:
         echec("fin de capture « wing pas reprise » : état final périmé",

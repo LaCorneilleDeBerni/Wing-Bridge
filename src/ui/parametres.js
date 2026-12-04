@@ -105,6 +105,7 @@ async function fwCaptureContinuer() {
   if (annMsg) annMsg.textContent = "";
   const suivMsg = document.getElementById("fwCaptureSuivantMsg");
   if (suivMsg) suivMsg.textContent = "";
+  _fwResultatFin = null;    // nouvelle capture : plus de message de fin à suivre
   let r;
   try { r = await api("/api/firmware/capture", {}); }
   catch (e) { _fwCaptureResultat(t("ui.param.echec_requete"), "err"); return; }
@@ -114,6 +115,7 @@ async function fwCaptureContinuer() {
 }
 async function fwRetirerComposant() {
   const btn = document.getElementById("fwRemoveCaptureBtn");
+  _fwResultatFin = null;    // ce message-ci remplace celui de la fin de capture
   if (btn) btn.disabled = true;
   let r;
   try { r = await api("/api/firmware/remove_capture_component", {}); }
@@ -229,6 +231,7 @@ function fwAffichageCapture(cap, configure) {
   };
 }
 let _fwCaptureDernier = null;
+let _fwResultatFin = null;   // dernier message de fin de capture réussie affiché par majCapture()
 let _fwConfigure = false;   // firmware en place ? posé par majFirmware(), lu par majCapture()
 
 // Composants de cartons PARTAGÉS entre l'assistant de capture (ci-dessous) et
@@ -860,8 +863,9 @@ function majCapture(cap) {
     if (cap.ok === true) {
       // cap.etape porte déjà « Firmware récupéré ✓ — … o, empreinte
       // confirmée. Fichier : … » à ce stade — on le garde tel quel.
-      const base = (cap.etape || t("firmware.msg.configure")) + (cap.note || "");
+      const base = _fwTexteFinCapture(cap);
       _fwCaptureResultat(base, cap.note ? "warn" : "ok");
+      _fwResultatFin = base;
       // L'assistant de mise en route s'ouvre ici, firmware en vert. Son
       // action « Exporter le firmware » couvre le cas « autre ordinateur ».
       // Ouverte APRÈS une capture réussie : bandeau de transition, et départ
@@ -882,7 +886,29 @@ function majCapture(cap) {
     }
     _fwAnnulDemande = false;   // le thread est fini : on réarme le bouton
   }
+  // Fin « wing pas reprise » promue en fin normale par le serveur (la wing s'est
+  // connectée APRÈS la fin de l'assistant) : le message écrit à la transition
+  // doit suivre, sinon l'avertissement reste à l'écran alors que tout est vert.
+  // _fwResultatFin = null dès qu'un autre message prend la place (nouvelle
+  // capture, retrait du composant) : on n'écrase jamais celui-là.
+  if (!cap.actif && cap.ok === true && _fwResultatFin !== null) {
+    const nb = _fwTexteFinCapture(cap);
+    if (nb !== _fwResultatFin) {
+      _fwCaptureResultat(nb, cap.note ? "warn" : "ok");
+      _fwResultatFin = nb;
+    }
+  }
   _fwCaptureActifPrec = !!cap.actif;
+}
+
+// Texte du message de fin d'une capture réussie. La note (avertissement) est
+// déjà DANS l'étape quand la fin est « wing pas reprise » (firmware.phase.fin.
+// etape_partiel porte {residu}) : ne l'ajouter que si elle n'y est pas déjà,
+// sinon l'avertissement s'affichait deux fois.
+function _fwTexteFinCapture(cap) {
+  const etape = cap.etape || t("firmware.msg.configure");
+  const note = cap.note || "";
+  return note && etape.indexOf(note) >= 0 ? etape : etape + note;
 }
 
 // Bouton « ⏹ Annuler la démarche » — dispo pendant toute la capture. Le serveur

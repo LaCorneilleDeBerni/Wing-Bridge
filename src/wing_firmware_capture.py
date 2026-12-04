@@ -1685,6 +1685,18 @@ def promouvoir_fin_wing_reprise(d: dict, wing_connectee: bool) -> dict:
     return d
 
 
+def appliquer_promotion_fin_wing_reprise(state: dict, wing_connectee: bool) -> dict:
+    """Comme `promouvoir_fin_wing_reprise`, mais DURABLE : une fois la fin
+    promue (la wing s'est connectée), on l'écrit dans `state`. Sinon, la wing se
+    débranchant de nouveau (constaté sur l'Asus, 04/12/2026), le statut
+    retombait sur « L'app n'a pas repris la main… » alors que le firmware est
+    en place et que tout s'était bien terminé. Rend une COPIE pour l'appelant."""
+    promu = promouvoir_fin_wing_reprise(dict(state), wing_connectee)
+    if state.get("fin_wing_pas_reprise") and not promu.get("fin_wing_pas_reprise"):
+        state.update(promu)
+    return dict(state)
+
+
 def _cle_aucun_transfert(enregistrement_ouvert: bool, wing_deja_la,
                          wing_vue: bool, ma2_tourne: bool) -> str:
     """Clé i18n de l'échec « aucun transfert », choisie d'après ce que la
