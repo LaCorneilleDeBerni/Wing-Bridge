@@ -281,7 +281,9 @@ hardware you use alongside Wing Bridge.
 - **Keyboard layouts: AZERTY only has been verified** (Windows and macOS, with
   grandMA3's shortcuts on). Letters follow your layout, punctuation follows the
   physical US position; other layouts (QWERTZ…) follow the same rules in code
-  but were never seen on screen. `;` has no grandMA3 shortcut to react to.
+  but were never seen on screen. The key named `semicolon` (right of `L` on a US
+  keyboard, `M` on AZERTY) has no grandMA3 shortcut; the key labelled `;` on AZERTY
+  works (grandMA3 reads it as XKeys).
 - **Firmware capture: Windows x64 only.** Elsewhere, import a `.pcapng` capture
   made on a Windows PC, or a `.bin`.
 - **Known issue — integrated firmware capture can hang on some PCs.** On one

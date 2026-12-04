@@ -18,8 +18,8 @@ assistant (8 cards)**, **keyboard shortcuts that follow grandMA3's real reading
 rules** (Windows fixed, macOS confirmed), and **a firmware capture that never
 overwrites or removes an USBPcap it did not install**.
 Not verified: keyboard layouts other than AZERTY, upper-case letters as
-shortcuts, the cause of one unexplained wing disconnection at the last card of
-a capture (once in six runs, on a PC with a suspect USB cable).
+shortcuts. Known issue, under analysis: on some PCs the integrated firmware
+capture did not work, because of a USB problem.
 
 ### Fixed
 
