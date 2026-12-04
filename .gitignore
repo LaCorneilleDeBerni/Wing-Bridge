@@ -71,3 +71,6 @@ src/profiles/*
 
 # Config Claude Code locale (permissions par machine)
 .claude/settings.local.json
+
+# Retours de testeurs (journaux de tiers) : jamais dans le dépôt public
+Bug report/
