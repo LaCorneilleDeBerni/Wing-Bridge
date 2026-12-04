@@ -82,6 +82,7 @@ def flog(msg: str):
 INPUT_KEYBOARD = 1
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
+KEYEVENTF_SCANCODE = 0x0008
 VK_SHIFT = 0x10
 
 _W = None            # cache de la couche Win32 (dict) une fois initialisée
@@ -266,6 +267,55 @@ NAMED_VK = {
     "leftbracket": 0xDB, "rightbracket": 0xDD, "backslash": 0xDC, "grave": 0xC0,
 }
 
+# ── Ponctuation : scancode de la position US (pas de VK) ──────────────────────
+# MESURE faite sur Windows 11, disposition fr-FR AZERTY (MapVirtualKeyW(vk, 0)) :
+#   minus 0xBD → scancode 0x00 (AUCUN) ; semicolon 0xBA → 0x1B (la position US de
+#   « ] », pas de « ; ») ; equal 0xBB → 0x0D ; period 0xBE → 0x33 ; comma 0xBC →
+#   0x32. Un VK OEM dépend de la disposition : « minus » partait avec wScan = 0
+#   et « semicolon » sur la mauvaise touche physique — et grandMA3 ne réagissait
+#   pas, alors que la sonde confirmait la table et que le journal notait la frappe.
+# On injecte donc ces touches par SCANCODE de la position physique US (jeu de
+# scancodes 1, IBM PC/AT) avec KEYEVENTF_SCANCODE.
+# MESURÉ le 03/12/2026 (Windows 11, AZERTY, grandMA3 2.5.1.0, ShCuts actif) :
+# « minus » par scancode US 0x0C → « - » apparaît dans la ligne de commande.
+# ⚠️ Cela vaut pour la PONCTUATION seulement. Pour les LETTRES, grandMA3 lit la
+# lettre produite par la disposition de l'utilisateur, PAS la position physique :
+# « a » envoyé par scancode US 0x1E ne donnait rien d'utile, et le scancode US
+# 0x10 (touche étiquetée A sur AZERTY) donnait « At ». Les lettres, les chiffres
+# et les touches nommées non OEM (Enter, F1…) restent donc envoyés par VK, avec
+# le scancode de la disposition — SAUF la base d'un combo avec modificateur
+# (Ctrl+M…), lue en position US (voir `_SCAN_US_LETTRES_CHIFFRES`).
+# ⚠️ NON VÉRIFIÉ : « semicolon », « comma », « period », « slash » et les autres
+# signes (seul « minus » est mesuré) ; clavier QWERTZ ou autre que AZERTY.
+NAMED_SCAN_US = {
+    "minus": 0x0C, "equal": 0x0D,
+    "leftbracket": 0x1A, "rightbracket": 0x1B,
+    "semicolon": 0x27, "apostrophe": 0x28, "quote": 0x28,
+    "grave": 0x29, "backslash": 0x2B,
+    "comma": 0x33, "period": 0x34, "slash": 0x35,
+}
+# VK → scancode US, pour les chemins qui ne manipulent que le VK (appui,
+# relâchement, tap). Les alias « quote »/« apostrophe » partagent VK et scancode.
+_SCAN_US_PAR_VK = {NAMED_VK[nom]: sc for nom, sc in NAMED_SCAN_US.items()}
+
+# ── Base d'un COMBO (au moins un modificateur) : scancode de position US ──────
+# MESURÉ le 03/12/2026 (Windows 11, AZERTY, grandMA3 2.5.1.0, ShCuts actif) : le
+# bouton Move réglé sur « Ctrl+M » ne faisait RIEN quand la base partait par VK
+# (VK « M » + scancode de la disposition = 0x27 sur AZERTY, soit la position US
+# de « ; » : MA3 recevait « Ctrl+Semicolon »), et MARCHAIT quand la base partait
+# par scancode US 0x32 (KEYEVENTF_SCANCODE), modificateurs en VK. Donc AVEC
+# modificateur, grandMA3 lit la POSITION US de la touche de base ; SANS
+# modificateur, la lettre produite par la disposition (lettres/chiffres seuls
+# restent par VK, voir type_char).
+# ⚠️ NON VÉRIFIÉ combo par combo : seul Ctrl+M est mesuré (Ctrl+Z, Ctrl+G, Alt+S…
+# jamais essayés un à un) ; claviers non AZERTY non plus.
+_SCAN_US_LETTRES_CHIFFRES = {
+    **{ord(c): sc for c, sc in zip("QWERTYUIOP", range(0x10, 0x1A))},
+    **{ord(c): sc for c, sc in zip("ASDFGHJKL", range(0x1E, 0x27))},
+    **{ord(c): sc for c, sc in zip("ZXCVBNM", range(0x2C, 0x33))},
+    **{ord(c): sc for c, sc in zip("1234567890", range(0x02, 0x0C))},
+}
+
 # ⚠️ Pas de « Command » sous Windows : « cmd » rabattu sur Ctrl.
 MOD_VK = {
     "ctrl": 0x11, "control": 0x11, "ctl": 0x11,
@@ -276,7 +326,7 @@ MOD_VK = {
 
 
 def _letter_digit_vk(base: str):
-    """VK d'une lettre/chiffre à sa position US (défauts de raccourcis MA3)."""
+    """VK d'une lettre/chiffre (défauts de raccourcis MA3)."""
     if len(base) == 1:
         c = base.upper()
         if "A" <= c <= "Z" or "0" <= c <= "9":
@@ -301,21 +351,52 @@ def parse_spec(spec: str):
     return mods, base
 
 
+def vk_caractere_seul_maintenable(spec: str):
+    """VK d'un caractère SEUL qu'on sait maintenir (appui long), ou None.
+    FONCTION PURE. Trois cas, exactement ceux que `type_char` envoie sans Maj :
+    lettre MINUSCULE a–z (VK de la lettre majuscule), chiffre 0–9 (VK 0x30 + n,
+    rangée du haut), « + » (touche « equal », VK 0xBB). Une majuscule seule garde
+    son Maj : elle n'est PAS maintenable ici (None) et reste un tap."""
+    parsed = parse_spec(spec)
+    if not parsed or parsed[0]:
+        return None
+    base = parsed[1]
+    if len(base) != 1:
+        return None
+    if base == "+":
+        return NAMED_VK["equal"]
+    if "a" <= base <= "z" or "0" <= base <= "9":
+        return ord(base.upper())
+    return None
+
+
 def resolve_spec(spec: str):
     """Résout un spec en (vk, [vk modificateurs], message_log|None), ou None si
-    seul un caractère imprimable sans modificateur (→ type_char via VkKeyScan)."""
+    seul un caractère imprimable sans modificateur qu'on ne sait pas maintenir
+    (majuscule, ponctuation littérale… → type_char via VkKeyScan).
+    Une lettre minuscule seule, un chiffre seul et « + » renvoient (vk, [], None) :
+    `key_down` / `key_up` peuvent les maintenir. `type_spec`, lui, continue de les
+    taper par `type_char` (voir plus bas) : le tap ne change pas."""
     parsed = parse_spec(spec)
     if not parsed:
         return None
     mods, base = parsed
+    vk_seul = vk_caractere_seul_maintenable(spec)
+    if vk_seul is not None:
+        return vk_seul, [], None
     low = base.lower()
     if low in NAMED_VK:
-        msg = (f"combo « {spec} » → VK {NAMED_VK[low]:#04x} (position)"
-               if mods else None)
+        if low in NAMED_SCAN_US:
+            msg = (f"« {spec} » → scancode US {NAMED_SCAN_US[low]:#04x} "
+                   f"(position physique)")
+        else:
+            msg = (f"combo « {spec} » → VK {NAMED_VK[low]:#04x} (position)"
+                   if mods else None)
         return NAMED_VK[low], mods, msg
     vk = _letter_digit_vk(base)
     if mods and vk is not None:
-        return vk, mods, f"combo « {spec} » → VK {vk:#04x} (position US)"
+        return vk, mods, (f"combo « {spec} » → scancode US "
+                          f"{_SCAN_US_LETTRES_CHIFFRES[vk]:#04x} (position physique)")
     return None
 
 
@@ -365,18 +446,50 @@ def _send_events(events):
     return w["user32"].SendInput(len(events), arr, ctypes.sizeof(INPUT))
 
 
+def evenement_touche(vk: int, relache: bool, scan=None):
+    """Triplet (wVk, wScan, dwFlags) d'UNE touche. FONCTION PURE (testable hors
+    Windows) : `scan` est la fonction VK → scancode de la disposition, utilisée
+    seulement pour les touches envoyées par VK.
+    Ponctuation de NAMED_SCAN_US → (0, scancode US, SCANCODE[|KEYUP]) ; le reste
+    (lettres, chiffres, modificateurs, touches nommées) → (vk, scancode de la
+    disposition, 0[|KEYUP]) : grandMA3 lit la lettre produite par la disposition."""
+    up = KEYEVENTF_KEYUP if relache else 0
+    sc_us = _SCAN_US_PAR_VK.get(vk)
+    if sc_us is not None:
+        return (0, sc_us, KEYEVENTF_SCANCODE | up)
+    return (vk, (scan or _scan)(vk), up)
+
+
+def evenement_base_combo(vk: int, mods, relache: bool, scan=None):
+    """Triplet de la touche de BASE d'un combo. FONCTION PURE (testable hors
+    Windows). Avec au moins un modificateur et une base lettre a–z / chiffre 0–9
+    → (0, scancode US, SCANCODE[|KEYUP]) ; sinon exactement `evenement_touche`
+    (ponctuation par scancode US, touches nommées par VK). Les modificateurs, eux,
+    restent envoyés par VK (`_ev_down`/`_ev_up`). Un caractère SEUL, même
+    majuscule (Maj), ne passe PAS par ici : il garde le VK de la disposition."""
+    sc_us = _SCAN_US_LETTRES_CHIFFRES.get(vk) if mods else None
+    if sc_us is not None:
+        return (0, sc_us, KEYEVENTF_SCANCODE | (KEYEVENTF_KEYUP if relache else 0))
+    return evenement_touche(vk, relache, scan)
+
+
 def _ev_down(vk):
-    return (vk, _scan(vk), 0)
+    return evenement_touche(vk, False)
 
 
 def _ev_up(vk):
-    return (vk, _scan(vk), KEYEVENTF_KEYUP)
+    return evenement_touche(vk, True)
 
 
-def _tap(vk: int, mods=()):
-    """Coup sec d'une touche VK, modificateurs enfoncés autour."""
+def _tap(vk: int, mods=(), combo: bool = False):
+    """Coup sec d'une touche VK, modificateurs enfoncés autour. `combo=True` :
+    la base suit `evenement_base_combo` (lettre/chiffre → scancode US) ; sinon
+    (caractère seul, majuscule comprise) elle reste par VK de la disposition."""
     ev = [_ev_down(m) for m in mods]
-    ev += [_ev_down(vk), _ev_up(vk)]
+    if combo:
+        ev += [evenement_base_combo(vk, mods, False), evenement_base_combo(vk, mods, True)]
+    else:
+        ev += [_ev_down(vk), _ev_up(vk)]
     ev += [_ev_up(m) for m in reversed(list(mods))]
     _send_events(ev)
 
@@ -395,14 +508,24 @@ def type_char(ch: str):
     clavier). En ShCuts ON, c'est ce qui permet à MA3 de déclencher le raccourci
     (« s » → Store). Repli unicode seulement si le caractère n'a pas de VK.
 
-    ⚠️ CHIFFRES = position US SANS Shift, validé. Sur AZERTY,
-    `VkKeyScanW('8')` réclame Shift (le 8 est en second niveau) ; or en ShCuts,
-    « Shift = touche MA » → « MA+8 » au lieu de « 8 », et rien ne s'écrit. MA3
-    lit la POSITION de la touche, pas le caractère produit : on envoie donc le
-    VK de la rangée du haut (0x30–0x39) tel quel. Même principe « position US »
-    que pour les raccourcis à modificateur (cf. KEYBOARD_MAPPING.md). Les
-    LETTRES, elles, partagent leur VK sur AZERTY/QWERTY (`s`→0x53…) : VkKeyScan
-    suffit et déclenche le bon mot-clé (validé « s » → Store)."""
+    ⚠️ CHIFFRES = VK de la rangée du haut SANS Shift, validé par l'auteur. Sur
+    AZERTY, `VkKeyScanW('8')` réclame Shift (le 8 est en second niveau) ; or en
+    ShCuts, « Shift = touche MA » → « MA+8 » au lieu de « 8 », et rien ne
+    s'écrit : on envoie donc le VK de la rangée du haut (0x30–0x39) tel quel.
+    (Non revérifié depuis le retour à cet envoi, 03/12/2026.)
+    LETTRES = VK de la disposition via VkKeyScanW. MESURÉ le 03/12/2026 sur
+    AZERTY : grandMA3 lit la lettre produite par la disposition, PAS la position
+    physique (« s » → Store ; un scancode US 0x1E pour « a » ne faisait rien, et
+    le scancode US 0x10, étiqueté A sur AZERTY, donnait « At »). Seule la
+    PONCTUATION nommée passe par scancode US (voir NAMED_SCAN_US)."""
+    if ch == "+":
+        # « + » = la touche « = » de position US, SANS Maj. VkKeyScanW('+')
+        # réclame Maj sur AZERTY ; or en ShCuts « Maj = touche MA » : MA+« = »
+        # n'est pas PLUS mais autre chose (vécu sur l'Asus, 17/11/2026 : le
+        # bouton « + » affichait « Next » dans grandMA3). La table de MA3 a
+        # PLUS = Equal (et kpAdd) : on envoie Equal, sans modificateur.
+        _tap(NAMED_VK["equal"], [])  # VK 0xBB → scancode US 0x0D (Equal), sans Maj
+        return
     if len(ch) == 1 and ch.isdigit():
         _tap(0x30 + int(ch), [])
         return
@@ -423,13 +546,17 @@ def type_char(ch: str):
 def type_spec(spec: str):
     """Tape un raccourci nommé / une touche avec modificateurs, ou à défaut le
     caractère littéral."""
-    resolved = resolve_spec(spec)
-    if resolved:
-        vk, mods, msg = resolved
-        if msg:
-            flog(msg)
-        _tap(vk, mods)
-        return
+    # Caractère seul maintenable (s, 1, +) : le TAP reste celui de `type_char`
+    # (VkKeyScanW pour les lettres, rangée du haut pour les chiffres, « equal »
+    # pour « + »), exactement comme avant que `key_down` sache les maintenir.
+    if vk_caractere_seul_maintenable(spec) is None:
+        resolved = resolve_spec(spec)
+        if resolved:
+            vk, mods, msg = resolved
+            if msg:
+                flog(msg)
+            _tap(vk, mods, combo=True)
+            return
     parsed = parse_spec(spec)
     if parsed and len(parsed[1]) == 1:
         type_char(parsed[1])
@@ -456,7 +583,7 @@ def key_down(spec: str):
     vk, mods, msg = resolved
     if msg:
         flog(msg)
-    ev = [_ev_down(m) for m in mods] + [_ev_down(vk)]
+    ev = [_ev_down(m) for m in mods] + [evenement_base_combo(vk, mods, False)]
     _send_events(ev)
     with _held_lock:
         _held[spec] = {"vk": vk, "mods": list(mods), "t": time.time()}
@@ -468,7 +595,7 @@ def key_up(spec: str):
         held = _held.pop(spec, None)
     if not held:
         return
-    ev = [_ev_up(held["vk"])] + [_ev_up(m) for m in reversed(held["mods"])]
+    ev = [evenement_base_combo(held["vk"], held["mods"], True)] + [_ev_up(m) for m in reversed(held["mods"])]
     _send_events(ev)
     flog(f"⬆ « {spec} » relâchée")
 

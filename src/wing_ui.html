@@ -169,6 +169,14 @@ header h1 .ver { color: var(--muted); font-size: 12px; font-weight: 400; }
 .reglage label { display: flex; align-items: center; gap: 8px;
   color: var(--muted); font-size: 13.5px; cursor: pointer; }
 
+.modale .aide-plus { padding: 0 22px 16px; font-size: 13px; }
+/* Lien discret, comme le reste de l'app : couleur du texte secondaire, accent au
+   survol, ni soulignement ni bleu de navigateur. */
+.modale .aide-plus a { color: var(--muted); text-decoration: none; cursor: pointer; }
+.modale .aide-plus a:hover, .modale .aide-plus a:focus-visible { color: var(--accent); }
+.modale .aide-plus[hidden] { display: none; }
+/* Aucun lien bleu souligné dans l'app : le lien « Repli manuel » du panneau
+   firmware prend le même style discret que « Plus de détails dans l'Aide ». */
 button.aide {
   background: none; border: 1px solid var(--border); color: var(--muted);
   width: 19px; height: 19px; border-radius: 50%; cursor: pointer;
@@ -232,7 +240,9 @@ button.btn.big { font-size: 15px; padding: 12px 24px; }
 /* Bouton inactif : grisé, curseur interdit, aucun survol (chantier F, 16/11/2026 :
    « Suivant » bloqué mais resté jaune plein). Placé APRÈS .primary/.green pour
    l'emporter sur leur fond ; vaut pour tous les boutons .btn désactivés. */
-button.btn:disabled, button.btn:disabled:hover {
+.rangee-mode { display:flex; align-items:center; justify-content:center; gap:10px; margin:10px 0; }
+  .rangee-mode .btn.big { width:340px; }
+  button.btn:disabled, button.btn:disabled:hover {
   opacity: .4; cursor: not-allowed; filter: grayscale(.85);
   border-color: var(--border);
 }
@@ -243,7 +253,21 @@ button.btn.primary:disabled, button.btn.green:disabled { border: none; }
 .fwFond { position: fixed; inset: 0; z-index: 800; display: none;
   background: rgba(8,10,13,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .fwFond.ouvert { display: block; }
-#fwCaptureProgress.fwModal { position: fixed; z-index: 801; top: 50%; left: 50%;
+/* Icône d'attente des parties AUTOMATIQUES de la capture (carton en cours, ni
+   en attente d'un clic ni fini). Sobre : anneau gris dont un quart est de la
+   couleur du texte, aucune couleur vive. Sans animation si l'utilisateur
+   demande moins de mouvement (l'anneau reste, fixe). Posée par
+   _fwCaptureCartons() (ui/parametres.js), retirée au vert / au rouge. */
+.fwSpinner { display: inline-block; width: 11px; height: 11px; margin-right: 6px;
+  vertical-align: -1px; box-sizing: border-box; border: 2px solid var(--border);
+  border-top-color: var(--muted); border-radius: 50%;
+  animation: fwTourne .9s linear infinite; }
+@keyframes fwTourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fwSpinner { animation: none; } }
+#voileAide { z-index: 900; }   /* l'aide s'ouvre AU-DESSUS de l'assistant de mise en route */
+#mrModal { display: none; }
+#mrModal.ouvert { display: block; }
+#fwCaptureProgress.fwModal, #mrModal.ouvert { position: fixed; z-index: 801; top: 50%; left: 50%;
   transform: translate(-50%, -50%); width: min(760px, 94vw); max-height: 92vh;
   overflow-y: auto; margin: 0; padding: 18px; background: var(--card);
   border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
@@ -446,15 +470,17 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
        prise d'alimentation — Asus, 12/11/2026), on dit qu'il faut importer
        AVANT le prochain débranchement. data-i18n-dynamic : c'est poll() qui
        écrit le texte, pas appliquerLangue(). Le bouton renvoie vers
-       « Paramètres → Configurer le firmware ». -->
+       « Paramètres » et désigne la carte Firmware, où se trouve le bouton
+       « Mise en route » (chemin principal). -->
   <div id="firmwareBanner" style="display:none; padding:12px 20px;
        background:rgba(255,180,0,.14); border:1px solid var(--accent);
-       border-radius:8px; font-size:13px; line-height:1.6; margin-bottom:16px">
+       border-radius:8px; font-size:13px; line-height:1.6; margin-bottom:16px;
+       text-align:center">
     <b style="color:var(--accent)" data-i18n="ui.bridge.fw_banniere.titre">⚠️ Firmware non configuré</b>
     <span class="muted" id="fwBanniereTxt" data-i18n="ui.bridge.fw_banniere.txt" data-i18n-dynamic>— la wing ne peut pas démarrer tant qu'aucun firmware
-      n'a été importé.</span>
-    <button class="btn primary" style="margin-left:10px"
-            onclick="allerConfigurerFirmware()" data-i18n="ui.bridge.fw_banniere.bouton">Configurer le firmware</button>
+      n'est en place.</span>
+    <button class="btn primary" style="display:block; margin:10px auto 0"
+            onclick="allerConfigurerFirmware()" data-i18n="ui.bridge.fw_banniere.bouton">Mise en route</button>
   </div>
 
   <!-- ⏹ Encarts 2 et 3 FUSIONNÉS. L'encart « Configuration
@@ -556,34 +582,19 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
 
 <!-- ═══ TOUCHES ═══ -->
 <section id="tab-touches">
-  <div class="intro" data-i18n-html="ui.touches.intro">
-    <span class="t">🔘 Touches — assigner les boutons</span>
-    Décide ce que fait chaque bouton de la wing. Clique <b>Mode apprentissage</b>,
-    appuie sur un bouton physique, et donne-lui une commande MA3
-    (ex. <b>Store</b>, <b>Fixture</b>). Pour un executor, choisis <b>Executor
-    2-rôles</b> puis la <b>Fonction</b> réellement assignée à cet executor dans
-    MA3 — <b>Go+</b>, <b>Toggle</b>, <b>Flash</b>, <b>Swap</b>… (Go+ n'est pas
-    la seule syntaxe, contrairement à ce que l'app faisait avant : chaque
-    executor peut avoir sa propre fonction). <b>Flash / Temp / Swap</b> sont
-    <b>maintenus</b> (actifs tant que le bouton reste enfoncé, coupés au
-    relâchement) — les autres sont des coups uniques. Les assignations sont
-    enregistrées dans le profil courant.<br><br>
-    <b>Double-appui</b> : une commande MA3 supplémentaire, envoyée deux appuis
-    rapprochés sur la même touche (ex. <b>Menu</b> ×2 → <b>SaveShow</b>).
-    ⚠️ Ce champ attend un <b>mot-clé MA3 complet</b> (« SaveShow », « Highlight »,
-    « Hi »…), <b>pas une frappe clavier</b> — contrairement à la colonne
-    « Raccourci clavier » juste à côté, qui elle attend une touche (« H », « F5 »…).
-  </div>
   <div class="learnzone" id="learnZone">
+    <div class="rangee-mode">
     <button class="btn big primary" id="learnBtn" onclick="toggleLearn()" data-i18n="ui.touches.bouton.apprentissage" data-i18n-dynamic>🎯 Mode apprentissage</button>
+      <button class="aide" onclick="aide('modeApprentissage')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button>
+    </div>
     <!-- Les deux façons de configurer une touche, l'une sous l'autre et de
          même taille : ce sont deux chemins équivalents, pas une action
          principale et son option. -->
-    <div class="toolbar" style="margin:10px 0;justify-content:center">
-      <button class="btn big" id="btnAssistant" onclick="assistantDemarrer()"
-              title="L'app annonce une touche, tu appuies dessus, elle passe à la suivante. Idéal pour configurer une wing de zéro." data-i18n="ui.touches.bouton.guidee" data-i18n-title="ui.touches.bouton.guidee_tip">
+    <div class="rangee-mode">
+      <button class="btn big" id="btnAssistant" onclick="assistantBasculer()" data-i18n="ui.touches.bouton.guidee" data-i18n-dynamic>
         🪄 Configuration guidée
       </button>
+      <button class="aide" onclick="aide('modeGuide')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button>
     </div>
     <div class="toolbar" style="margin-bottom:10px;justify-content:center">
       <span class="muted" id="assistantEtat"></span>
@@ -653,9 +664,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
   <div class="card">
     <h2 data-i18n="ui.touches.rac.titre">Raccourcis clavier vers MA3</h2>
     <div class="muted" style="font-size:13px;margin-bottom:10px">
-      <span data-i18n-html="ui.touches.rac.txt">Une partie des touches passe par le clavier plutôt que par l'OSC. Pour
-      qu'elles arrivent, l'app et MA3 doivent être d'accord sur
-      <b>quelle frappe fait quoi</b>.</span>
+      <span data-i18n-html="ui.touches.rac.txt">Certaines touches passent par le clavier plutôt que par l'OSC : l'app et MA3 doivent s'accorder sur <b>quelle frappe fait quoi</b>.</span>
       <button class="aide" onclick="aide('raccourcis')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button>
     </div>
     <div class="toolbar">
@@ -664,9 +673,9 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
       <button class="btn" onclick="resetConsoleKeys()" data-i18n="ui.touches.rac.bouton_reinit">↺ Réinitialiser aux raccourcis MA3</button>
       <!-- Chemin retour vers Paramètres : utile depuis la configuration guidée
            (étape 1/3, qui atterrit ici via assistantDemarrer()) — signalé par
-           l'auteur (18/09/2026), qui n'avait aucun chemin de retour en testant
-           l'ancienne étape D (avant qu'elle n'envoie directement sur place,
-           voir #btnShcutsWizard). Scroll + surlignage sur #etapeDRaccourcis. -->
+           l'auteur (18/09/2026), qui n'avait aucun chemin de retour. Scroll +
+           surlignage sur la carte Firmware (#firmwareCard), qui porte le bouton
+           « Mise en route ». -->
       <button class="btn" onclick="retourParametresRaccourcis()" data-i18n="ui.touches.rac.bouton_retour">← Retour aux Paramètres</button>
     </div>
     <div class="muted" id="shcutsEtat" style="font-size:12.5px;margin-top:10px">…</div>
@@ -682,11 +691,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
          un réglage qu'on ne voit pas. -->
     <div style="margin-top:16px">
       <h2 style="margin-bottom:6px"><span id="titreAutresRac" data-i18n="ui.touches.rac.autres_titre">Autres raccourcis</span></h2>
-      <div class="muted" style="font-size:12.5px;margin-bottom:10px" data-i18n-html="ui.touches.rac.autres_txt">
-        Ces touches existent dans MA3 mais <b>aucun bouton de ta wing</b> ne les
-        utilise — chaque exemplaire est différent, et une touche absente chez toi
-        peut exister ailleurs. Elles sont quand même <b>envoyées à MA3</b>.
-      </div>
+      <div class="muted" style="font-size:12.5px;margin-bottom:10px" data-i18n-html="ui.touches.rac.autres_txt">Ces touches de MA3 n'ont pas de bouton sur ta wing. Elles sont <b>envoyées</b> comme les autres.</div>
         <div id="consoleKeys" style="margin-top:12px; display:grid;
              grid-template-columns:repeat(auto-fill,minmax(175px,1fr)); gap:8px"></div>
     </div>
@@ -695,21 +700,8 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
 
 <!-- ═══ FADERS ═══ -->
 <section id="tab-faders">
-  <div class="intro" data-i18n-html="ui.faders.intro">
-    <span class="t">🎚️ Faders — vers les masters MA3</span>
-    Choisis pour chaque fader physique le <b>type</b> à piloter — calqué sur la
-    liste <b>Select Function</b> que MA3 propose pour la propriété Fader d'un
-    executor (Menu Executor → Fader). <b>Le détail des types est listé plus
-    bas</b>, avec la commande exactement envoyée.<br>
-    <b style="color:var(--accent)">⚠️ Le type choisi ici DOIT correspondre à la fonction
-    réellement réglée sur cet executor dans MA3</b> (Menu Executor → Fader →
-    Select Function, ou <code>Set Page X.N Property "Fader" &lt;Fonction&gt;</code>).
-    L'OSC ne voit pas ce que tu as configuré côté MA3 — c'est la commande qu'on
-    envoie qui décide, donc les deux réglages doivent être les mêmes.<br>
-    Astuce : active l'apprentissage et bouge un fader pour repérer son n° d'octet.
-  </div>
   <div class="card">
-    <h2><span data-i18n="ui.faders.grille.titre">Faders → Masters MA3</span> <span class="muted" data-i18n="ui.faders.grille.titre_hint" style="text-transform:none">(active le mode apprentissage et bouge un fader pour l'identifier)</span></h2>
+    <h2><span data-i18n="ui.faders.grille.titre">Faders → Masters MA3</span> <button class="aide" onclick="aide('typesFaders')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button> <span class="muted" data-i18n="ui.faders.grille.titre_hint" style="text-transform:none">(active le mode apprentissage et bouge un fader pour l'identifier)</span></h2>
     <div class="toolbar" style="margin-bottom:12px">
       <span class="muted" data-i18n="ui.faders.rang.label">Remplir une rangée : à partir du fader</span>
       <input type="number" id="rangDepuis" class="small" min="1" value="3" style="width:56px">
@@ -717,23 +709,9 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
       <input type="number" id="rangBase" class="small" min="1" value="201" style="width:70px">
       <span class="muted" data-i18n="ui.faders.rang.suite">et à la suite</span>
       <button class="btn" onclick="remplirRangee()" data-i18n="ui.faders.rang.appliquer">Appliquer</button>
+      <button class="aide" onclick="aide('rangeeFaders')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button>
       <span class="muted" id="rangMsg"></span>
     </div>
-    <details class="help" id="hRangee"><summary data-i18n="ui.faders.hrangee.summary">Comment ça marche, et pourquoi la page suit toute seule</summary>
-    <div class="hbody" data-i18n-html="ui.faders.hrangee.body">
-      Dans grandMA3, <b>toutes les pages ont la même disposition</b> : une
-      rangée 101→110, une autre 201→210, etc. Et un numéro d'executor est
-      toujours <b>relatif à la page courante</b> — <code>Executor 206</code>
-      désigne le 206 de la page affichée.
-      <br><br>
-      Conséquence : tu renseignes la rangée <b>une seule fois</b>, et changer
-      de page suit tout seul. Rien à retoucher.
-      <br><br>
-      L'<b>étiquette</b> à gauche de chaque fader est là pour coller à la
-      sérigraphie de ta wing (<i>Master, XFade, 1, 2…</i>). Elle ne change rien
-      à ce qui est envoyé : c'est pour t'y retrouver, les command wings MA2
-      n'ayant pas toutes le même nombre de faders ni la même disposition.
-    </div></details>
     <div class="fader-grid" id="faderGrid"></div>
   </div>
 
@@ -747,14 +725,6 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
 
 <!-- ═══ ENCODEURS ═══ -->
 <section id="tab-encodeurs">
-  <div class="intro" data-i18n-html="ui.encodeurs.intro">
-    <span class="t">🎡 Encodeurs — les 4 roues</span>
-    Chaque roue contrôle un attribut des fixtures sélectionnées dans MA3
-    (Dimmer, Pan, Tilt, couleur…). Un <b>clic sur une roue</b> réassigne les 4
-    roues d'un coup (comme un groupe d'attributs) ; un <b>double-clic</b> en
-    active un second jeu — 8 groupes au total, configurés ici de la même
-    façon.
-  </div>
   <div class="card">
     <!-- La case « suivre l'Encoder Bar », retirée une fois (elle ne basculait
          rien), est RÉINTRODUITE : cette fois elle pilote réellement — voir
@@ -769,28 +739,11 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
       <span class="muted" data-i18n="ui.encodeurs.ma3_montre_plugin">Nécessite le plugin MA3.</span>
     </div>
     <div id="encMa3Etat" class="muted" style="margin:6px 0"></div>
-    <h2><span data-i18n="ui.encodeurs.groupes.titre">Groupes d'attributs</span> <span class="muted" data-i18n="ui.encodeurs.groupes.titre_hint" style="text-transform:none">(clic roue N → groupe N, double-clic roue N → groupe N+4)</span></h2>
-    <details class="help warn" id="hEncAttr">
-      <summary data-i18n="ui.encodeurs.hattr.summary">Une roue ne fait rien ? C'est le nom de l'attribut</summary>
-      <div class="hbody" data-i18n-html="ui.encodeurs.hattr.body">
-        Le nom à écrire ici est le nom <b>interne</b> de l'attribut MA3, et
-        <b>pas le libellé affiché sur l'Encoder Bar</b>. Les deux se ressemblent
-        assez pour tromper :
-        <ul style="margin:8px 0 8px 18px">
-          <li>Encoder Bar « Focus » → écrire <b>Focus1</b></li>
-          <li>Encoder Bar « Sh1 » → écrire <b>Shutter1</b></li>
-          <li>Encoder Bar « Dim » → écrire <b>Dimmer</b></li>
-          <li>Encoder Bar « P » / « T » → écrire <b>Pan</b> / <b>Tilt</b></li>
-        </ul>
-        Un nom inexistant <b>échoue en silence</b> : Wing Bridge envoie la
-        commande sans erreur, et c'est MA3 qui refuse — sur <i>sa</i> ligne de
-        commande, avec <b>illegal object</b>. Rien n'apparaît dans le journal de
-        l'app. Si une roue semble morte, regarde la ligne de commande de MA3.
-        <br><br>
-        Tu n'as pas à les deviner : <b>la liste complète est juste en dessous</b>,
-        et les cases proposent les noms au fur et à mesure que tu tapes.
-      </div>
-    </details>
+    <h2><span data-i18n="ui.encodeurs.groupes.titre">Groupes d'attributs</span> <button class="aide" onclick="aide('rouesEncodeurs')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button> <span class="muted" data-i18n="ui.encodeurs.groupes.titre_hint" style="text-transform:none">(clic roue N → groupe N, double-clic roue N → groupe N+4)</span></h2>
+    <div class="reglage muted" id="hEncAttr" style="margin-bottom:10px">
+      <span data-i18n="ui.encodeurs.hattr.summary">Une roue ne fait rien ? C'est le nom de l'attribut</span>
+      <button class="aide" onclick="aide('nomAttribut')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button>
+    </div>
     <div id="encGroups"></div>
     <div class="toolbar" style="margin-top:14px">
       <label class="muted"><span data-i18n="ui.encodeurs.groupe_demarrage">Groupe au démarrage :</span>
@@ -930,18 +883,18 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     </div>
 
     <!-- Emplacement (slot) du pool Plugins de MA3 pour l'install automatique.
-         SETTINGS["plugin_slot"] (wing_ui.py), défaut 3 = comportement d'avant
-         ce réglage. Discret : chaque wing/show étant différent, rien ne
-         garantit que le slot 3 soit libre chez tout le monde — voir
+         SETTINGS["plugin_slot"] (wing_ui.py), défaut 1. Chaque
+         show étant différent, rien ne garantit que ce slot soit libre chez
+         tout le monde (MA3 demande alors Overwrite / Merge / Cancel) — voir
          docs/GRANDMA3_SYNC.md. Même réglage que le champ de l'aiguillage de
          fin d'assistant firmware (Windows) : les deux lisent/écrivent
          SETTINGS["plugin_slot"], synchronisés via /api/status. -->
     <div class="toolbar" style="margin-top:8px">
       <span class="muted" data-i18n="ui.param.gma3.plugin_slot_label">Emplacement du plugin →</span>
       <input type="number" id="pluginSlotInput" min="1" max="9999"
-             style="width:70px;text-align:center" placeholder="3"
-             title="Emplacement (slot) du pool Plugins de MA3 où l'installation automatique importe l'amorce. 3 par défaut — change-le si ce slot est déjà pris par un autre plugin." data-i18n-title="ui.param.gma3.plugin_slot_tip">
-      <button class="btn" onclick="savePluginSlot(document.getElementById('pluginSlotInput').value, 'pluginSlotMsg')" data-i18n="ui.param.gma3.plugin_slot_appliquer">Appliquer</button>
+             style="width:70px;text-align:center" placeholder="1"
+             title="Emplacement (slot) du pool Plugins de MA3 où l'installation automatique importe l'amorce. 1 par défaut — change-le si ce slot est déjà pris par un autre plugin." data-i18n-title="ui.param.gma3.plugin_slot_tip">
+      <button class="btn primary" id="pluginSlotInstallBtn" onclick="pluginSlotInstaller()" data-i18n="ui.param.gma3.plugin_slot_appliquer">🧩 Installer / réinstaller</button>
       <span class="muted" id="pluginSlotMsg" style="font-size:12.5px"></span>
     </div>
     <!-- Mesuré en réel le 11/09/2026 (docs/GRANDMA3_SYNC.md, section dédiée) :
@@ -973,7 +926,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
            majPluginProcedureManuelle() (ui/parametres.js) via tHtml(clé,
            {slot}), appelée à l'init, à chaque poll de Paramètres et à la
            bascule de langue. Le contenu ci-dessous n'est qu'un repli statique
-           (slot 3, le défaut) affiché avant le premier rendu JS. -->
+           (slot 1, le défaut) affiché avant le premier rendu JS. -->
       <div class="hbody" id="gma3PluginBody">
         <b>1. Copier les fichiers</b> sur <b>chaque</b> machine qui fait tourner
         MA3 (importer un show ne les copie pas) :<br>
@@ -986,16 +939,16 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
         <code>wingloader.xml</code> (dossier <code>plugin_ma3</code>) vers
         <code>C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\</code>.<br>
         <b>2. Dans grandMA3</b>, une commande après l'autre :<br>
-        &nbsp;&nbsp;<code>Import Plugin Library "wingloader.xml" At 3</code><br>
-        &nbsp;&nbsp;<code>Set Plugin 3.1 Property "Installed" "Yes"</code><br>
-        &nbsp;&nbsp;<code>Plugin 3</code><br>
-        &nbsp;&nbsp;(si MA3 propose <b>Overwrite / Merge / Cancel</b> — slot 3
+        &nbsp;&nbsp;<code>Import Plugin Library "wingloader.xml" At 1</code><br>
+        &nbsp;&nbsp;<code>Set Plugin 1.1 Property "Installed" "Yes"</code><br>
+        &nbsp;&nbsp;<code>Plugin 1</code><br>
+        &nbsp;&nbsp;(si MA3 propose <b>Overwrite / Merge / Cancel</b> — slot 1
         déjà occupé — choisis <b>Overwrite</b>.)<br>
         <b>3. Enregistre le show</b> : l'emplacement du plugin fait partie du
         showfile ; sans sauvegarde il disparaît au redémarrage de MA3 (les
         fichiers sur le disque, eux, restent).<br>
         <span class="muted">Une fois l'amorce importée, toute nouvelle version de
-        la sonde est prise au prochain <code>Plugin 3</code> — sans re-import ni
+        la sonde est prise au prochain <code>Plugin 1</code> — sans re-import ni
         redémarrage de MA3.</span>
       </div>
     </details>
@@ -1092,6 +1045,17 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     </div></details>
   </div>
 
+  <!-- ═══ Configuration guidée : reprise du bridge ═══
+       Réglage machine `reprise_bridge_apres_guide` (settings.json), défaut coché.
+       Bridge actif + configuration guidée / apprentissage : à la fin (terminée ou
+       arrêtée), le bridge repart. Jamais si la wing est débranchée. -->
+  <div class="card" id="repriseCard">
+    <h2 data-i18n="ui.param.reprise.titre">🧭 Configuration guidée</h2>
+    <div class="reglage">
+      <label><input type="checkbox" id="repriseBridge" onchange="saveRepriseBridge()"> <span data-i18n="ui.param.reprise.label">Relancer le bridge à la fin d'une configuration guidée (si le bridge était actif avant)</span></label>
+    </div>
+  </div>
+
   <!-- ═══ 5. Détection USB ═══
        Scanne l'USB, identifie les command wings MA2 compatibles et les
        candidats, propose un test de handshake. JS : scanUSB (ui/parametres.js). -->
@@ -1125,12 +1089,8 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
   <div class="card" id="firmwareCard">
     <h2 data-i18n="ui.param.fw.titre">🧩 Firmware de la wing</h2>
     <div class="muted" style="font-size:13px;margin-bottom:10px;line-height:1.6">
-      <span data-i18n-html="ui.param.fw.txt">La wing attend qu'on lui pousse le firmware de <b>grandMA2 onPC</b> à chaque
-      branchement. Ce firmware appartient à MA Lighting et n'est pas fourni ici :
-      <b>récupère ta propre copie</b>, une seule fois — elle est mise en cache et
-      resservie à chaque branchement. <b>La récupérer directement depuis cette
-      app n'est possible que sur Windows</b> — sur Mac, importe une capture
-      (.pcapng) ou un fichier .bin obtenu ailleurs.</span>
+      <span data-i18n-html="ui.param.fw.txt">La wing attend son firmware à chaque branchement. Ce firmware appartient à MA Lighting : <b>récupère ta propre copie</b>, une seule fois.</span>
+      <button class="aide" onclick="aide('firmware')" data-i18n-title="ui.commun.en_savoir_plus" title="En savoir plus">?</button>
       <span id="firmwareEtat" style="font-weight:600"></span>
     </div>
 
@@ -1138,6 +1098,26 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
          par majCapture() si s.capture est null (hors Windows x64, module
          absent du build, ou hôte ARM : USBPcap et grandMA2 onPC n'existent
          qu'en x64 — cf. wing_firmware_capture.capture_supportee). -->
+      <!-- ⚠️ HORS de #fwCaptureBloc (masqué hors capture) : sinon la fenêtre est ouverte mais invisible.
+           Assistant de mise en route UNIQUE (chantier 3a) : même fond flou et
+           même gabarit de cartons que la capture. Cartons rendus par
+           assistantMiseEnRouteRendre() (ui/parametres.js) depuis la fonction
+           pure cartonsMiseEnRoute ; rien n'est sauté, rien n'est décidé ici. -->
+      <div id="mrFond" class="fwFond"></div>
+      <div id="mrModal" style="font-size:13px">
+        <div id="mrTitre" style="font-size:16px;font-weight:700;margin-bottom:10px" data-i18n="ui.mr.etape" data-i18n-dynamic>Mise en route, étape {n} sur {total}</div>
+        <div id="mrBandeau" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--green);background:var(--card2);font-weight:600" data-i18n="ui.mr.bandeau_apres_capture">✓ Firmware capturé et en place. Maintenant, on paramètre la wing dans grandMA3 : OSC, plugin, raccourcis.</div>
+        <ol id="mrCartons" style="list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px"></ol>
+        <div class="toolbar" style="margin-top:10px">
+          <button class="btn" id="mrPrecedentBtn" onclick="assistantMiseEnRoutePrecedent()" style="display:none" data-i18n="ui.mr.precedent">Précédent</button>
+          <button class="btn primary" id="mrSuivantBtn" onclick="assistantMiseEnRouteSuivant()" disabled data-i18n="ui.mr.suivant" data-i18n-dynamic>Suivant</button>
+          <button class="btn" onclick="assistantMiseEnRouteFermer()" data-i18n="ui.mr.fermer">Fermer</button>
+        </div>
+        <div class="muted" id="mrAideSuivant" style="margin-top:6px;font-size:12px" data-i18n="ui.mr.aide_suivant">Suivant s'active quand l'étape est en place.</div>
+        <div id="mrMsg" style="margin-top:6px;font-size:12.5px"></div>
+        <div id="mrShcutsEtat" style="margin-top:6px;font-size:12.5px"></div>
+        <button id="mrShcutsBtn" style="display:none" tabindex="-1" aria-hidden="true"></button>
+      </div>
     <div id="fwCaptureBloc" style="display:none;margin-bottom:14px">
       <div class="toolbar">
         <button class="btn primary" id="fwCaptureBtn" onclick="fwCaptureAmorcer()" data-i18n="ui.param.fw.capturer">📡 Capturer depuis grandMA2 onPC</button>
@@ -1220,7 +1200,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
           </li>
           <li id="fwCarton2" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card2)">
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
-              <b><span>2 ·</span> <span data-i18n="firmware.phase.2.titre">Autorisation Windows et installation d'USBPcap</span></b>
+              <b><span>2 ·</span> <span data-i18n="firmware.phase.2.titre">Autorisation Windows et préparation d'USBPcap</span></b>
               <span class="muted" id="fwCartonEtat2" style="font-size:11.5px;white-space:nowrap"></span>
             </div>
             <div id="fwCartonPastilles2" style="margin-top:4px;line-height:1.7"></div>
@@ -1256,7 +1236,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
           </li>
           <li id="fwCarton6" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card2)">
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
-              <b><span>6 ·</span> <span data-i18n="firmware.phase.6.titre">Retrait d'USBPcap</span></b>
+              <b><span>6 ·</span> <span data-i18n="firmware.phase.6.titre">Nettoyage d'USBPcap</span></b>
               <span class="muted" id="fwCartonEtat6" style="font-size:11.5px;white-space:nowrap"></span>
             </div>
             <div id="fwCartonPastilles6" style="margin-top:4px;line-height:1.7"></div>
@@ -1293,47 +1273,6 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
         </div>
       </div>
       <div id="fwCaptureResultat" style="display:none;font-size:13px;margin-top:8px"></div>
-      <!-- Aiguillage de fin de wizard : où Wing Bridge sera-t-il utilisé ?
-           Affiché par majCapture() à la bascule succès, AVANT l'invitation
-           « vérifie ta wing » ci-dessous. Deux branches (fwAiguillage) :
-             • « Sur ce PC Windows » → ferme l'aiguillage, RIEN d'autre : le
-               fil standard A→E (#oscEtape / #pluginEtape, piloté par
-               majParametresGma3()) prend le relais tout seul au poll suivant.
-               🐛 Avant (19/09/2026, test réel) : cette branche ouvrait son
-               PROPRE panneau « Installer le plugin » — dupliqué de l'Étape B
-               (même texte, même appel /api/plugin/install), hors de la barre
-               A→E, et SANS attendre que l'étape A (OSC) soit confirmée prête
-               (l'Étape B officielle, elle, attend ça — sinon l'install peut
-               échouer en silence, sonde muette). Retiré : un seul chemin
-               d'installation, celui qui respecte l'ordre A→B.
-             • « Sur mon Mac »       → exporter le .bin, l'installer depuis le Mac
-           Le choix « mac » traité, fwAiguillageFini() dévoile #fwCaptureSuite. -->
-      <div id="fwCaptureAiguillage" style="display:none;font-size:13px;margin-top:10px;
-           padding:12px 14px;border:1px solid var(--accent);border-radius:8px;line-height:1.6">
-        <b data-i18n="ui.param.fw.aiguillage.titre">Firmware récupéré ✓ — dernière question : où utiliseras-tu Wing Bridge ?</b>
-        <div class="toolbar" style="margin-top:8px">
-          <button class="btn primary" onclick="fwAiguillage('ici')" data-i18n="ui.param.fw.aiguillage.ici">Sur ce PC Windows</button>
-          <button class="btn" onclick="fwAiguillage('mac')" data-i18n="ui.param.fw.aiguillage.mac">Sur mon Mac</button>
-        </div>
-        <!-- Branche « mac » : exporter le firmware -->
-        <div id="fwAiguillageMac" style="display:none;margin-top:10px">
-          <span data-i18n-html="ui.param.fw.aiguillage.mac_txt">Le firmware est prêt. Clique <b>💾 Exporter le firmware</b>, copie le
-          <code>.bin</code> sur ton Mac, puis dans Wing Bridge sur Mac :
-          importe-le (« 📄 Importer un firmware (.bin) ») et installe le plugin
-          depuis là. Pas d'installation de plugin ici.</span>
-          <div class="toolbar" style="margin-top:8px">
-            <button class="btn primary" onclick="fwExport()" data-i18n="ui.param.fw.exporter">💾 Exporter le firmware</button>
-            <button class="btn" onclick="fwAiguillageFini()" data-i18n="ui.param.fw.aiguillage.termine">Terminé</button>
-          </div>
-        </div>
-      </div>
-      <!-- #fwCaptureSuite a DÉMÉNAGÉ hors de #fwCaptureBloc (fin de carte,
-           après #pluginEtape) : ce bloc entier est masqué sur toute machine où
-           la capture intégrée n'existe pas (Mac, Windows ARM — cf.
-           wing_firmware_capture.capture_supportee), donc CE QUI Y RESTAIT
-           NE S'AFFICHAIT JAMAIS hors Windows x64. L'invitation « vérifie ta
-           wing » doit pourtant valoir pour toute la mise en route, pas
-           seulement le fil de capture Windows. -->
       <!-- Bouton de secours : visible SEULEMENT si un nettoyage automatique a
            échoué (USBPcap présent ET posé par nous — jamais pour un USBPcap
            que l'utilisateur avait lui-même installé). -->
@@ -1345,311 +1284,36 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
       </div>
     </div>
 
-    <details class="help fwManuel" id="hFirmware"><summary data-i18n="ui.param.fw.hrepli.summary">Repli manuel (Wireshark) — ou une autre plateforme</summary>
-    <div class="hbody" data-i18n-html="ui.param.fw.hrepli.body">
-      Sur un PC <b>Windows x64</b> : installe Wireshark (il propose USBPcap),
-      lance la capture sur l'interface <b>USBPcapN</b> du hub où sera la wing,
-      branche la wing / ouvre grandMA2 onPC (l'upload dure ~2-3 s), arrête et
-      enregistre en <b>.pcapng</b>. Importe ce fichier ci-dessous : si
-      l'empreinte correspond, c'est bon. Sur Mac (ou toute machine qui n'est
-      pas celle où tu captures) : capture une fois sur un PC Windows via le
-      bouton ci-dessus, « 💾 Exporter le firmware » une fois en cache, copie
-      le <code>.bin</code>, puis « 📄 Importer un firmware (.bin) » ici.
-      Détail : docs/HARDWARE.md.
-    </div></details>
-    <!-- Import MANUEL (.pcapng / .bin) : « trop geek » sur Windows x64 → masqué
-         par défaut là (s.capture non null) derrière le lien discret « Repli
-         manuel ». Sur macOS/Linux (s.capture null) c'est le SEUL chemin : il
-         reste affiché, lien masqué (fwAffichageCapture, ui/parametres.js). -->
     <div class="toolbar">
-      <button class="btn fwManuel" onclick="fwImportCapture()" data-i18n="ui.param.fw.import_capture">📥 Importer une capture (.pcapng)</button>
-      <button class="btn fwManuel" onclick="fwImportBin()" data-i18n="ui.param.fw.import_bin">📄 Importer un firmware (.bin)</button>
-      <a href="#" id="fwManuelLien" class="muted" style="display:none;font-size:12px" onclick="fwManuelBasculer(); return false;" data-i18n="ui.param.fw.manuel_lien">Repli manuel</a>
+      <button class="btn primary" onclick="assistantMiseEnRouteOuvrir()" data-i18n="ui.mr.ouvrir">Mise en route</button>
       <button class="btn" id="fwExportBtn" onclick="fwExport()" style="display:none" data-i18n="ui.param.fw.export_btn">💾 Exporter le firmware</button>
       <span class="muted" id="fwMsg" style="font-size:12.5px"></span>
     </div>
 
-    <!-- Résumé compact une fois le bridge RÉELLEMENT démarré (s.mode ===
-         "bridge") — retour auteur (18/09/2026) : après avoir cliqué
-         « Démarrer le bridge » (étape E), tout le fil A-E restait affiché à
-         l'identique, bouton compris — « la manip reste visible, elle devrait
-         disparaître ». Remplace tout le bloc post-firmware (barre de lettres
-         + #fwCaptureSuite) par cette seule ligne. Recalculé à chaque poll,
-         donc réversible si le bridge s'arrête (majParametresGma3(),
-         ui/parametres.js). -->
-    <div id="miseEnRouteTerminee" style="display:none;margin-top:14px;padding:10px 12px;
-         border:1px solid var(--green);border-radius:8px;color:var(--green);font-size:13px">
-      <span data-i18n="ui.param.fw.termine_txt">✅ Bridge démarré — configuration terminée.</span>
+    <!-- REPLI MANUEL — TOUT DERNIER de la carte Firmware, fermé par défaut.
+         Une solution de repli, rien d'autre : le chemin principal est le
+         bouton « Mise en route » plus haut. Il contient le deux imports
+         manuels (.pcapng, .bin), présents sur tous les systèmes. Le bouton de
+         capture intégrée (#fwCaptureBtn, Windows x64) reste, lui, dans
+         #fwCaptureBloc, plus haut dans la carte. -->
+    <details class="help" id="hFirmware" style="margin-top:16px"><summary data-i18n="ui.param.fw.hrepli.summary">Repli manuel</summary>
+    <div class="hbody" data-i18n-html="ui.param.fw.hrepli.body">
+      À n'utiliser que si la « Mise en route » ne suffit pas. Sur un PC
+      <b>Windows x64</b>, le bouton « 📡 Capturer depuis grandMA2 onPC » (plus
+      haut dans cette carte) fait la capture à ta place. Sinon, installe
+      Wireshark (il propose USBPcap), lance la capture sur l'interface
+      <b>USBPcapN</b> du hub où sera la wing, branche la wing / ouvre grandMA2
+      onPC (l'upload dure ~2-3 s), arrête et enregistre en <b>.pcapng</b>, puis
+      importe ce fichier ci-dessous : si l'empreinte correspond, c'est bon. Sur
+      Mac (ou toute machine qui n'est pas celle où tu captures) : capture une
+      fois sur un PC Windows, « 💾 Exporter le firmware » une fois en cache,
+      copie le <code>.bin</code>, puis importe-le avec la « Mise en route ».
+      Détail : docs/HARDWARE.md.
     </div>
-
-    <!-- Repère de progression de la mise en route (Étapes A → E) — EN LETTRES,
-         pas en chiffres : la capture Windows au-dessus a déjà sa propre barre
-         numérotée (cartons 1..7, _fwCaptureCartons) pour une séquence DIFFÉRENTE et
-         PLUS LONGUE sur PC ; réutiliser des chiffres ici aurait laissé croire
-         à la continuité d'une même série alors que Mac saute direct à cette
-         phase. Cette phase-ci (A-E) est identique sur Mac et sur Windows —
-         seul le chemin AVANT elle diffère. Un seul état par lettre
-         (pending/current/done), recalculé à chaque poll par
-         _mercWizStepbar() (ui/parametres.js) — jamais mémorisé : revenir sur
-         l'assistant après avoir déjà tout fait doit montrer directement les
-         bonnes lettres cochées. -->
-    <div class="toolbar" id="mercWizStepbar" style="display:none;margin-top:14px;flex-wrap:wrap">
-      <span class="pill" id="mercPillA" style="font-size:11.5px;padding:3px 10px" data-i18n-html="ui.param.fw.etape.a"><b>A</b> · OSC</span>
-      <span class="pill" id="mercPillB" style="font-size:11.5px;padding:3px 10px" data-i18n-html="ui.param.fw.etape.b"><b>B</b> · Plugin</span>
-      <span class="pill" id="mercPillC" style="font-size:11.5px;padding:3px 10px" data-i18n-html="ui.param.fw.etape.c"><b>C</b> · Vérifier</span>
-      <span class="pill" id="mercPillD" style="font-size:11.5px;padding:3px 10px" data-i18n-html="ui.param.fw.etape.d"><b>D</b> · Raccourcis</span>
-      <span class="pill" id="mercPillE" style="font-size:11.5px;padding:3px 10px" data-i18n-html="ui.param.fw.etape.e"><b>E</b> · Terminé</span>
+    <div class="toolbar" style="margin-top:8px">
+      <button class="btn" onclick="fwImportCapture()" data-i18n="ui.param.fw.import_capture">📥 Importer une capture (.pcapng)</button>
     </div>
-
-    <!-- Étape A : ACTIVER L'OSC dans grandMA3 — entièrement manuel (Wing Bridge ne
-         peut techniquement pas le faire à la place de l'utilisateur). Affichée
-         par majParametresGma3() tant que l'OSC n'est pas détecté prêt
-         (osc.reachable !== "ok") : installer_plugin() (étape B) a besoin que
-         MA3 reçoive déjà l'OSC pour que l'import s'applique (sinon échec
-         silencieux après ~1,4 s : « sonde muette ») — voir
-         docs/GRANDMA3_SYNC.md. C'est pour ça que B reste masquée tant que A
-         n'est pas détectée bonne : les deux ne s'affichent plus ensemble.
-         Vérification LIVE : osc_config_ma3() (sonde, /api/status → osc.ma3) si
-         la sonde est déjà active ; sinon repli honnête sur ma3_reachable()
-         (osc.reachable) — un ✅ partiel qui dit explicitement qu'il n'a pas
-         encore la preuve complète, la sonde n'étant pas encore installée à ce
-         stade (poule-et-œuf : elle vient de l'étape suivante). -->
-    <div id="oscEtape" style="display:none;margin-top:16px;padding:12px 14px;
-         border:1px solid var(--border);border-radius:8px;font-size:13px;line-height:1.6">
-      <div data-i18n-html="ui.param.fw.osc_etape_intro"><b>Étape A — Active l'OSC dans grandMA3 :</b> Menu → In &amp; Out → OSC</div>
-      <!-- Statut live AVANT la liste (déplacé le 18/09/2026, demande auteur) :
-           savoir tout de suite si MA3 est détecté avant de suivre les 3
-           points a plus de sens que de le découvrir après. -->
-      <div class="toolbar" style="margin-top:6px">
-        <span id="oscEtapeEtat" style="font-weight:700"></span>
-      </div>
-      <div data-i18n-html="ui.param.fw.osc_etape_txt"><ol style="margin:6px 0 0 20px;padding:0"><li><b>Interface</b> cohérent avec <b>Preferred IP</b> (MA3 sur cette machine : <code>lo0 (127.0.0.1)</code> + <code>127.0.0.0/8</code>), jamais <code>&lt;None&gt;</code></li><li><b>Enable Input</b> activé</li><li>Ligne <b>Port</b> = 8000 : <b>Receive</b> et <b>Receive Command</b> = Yes</li></ol></div>
-    </div>
-
-    <!-- Étape B de la mise en route : INSTALLER le plugin grandMA3. Affichée
-         par majParametresGma3() quand le firmware est configuré, l'OSC détecté
-         prêt (étape A validée), les fichiers PAS encore posés. Une fois les
-         fichiers là, c'est la carte grandMA3 (bouton « Relancer le plugin »)
-         qui prend le relais, plus cet encart. -->
-    <div id="pluginEtape" style="display:none;margin-top:16px;padding:12px 14px;
-         border:1px solid var(--border);border-radius:8px;font-size:13px;line-height:1.6">
-      <div data-i18n-html="ui.param.fw.plugin_etape_txt"><b>Étape B — Installe le plugin grandMA3.</b></div>
-      <details class="help" style="margin-top:8px"><summary data-i18n="ui.param.fw.plugin_etape.hpourquoi.summary">Pourquoi installer le plugin</summary>
-      <div class="hbody" data-i18n-html="ui.param.fw.plugin_etape.hpourquoi.body">Sans lui, Wing Bridge envoie l'OSC à l'aveugle — pas de retour LED des executors, pas de rattrapage des faders, pas de conscience de page.</div></details>
-      <div class="muted" style="margin-top:6px" data-i18n-html="ui.param.fw.aiguillage.ici_warn">
-        ⚠️ L'installation <b>enregistrera ton show grandMA3</b> (import du
-        plugin dans le pool, puis SaveShow).
-      </div>
-      <div class="toolbar" style="margin-top:8px">
-        <button class="btn primary" id="pluginInstallBtn" onclick="pluginInstaller()" data-i18n="ui.param.fw.plugin_installer">🧩 Installer automatiquement</button>
-        <span class="muted" id="pluginEtapeMsg" style="font-size:12.5px"></span>
-      </div>
-      <div class="muted" id="pluginEtapeManuel" style="margin-top:6px;font-size:12.5px"></div>
-    </div>
-
-    <!-- Suite de la mise en route, pour TOUTES les plateformes : ce bloc
-         (#fwCaptureSuite) a DÉMÉNAGÉ hors de #fwCaptureBloc, réservé à la
-         capture intégrée Windows x64 — voir le commentaire laissé à son
-         ancien emplacement. Affiché par majParametresGma3() dès que le
-         plugin est POSÉ (s.sonde.present), qu'il tourne déjà ou pas encore,
-         et RECALCULÉ à CHAQUE poll (400 ms) à partir de l'état réel : revenir
-         sur l'assistant après avoir déjà tout fait montre directement les
-         bonnes coches, ça ne repart jamais de zéro. -->
-    <div id="fwCaptureSuite" style="display:none;font-size:13px;margin-top:16px;
-         padding:10px 12px;border:1px solid var(--green);border-radius:8px;line-height:1.6">
-      <!-- Ligne d'état du plugin — voir _pluginStatutLigne() (ui/parametres.js),
-           UNIQUEMENT à l'étape C (#pluginStatutTxtC). Le wizard RECULE à C dès
-           que la sonde tombe (majMiseEnRouteSuite remet C et D à faux avant
-           tout affichage) : c'est le comportement voulu et définitif, donc une
-           ligne d'état + bouton « Relancer » à D ou E ne pourrait jamais
-           s'afficher (constaté en test réel, MutationObserver sur tout le
-           wizard) — ils ont été retirés. Visible EN CONTINU à C (pas seulement
-           à l'échec), sans avoir à chercher le bouton sur la carte grandMA3. -->
-
-      <!-- Étape C : SÉPARÉE de D et E (retour auteur, 18/09/2026 : « je veux
-           que C/D/E soient des étapes séparées, comme A et B, avec un bouton
-           passer à l'étape suivante si besoin »). Contrairement à A→B (gaté
-           sur un signal détectable, oscReady/oscOkFull), rien ne permet de
-           savoir si l'utilisateur a VRAIMENT vérifié sa wing — d'où le bouton
-           manuel etapeCSuivante() (ui/parametres.js), qui pose
-           _etapeCPasseeManuel = true. Ce drapeau est ignoré si les conditions
-           de D/E sont déjà remplies (retour d'une session précédente où tout
-           était déjà fait) : voir le calcul de `cPassee` dans
-           majMiseEnRouteSuite(). -->
-      <div id="etapeCBloc" style="display:none">
-        <div style="margin-bottom:14px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:12.5px">
-          <span id="pluginStatutTxtC" style="font-weight:700"></span>
-          <button class="btn" id="wizRelancerBtn" style="display:none;margin-left:8px" onclick="relancerPluginWizard()" data-i18n="ui.param.gma3.relancer">🔁 Relancer le plugin dans grandMA3</button>
-          <span class="muted" id="wizRelancerMsg" style="font-size:11.5px;margin-left:6px"></span>
-        </div>
-        <!-- Refonte du 18/09/2026 (retour auteur : « c'est fouillis ») : avant,
-             un seul bloc « ouvre chaque onglet toi-même » — jugé pénible. La
-             personnalisation touches/faders/encodeurs reste ENTIÈRE (exigence
-             GUIDE_PROJET.md, jamais retirée) : elle est juste maintenant accessible
-             par un chemin guidé (bouton primaire) OU direct (les 3 boutons
-             d'onglet, gardés). Voir configGuideeDemarrer() (ui/parametres.js)
-             et #guideBanniere (fin de <main>). -->
-        <div data-i18n-html="ui.param.fw.suite_txt"><b>Étape C — Personnalise ta wing :</b> Branche-la si ce n'est pas déjà fait. Chaque touche, fader et roue a déjà un réglage par défaut.</div>
-        <div class="toolbar" style="margin-top:8px">
-          <button class="btn primary" onclick="configGuideeDemarrer()" data-i18n="ui.param.guide.lancer">🧭 Lancer la configuration guidée</button>
-        </div>
-        <div class="toolbar" style="margin-top:6px">
-          <span class="muted" style="font-size:12px" data-i18n="ui.param.guide.manuel_intro">ou directement :</span>
-          <button class="btn" onclick="allerOnglet('touches')" data-i18n="ui.param.fw.suite.touches">Touches →</button>
-          <button class="btn" onclick="allerOnglet('faders')" data-i18n="ui.param.fw.suite.faders">Faders →</button>
-          <button class="btn" onclick="allerOnglet('encodeurs')" data-i18n="ui.param.fw.suite.encodeurs">Encodeurs →</button>
-        </div>
-        <div class="toolbar" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-          <button class="btn primary" onclick="etapeCSuivante()" data-i18n="ui.param.guide.etape_suivante">Passer à l'étape suivante →</button>
-        </div>
-      </div>
-
-      <!-- Étape D : ACTIVER + ENVOYER LES RACCOURCIS — après l'install du
-           plugin, avant la fin (docs/KEYBOARD_MAPPING.md). Certaines touches
-           passent par le clavier, pas l'OSC : l'app et MA3 doivent s'accorder
-           sur quelle frappe fait quoi.
-           Sous-étape 1 AJOUTÉE (18/09/2026, décrite par l'auteur d'après son
-           écran) : le bouton clavier 🖮 en bout de ligne de commande MA3 —
-           entièrement manuel, dans MA3 lui-même. Sans lui activé côté
-           console, les raccourcis envoyés par Wing Bridge n'ont rien à quoi
-           s'accrocher. Vrai sur Mac ET Windows : c'est MA3 qui a ce bouton,
-           pas l'OS — pas de garde de plateforme ici.
-           ⚠️ PAS de capture d'écran ici — décision prise : texte + bouton
-           suffisent, une image (qui plus est encodée en base64, alourdissant
-           le HTML) ne doit pas revenir.
-           🔁 Revirement (retour auteur, 18/09/2026) : le bouton n'ouvre PLUS
-           l'onglet Touches pour y désigner #btnShcuts — après le premier essai
-           en vrai, un lien de navigation vers un bouton qui fait la même chose
-           ailleurs restait confus (redondance avec l'étape C). Le bouton
-           ci-dessous EST maintenant le second vrai bouton d'envoi : il appelle
-           shcutsEnvoyerWizard() (ui/parametres.js), un mince emballage autour
-           de shcutsEnvoyer() (ui/touches.js, MÊME appel serveur que le bouton
-           de l'onglet Touches — aucune logique dupliquée), qui désactive juste
-           CE bouton-ci pendant l'envoi. Le résultat se lit ensuite sur
-           #shcutsEtapeEtat au poll suivant (s.shcuts_horodate), sans rien
-           coder de plus : c'est déjà comme ça que cette ligne se met à jour.
-           🐛 Vécu en test réel (18/09/2026) : « ça saute à E quand j'ai fini
-           de configurer touches/faders/roues, je rate l'activation de
-           ShCuts ». Un premier essai a ajouté un bouton de confirmation
-           manuelle « ShCuts activé dans MA3 » — RETIRÉ aussitôt après
-           (même session, retour auteur) : « ça n'a aucun sens, ça n'active
-           pas le bouton dans MA3, et ça laisse croire que c'est fait alors
-           que non ». Un bouton qui ne vérifie rien mais AFFIRME que c'est
-           bon est pire que pas de bouton — GUIDE_PROJET.md, « un bouton qui ment
-           coûte plus cher qu'un bouton absent ». Repli : le texte reste
-           affiché en clair pendant que D est la étape courante (elle ne
-           s'efface qu'une fois les raccourcis RÉELLEMENT envoyés — signal
-           détectable, lui) ; ShCuts reste un point à faire soi-même dans
-           MA3, jamais prétendu vérifié. -->
-      <div id="etapeDRaccourcis" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-        <!-- Retour auteur (18/09/2026) : en un seul paragraphe, le texte
-             ShCuts + le bouton d'envoi juste en dessous donnaient l'impression
-             que LE BOUTON activait ShCuts. Deux points numérotés distincts —
-             1 dans le texte, 2 collé au bouton — pour que ce soit clairement
-             DEUX gestes séparés (l'un dans MA3, l'autre ici). -->
-        <div data-i18n-html="ui.param.fw.shcuts_etape_txt"><b>Étape D — Active les raccourcis :</b> <ol style="margin:6px 0 0 20px;padding:0"><li>Dans grandMA3 : active <b>ShCuts</b> — bouton clavier à l'extrémité droite de la ligne de commande.</li><li>MA3 doit avoir déjà exporté ses raccourcis une fois (depuis la console elle-même) avant que Wing Bridge puisse en envoyer — sans ce fichier, rien ne part, pour ne pas risquer d'écraser des touches que Wing Bridge ne gère pas.</li></ol></div>
-        <div class="toolbar" style="margin-top:8px">
-          <b>2.</b>
-          <button class="btn primary" id="btnShcutsWizard" onclick="shcutsEnvoyerWizard()" data-i18n="ui.param.fw.shcuts_etape.bouton">⌨ Envoyer les raccourcis vers MA3</button>
-          <span id="shcutsEtapeEtat" style="font-weight:700"></span>
-        </div>
-        <div class="muted" style="font-size:11.5px;margin-top:6px" data-i18n="ui.param.fw.shcuts_etape.avertissement">⚠️ Certains raccourcis peuvent avoir besoin d'un réglage : la disposition clavier retenue dans MA3 et les fonctions standards du clavier ne correspondent pas forcément à celles de ta wing — vérifiables et modifiables dans l'onglet Touches.</div>
-
-        <!-- Sous-étape 2 AJOUTÉE (18/09/2026) : autoriser l'Accessibilité
-             macOS pour Wing Keyboard — sans elle, les frappes ne partent
-             jamais (CGEvent refusé en silence par macOS). Vérification LIVE,
-             même motif que l'étape OSC (#oscEtapeEtat) : console.trusted,
-             alimenté par core.WS["helper_trusted"] (wing_handler.py,
-             /api/keystrokes, ?trusted=1/0 envoyé par l'assistant clavier lui-
-             même à chaque poll). ABSENTE sous Windows — pas juste verte :
-             SendInput n'y demande aucune permission, l'assistant s'y déclare
-             "trusted" tout seul (wing_keyboard_windows.py) — cette étape n'a
-             donc rien à vérifier ni à faire sur cette plateforme. Le champ
-             console.windows (wing_handler.py) le dit explicitement, plutôt
-             que déduire une absence d'action d'un simple "toujours vert".
-             Peuplé/affiché par majMiseEnRouteSuite() (ui/parametres.js). -->
-        <div id="accessEtapeMac" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-          <span data-i18n="ui.param.fw.access_etape_txt">Réglages Système → Confidentialité et sécurité → Accessibilité (macOS ≤ 26) ou Contrôle de l'appareil et accès aux données (macOS 27+) → active Wing Keyboard.</span>
-          <div class="toolbar" style="margin-top:8px">
-            <span id="accessEtapeEtat" style="font-weight:700"></span>
-          </div>
-        </div>
-        <!-- « Passer à l'étape suivante » + « Étape précédente », EN BAS À
-             DROITE (retour auteur, 18/09/2026 : positionnement) — pas en
-             tête, pour ne pas rivaliser avec l'action principale (envoyer
-             les raccourcis). Bouton suivant AJOUTÉ (18/09/2026) : D→E était
-             gaté sur shcuts_horodate — persisté sur disque, donc resté vrai
-             depuis un envoi antérieur et sautant D sans jamais l'afficher
-             (3 fois de suite en test réel). Repli sur le MÊME motif neutre
-             que C (etapeDSuivante(), ui/parametres.js) : ne prétend rien
-             vérifier, juste « je passe à la suite ». -->
-        <div class="toolbar" style="margin-top:14px;justify-content:flex-end">
-          <button class="btn" onclick="etapePrecedente('C')" data-i18n="ui.param.guide.etape_precedente">← Étape précédente</button>
-          <button class="btn primary" onclick="etapeDSuivante()" data-i18n="ui.param.guide.etape_suivante">Passer à l'étape suivante →</button>
-        </div>
-      </div>
-
-      <!-- Diagnostic honnête quand TOUT est fait (plugin actif, raccourcis
-           envoyés) sauf la confirmation OSC complète : sans ce bloc, l'étape E
-           reste juste invisible, sans dire pourquoi — exactement le bug
-           « il n'y a pas d'étape » qu'on corrige ailleurs dans ce wizard. Cas
-           réel qui l'a révélé (18/09/2026) : reachable === "ok" (étape A →
-           partiel_ok, assez pour laisser passer à B) parce que MA3 a une ligne
-           OSCData sur le port attendu, MAIS cette ligne n'a que l'ENVOI
-           d'activé (Receive/Receive Command = No) — le plugin tourne quand
-           même (il écrit son état dans un fichier, pas par OSC entrant), donc
-           present/active passent au vert, alors que les COMMANDES de l'app
-           (clic sur un executor, etc.) ne peuvent PAS arriver à MA3. Même
-           diagnostic que osc_etape_ko (_oscConfigOk === false), reformulé avec
-           un renvoi explicite à l'étape A : ici, l'étape A n'est plus à
-           l'écran, donc « vérifie le réglage ci-dessus » n'aurait plus rien
-           au-dessus à désigner. Peuplé/affiché par majMiseEnRouteSuite()
-           (ui/parametres.js). -->
-      <div id="finalBloqueOsc" style="display:none;margin-top:14px;padding-top:12px;
-           border-top:1px solid var(--accent);color:var(--accent);font-size:13px;line-height:1.6">
-        <span data-i18n-html="ui.param.fw.final_bloque_osc">⚠️ Il ne manque que la confirmation OSC (étape A) : grandMA3 n'a aucune ligne avec <b>Receive</b> et <b>Receive Command</b> = Yes sur le port attendu — les commandes de l'app ne peuvent pas encore lui parvenir.</span>
-      </div>
-
-      <!-- Étape E : DÉMARRER LE BRIDGE. SÉPARÉE de C/D (18/09/2026), visible
-           SEULEMENT quand les 3 conditions RÉELLES sont vraies (pas juste
-           « l'utilisateur est arrivé jusqu'ici ») : OSC confirmé par la sonde
-           (osc_config_ma3), plugin ACTIF (pas juste posé), raccourcis déjà
-           envoyés au moins une fois.
-           🔁 Revirement assumé (décision auteur, session du 18/09/2026) : le
-           bouton déclenche maintenant RÉELLEMENT toggleBridge() — l'ancienne
-           règle (« ne pas démarrer à la place de l'utilisateur ») est levée
-           PRÉCISÉMENT PARCE QUE le bouton dit « Démarrer le bridge » et le
-           fait vraiment : GUIDE_PROJET.md, « un bouton qui ment coûte plus cher
-           qu'un bouton absent » — un bouton qui fait ce qu'il annonce n'est
-           pas un bouton qui ment. Voir allerDemarrerBridge() (ui/parametres.js) :
-           démarre, bascule sur l'onglet Bridge, puis referme les blocs d'aide
-           « pourquoi » (details.help) du wizard pour ne pas laisser le
-           fouillis pour la prochaine visite de Paramètres. -->
-      <div id="miseEnRouteFinale" style="display:none;margin-top:14px;padding-top:12px;
-           border-top:1px solid var(--border)">
-        <b data-i18n="ui.param.fw.final.titre">✅ Étape E — Tout est configuré.</b>
-        <!-- « Sauvegarder la configuration » AJOUTÉ (18/09/2026, demande auteur),
-             JUSTE AVANT « Démarrer le bridge » : réutilise saveActiveProfile()
-             (ui/profils.js, même code que « 💾 Enregistrer » de l'en-tête) —
-             aucune logique dupliquée, juste un accès direct depuis le wizard
-             pour ne pas perdre la personnalisation faite en C/D si l'utilisateur
-             quitte avant de penser à l'enregistrer lui-même. -->
-        <div class="toolbar" style="margin-top:8px">
-          <button class="btn" onclick="sauvegarderConfigWizard()" data-i18n="ui.param.guide.sauvegarder">💾 Sauvegarder la configuration</button>
-          <span class="muted" id="sauvegardeWizardMsg" style="font-size:12.5px"></span>
-        </div>
-        <div class="toolbar" style="margin-top:8px">
-          <button class="btn primary" onclick="allerDemarrerBridge()" data-i18n="ui.param.fw.final.bouton">▶ Démarrer le bridge</button>
-        </div>
-        <!-- « Étape précédente » RÉINTÉGRÉ (18/09/2026) : D a de nouveau son
-             propre drapeau manuel (_etapeDPasseeManuel) depuis le repli sur
-             un bouton neutre pour D→E — voir le commentaire au-dessus de
-             #etapeDRaccourcis. En bas à droite, même motif que D. -->
-        <div class="toolbar" style="margin-top:14px;justify-content:flex-end">
-          <button class="btn" onclick="etapePrecedente('D')" data-i18n="ui.param.guide.etape_precedente">← Étape précédente</button>
-        </div>
-      </div>
-    </div>
+    </details>
   </div>
 
   <!-- ═══ Zone de désinstallation — TOUT À LA FIN, visuellement à part ═══
@@ -1683,7 +1347,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
   <div id="aideSommaire"></div>
 </section>
 
-<!-- ═══ Bannière flottante de la Configuration guidée (Étape C, Paramètres) ═══
+<!-- ═══ Bannière flottante de la Configuration guidée (carton « Vérification » de la Mise en route) ═══
      HORS de tout onglet exprès : position:fixed, doit rester
      visible en changeant d'onglet (Touches → Faders → Encodeurs) — c'est tout
      le principe du guidage. Pilotée par configGuideeDemarrer() et sœurs
@@ -1733,6 +1397,9 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     <header><h3 id="aideTitre" data-i18n="ui.modale.aide.titre">Aide</h3>
       <button class="btn" onclick="fermerAide()" data-i18n="ui.modale.aide.fermer">Fermer</button></header>
     <div class="corps" id="aideCorps"></div>
+    <!-- Lien vers la page Aide : visible seulement quand la fenêtre affiche la
+         version COURTE d'une rubrique (clé aide.<sujet>.court). -->
+    <div class="aide-plus" id="aidePlus" hidden><a href="#" onclick="aideVoirPlus(); return false" data-i18n="ui.modale.aide.plus">Plus de détails dans l'Aide →</a></div>
   </div>
 </div>
 

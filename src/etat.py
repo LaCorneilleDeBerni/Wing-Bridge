@@ -67,11 +67,14 @@ class Etat:
             "suivre_ma3": True,      # suivre la config réelle de MA3 (sonde Lua)
             "fader_pickup": True,    # rattrapage de fader (sonde Lua)
             "verbe_cible": True,     # verbe + executor (Store puis executor)
+            # Bridge actif + apprentissage / configuration guidée : à la fin, le
+            # bridge repart (via `resume_mode`). Défaut TRUE, décochable.
+            "reprise_bridge_apres_guide": True,
             # Défaut FALSE : pilotage de l'Encoder Bar jamais éprouvé sur console.
             "encodeurs_ma3": False,
             # DMX réseau « local uniquement » : défaut FALSE (norme du métier).
             "dmx_local": False,
-            "plugin_slot": 3,        # slot du pool Plugins pour l'amorce
+            "plugin_slot": 1,        # slot du pool Plugins pour l'amorce
             "shcuts_horodate": None, # dernier envoi réussi des raccourcis (epoch)
         }
         self.OSC = udp_client.SimpleUDPClient(wb.MA3_IP, wb.MA3_PORT)

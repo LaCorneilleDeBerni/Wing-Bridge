@@ -21,7 +21,7 @@
 #
 #   --with-firmware : EMBARQUER wing_firmware.bin (build PRIVÉ). Par défaut
 #   (build OSS), le firmware appartient à MA Lighting et n'est PAS embarqué —
-#   l'utilisateur importe le sien (Paramètres → Configurer le firmware).
+#   l'utilisateur importe le sien (Paramètres → Mise en route).
 set -e
 
 SRC="${0:A:h}"                          # dossier des sources (src/)

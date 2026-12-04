@@ -35,10 +35,27 @@ function clesFirmwareManquant(s) {
 }
 
 // ── Status polling ────────────────────────────────────────────────────
+// Premier poll après le chargement de la page : le serveur peut être resté en
+// apprentissage (page rechargée, F5) alors que la page s'ouvre toujours sur
+// l'onglet Bridge. Pendant l'apprentissage les touches de la wing ne partent
+// PAS vers MA3 : l'utilisateur doit le voir et pouvoir l'arrêter, donc on
+// ouvre l'onglet Touches, où vit le bouton « ⏹ Arrêter l'apprentissage ».
+// (Constat de l'auteur, 16/11/2026.) Une seule fois, pour ne jamais retirer
+// l'onglet de sous les doigts de quelqu'un qui navigue ensuite.
+let ongletInitialVerifie = false;
+
 async function poll() {
   try {
     const s = await api("/api/status");
     currentMode = s.mode;
+    if (!ongletInitialVerifie) {
+      ongletInitialVerifie = true;
+      if (s.mode === "learn") {
+        const b = document.querySelector('nav button[data-tab="touches"]');
+        if (b) b.click();
+      }
+    }
+    currentRepriseArmee = !!s.reprise_armee;
 
     // ── Panneau santé (état de la chaîne) ──
     // Cadence réelle de la boucle qui lit la wing. Affichée parce qu'elle
@@ -90,7 +107,8 @@ async function poll() {
     // serveur et la case pilote réellement.
     [["suivreMa3", s.suivre_ma3], ["faderPickup", s.fader_pickup],
      ["ledMa3", s.led_ma3], ["verbeCible", s.verbe_cible],
-     ["suivreEncMa3", s.encodeurs_ma3]].forEach(([id, v]) => {
+     ["suivreEncMa3", s.encodeurs_ma3],
+     ["repriseBridge", s.reprise_bridge_apres_guide]].forEach(([id, v]) => {
       if (v === undefined) return;
       const cb = document.getElementById(id);
       if (cb && document.activeElement !== cb) cb.checked = !!v;
@@ -289,15 +307,12 @@ async function poll() {
     }
 
     // Learn button
-    const lb = document.getElementById("learnBtn");
     const lz = document.getElementById("learnZone");
-    if (s.mode === "learn") {
-      lb.textContent = t("ui.touches.bouton.apprentissage_arret");
-      lz.classList.add("waiting");
-    } else {
-      lb.textContent = t("ui.touches.bouton.apprentissage");
-      lz.classList.remove("waiting");
-    }
+    // Libellés et grisage des DEUX boutons : une seule source,
+    // etatBoutonsApprentissage() (ui/touches.js).
+    appliquerBoutonsApprentissage();
+    if (s.mode === "learn") lz.classList.add("waiting");
+    else lz.classList.remove("waiting");
 
     // Buffer + log
     const bufEl = document.getElementById("bufTxt");

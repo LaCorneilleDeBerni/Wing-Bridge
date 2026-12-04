@@ -28,11 +28,11 @@ else:
 # à côté de ses profils (dossier de données utilisateur, inscriptible).
 #
 # Ordre de résolution (resoudre_firmware) :
-#   1. le CACHE utilisateur (importé via l'écran « Configurer le firmware ») ;
+#   1. le CACHE utilisateur (rempli par la Mise en route, ou par la capture / l'import en repli) ;
 #   2. le BLOB LIVRÉ à côté de l'exe — présent uniquement dans un build privé
 #      (build_*.sh --with-firmware / build_windows.ps1 -WithFirmware). Absent du
 #      build OSS par défaut ;
-#   3. rien → l'app renvoie vers « Paramètres → Configurer le firmware ».
+#   3. rien → l'app renvoie vers « Paramètres → Mise en route ».
 #
 # Empreinte du firmware attendu : c'est une EMPREINTE, pas une œuvre — la mettre
 # en clair ne redistribue rien. Source unique : wing_firmware_extract.

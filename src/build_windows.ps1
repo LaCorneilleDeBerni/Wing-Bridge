@@ -36,7 +36,7 @@
 .PARAMETER WithFirmware
   EMBARQUER wing_firmware.bin dans le bundle (build PRIVÉ). Par défaut (build
   OSS), le firmware appartient à MA Lighting et n'est PAS embarqué : l'utilisateur
-  importe le sien (Paramètres -> Configurer le firmware). Pendant du --with-firmware
+  importe le sien (Paramètres -> Mise en route). Pendant du --with-firmware
   des scripts macOS.
 
 .PARAMETER SkipKeyboard
@@ -180,7 +180,7 @@ if (Test-Path $DistPath) { Remove-Item -Recurse -Force $DistPath }
 # journalisation réelle passe par le fichier de log, pas par la console.
 # Firmware embarqué UNIQUEMENT sur demande (-WithFirmware, build privé). Le
 # build OSS par défaut ne l'inclut pas : l'utilisateur importe le sien
-# (Paramètres -> Configurer le firmware).
+# (Paramètres -> Mise en route).
 $fwArgs = @()
 if ($WithFirmware) {
     if (-not (Test-Path (Join-Path $SRC 'wing_firmware.bin'))) {

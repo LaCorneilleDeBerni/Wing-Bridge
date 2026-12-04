@@ -17,19 +17,63 @@
 // La liste des étapes vient du SERVEUR (/api/assistant) : elle est écrite et
 // vérifiée à un seul endroit, et le test de fumée s'assure qu'aucune étape ne
 // propose une commande que l'app ne saurait pas envoyer.
-let assistant = {actif: false, etapes: [], i: 0, faites: 0};
+let assistant = {actif: false, etapes: [], i: 0, faites: 0, aLanceLearn: false};
+
+// ── Les deux modes de configuration s'excluent mutuellement ────────────
+// Source de vérité UNIQUE de l'état des deux boutons de l'onglet Touches
+// (« Mode apprentissage » et « Configuration guidée »). Fonction PURE : elle
+// ne lit aucun état global, pour que le test de fumée l'exécute telle quelle
+// dans node. Règles : un seul mode à la fois ; le bouton du mode en cours
+// devient SON PROPRE bouton d'arrêt ; l'autre est grisé (on ne peut plus
+// éteindre un mode avec l'autre). Appelée par poll() ET par les gestionnaires,
+// pour que l'état reste cohérent après un poll ou un F5 (le serveur peut être
+// en « learn » alors que l'assistant, lui, est perdu : apprentissage simple).
+function etatBoutonsApprentissage(mode, assistantActif) {
+  const learnSimple = mode === "learn" && !assistantActif;
+  return {
+    learn: {
+      libelleCle: learnSimple ? "ui.touches.bouton.apprentissage_arret"
+                              : "ui.touches.bouton.apprentissage",
+      desactive: !!assistantActif
+    },
+    assistant: {
+      libelleCle: assistantActif ? "ui.touches.bouton.guidee_arret"
+                                 : "ui.touches.bouton.guidee",
+      desactive: learnSimple
+    }
+  };
+}
+
+function appliquerBoutonsApprentissage() {
+  const e = etatBoutonsApprentissage(currentMode, assistant.actif);
+  const lb = document.getElementById("learnBtn");
+  const ab = document.getElementById("btnAssistant");
+  lb.textContent = t(e.learn.libelleCle);
+  lb.disabled = e.learn.desactive;
+  ab.textContent = t(e.assistant.libelleCle);
+  ab.disabled = e.assistant.desactive;
+}
+
+// Le même bouton démarre et arrête la configuration guidée.
+function assistantBasculer() {
+  if (assistant.actif) return assistantArreter(false);
+  return assistantDemarrer();
+}
 
 async function assistantDemarrer() {
-  if (assistant.actif) return;
+  // Un seul mode à la fois : refusé si l'assistant tourne déjà, ou si un
+  // apprentissage simple est en cours (le bouton est alors grisé aussi).
+  if (assistant.actif || currentMode === "learn") return;
   let d;
   try { d = await (await fetch("/api/assistant")).json(); }
   catch (e) { return; }
-  assistant = {actif: true, etapes: d.etapes, i: 0, faites: 0};
-  if (currentMode !== "learn") await api("/api/mode", {mode: "learn"});
+  const aLanceLearn = currentMode !== "learn";
+  assistant = {actif: true, etapes: d.etapes, i: 0, faites: 0, aLanceLearn: aLanceLearn};
+  appliquerBoutonsApprentissage();      // grise tout de suite l'apprentissage
+  if (aLanceLearn) await api("/api/mode", {mode: "learn"});
   await api("/api/learn/clear", {});
   document.getElementById("assistantPanneau").style.display = "";
   document.getElementById("assignForm").style.display = "none";
-  document.getElementById("btnAssistant").disabled = true;
   assistantAfficher();
 }
 
@@ -74,12 +118,19 @@ async function assistantReculer() {
 async function assistantArreter(fini) {
   assistant.actif = false;
   document.getElementById("assistantPanneau").style.display = "none";
-  document.getElementById("btnAssistant").disabled = false;
+  appliquerBoutonsApprentissage();
   document.getElementById("assistantEtat").textContent =
     fini ? plural("ui.touches.assistant.fini", assistant.faites)
          : plural("ui.touches.assistant.arrete", assistant.faites);
   document.getElementById("learnHint").textContent = t("ui.touches.hint");
   await api("/api/learn/clear", {});
+  // Fin normale ET annulation passent ici. Le serveur a armé la reprise quand
+  // l'assistant a lancé l'apprentissage bridge actif : on ne sort d'« learn »
+  // (vers « idle », que le serveur convertit en « bridge ») que dans ce cas,
+  // pour ne rien changer au comportement quand l'option est décochée.
+  if (assistant.aLanceLearn && currentRepriseArmee) {
+    await api("/api/mode", {mode: "idle"});
+  }
 }
 
 // ── Learn / assign ────────────────────────────────────────────────────
@@ -96,6 +147,7 @@ function showAssignForm(key) {
 }
 
 async function toggleLearn() {
+  if (assistant.actif) return;   // la configuration guidée a la main : on ne l'éteint pas d'ici
   const m = currentMode === "learn" ? "idle" : "learn";
   await api("/api/mode", {mode: m});
   document.getElementById("assignForm").style.display = "none";
@@ -174,19 +226,18 @@ function renderConsoleKeys() {
       esc(tok) + "</span><input type='text' value='" + esc(keys[tok] || "") +
       "' placeholder='—' style='width:60px;text-align:center;font-size:12px;padding:5px'>";
     d.querySelector("input[type=text]").onchange = async (e) => {
-      await api("/api/console/key", {token: tok, key: e.target.value});
-      profile.console_keys[tok] = e.target.value.trim();
+      const avant = (profile.console_keys || {})[tok] || "";
+      const r = await poserRaccourciConsole(tok, e.target.value);
+      if (!r.applique) { e.target.value = avant; return; }
+      e.target.value = r.valeur;
+      if (r.autre) loadProfile();    // l'autre champ perd sa frappe : on le redessine
       shcutsRafraichir();
     };
     el.appendChild(d);
   });
 
-  const titre = document.getElementById("titreAutresRac");
-  if (titre) {
-    titre.textContent = restants.length
-      ? plural("ui.touches.rac.autres_n", restants.length)
-      : t("ui.touches.rac.autres_toutes");
-  }
+  // Le titre « Autres raccourcis » est fixe (balisage) : aucun compteur, il
+  // n'aurait aucun sens d'une wing et d'une machine à l'autre.
   // ⚠️ Une grille vide doit DIRE pourquoi. Vide + silencieuse, on croit à une
   //    panne — signalé deux fois.
   if (!restants.length && !Object.keys(keys).length) {
@@ -209,12 +260,12 @@ async function renumeroterRangee() {
 //
 // `btnId`/`txtId` : PARAMÉTRÉS (19/09/2026) pour être appelables aussi bien
 // depuis l'onglet Touches (#btnShcuts/#shcutsEtat, valeurs par défaut) que
-// depuis l'Étape D du wizard (#btnShcutsWizard/#shcutsEtapeEtat, voir
-// shcutsEnvoyerWizard(), ui/parametres.js). 🐛 Avant : ces ids étaient EN DUR
-// — appelée depuis le wizard, la fonction écrivait bien dans MA3, mais tout
-// son retour (« envoi… », succès, collision, échec) atterrissait dans
-// #shcutsEtat, un élément de l'onglet Touches invisible depuis Paramètres. Le
-// bouton du wizard semblait ne rien faire alors que l'appel avait eu lieu.
+// depuis le carton « Raccourcis clavier » de la Mise en route
+// (#mrShcutsBtn/#mrShcutsEtat, voir _mrEnvoyerRaccourcis(), ui/parametres.js).
+// 🐛 Avant : ces ids étaient EN DUR — appelée depuis Paramètres, la fonction
+// écrivait bien dans MA3, mais tout son retour (« envoi… », succès, collision,
+// échec) atterrissait dans #shcutsEtat, un élément de l'onglet Touches
+// invisible depuis Paramètres.
 async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
   const z = document.getElementById(txtId);
   const b = document.getElementById(btnId);
@@ -237,7 +288,6 @@ async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
   // Assign mis sur Ctrl+Alt+F, déjà attribué à SelectFixtures.
   if ((d.collisions || []).length) {
     z.innerHTML = tHtml("ui.touches.rac.collision_msg", {
-      n: d.collisions.length,
       // brut() : la liste est du HTML déjà construit (et échappé) par tHtml.
       liste: brut(d.collisions.map(c => tHtml("ui.touches.rac.collision_item", {
         touche: c.touche, frappe: c.frappe,
@@ -251,7 +301,6 @@ async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
   // fichier pendant que MA3 gardait l'ancienne valeur.
   if ((d.non_applique || []).length) {
     z.innerHTML = tHtml("ui.touches.rac.non_applique_msg", {
-      n: d.non_applique.length,
       liste: brut(d.non_applique.slice(0, 6).map(x =>
         tHtml("ui.touches.rac.non_applique_item",
               { touche: x.touche, dans_ma3: x.dans_ma3, voulu: x.voulu })
@@ -264,9 +313,8 @@ async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
     // avec la sonde on PROUVE, sans elle on ne fait que relire le fichier que
     // l'app a écrit elle-même. Ne jamais présenter le second comme le premier.
     z.innerHTML = d.sonde
-      ? tHtml("ui.touches.rac.confirme_sonde", { confirmes: d.confirmes })
+      ? tHtml("ui.touches.rac.confirme_sonde")
       : tHtml("ui.touches.rac.rien_a_envoyer", {
-          geres: d.geres, intacts: d.intacts,
           osc_suffix: brut((d.osc && d.osc !== "ok")
             ? tHtml("ui.touches.rac.osc_muet_suffix") : ""),
         });
@@ -275,7 +323,6 @@ async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
     z.innerHTML = tHtml("ui.touches.rac.desactivee");
   } else {
     z.innerHTML = tHtml("ui.touches.rac.ecarts_msg", {
-      n: d.ecarts.length,
       liste: brut(d.ecarts.slice(0, 6).map(e => tHtml("ui.touches.rac.ecart_item",
         { touche: e.touche, ma3: e.ma3 || "—", app: e.app })).join(", ")),
       suite: d.ecarts.length > 6 ? "…" : "",
@@ -307,10 +354,9 @@ async function shcutsEnvoyer(btnId = "btnShcuts", txtId = "shcutsEtat") {
     z.innerHTML = t("ui.touches.rac.rien_a_faire") + z.innerHTML;
     return;
   }
-  const n = (r.commandes || []).length;
   const muet = r.etat && r.etat.osc && r.etat.osc !== "ok";
   if (muet) {
-    z.innerHTML = tHtml("ui.touches.rac.envoi_muet", { n }) + z.innerHTML;
+    z.innerHTML = tHtml("ui.touches.rac.envoi_muet") + z.innerHTML;
     return;
   }
   // ⚠️ On attend que la SONDE confirme dans MA3 plutôt que d'annoncer un
@@ -330,21 +376,20 @@ async function shcutsEnvoyer(btnId = "btnShcuts", txtId = "shcutsEtat") {
       if (!d.sonde) continue;
       refuse = (d.non_applique || []).length > 0;
       if (d.a_jour) {
-        z.innerHTML = tHtml("ui.touches.rac.applique_verifie",
-                            { n, confirmes: d.confirmes });
+        z.innerHTML = tHtml("ui.touches.rac.applique_verifie");
         return;
       }
     }
   } finally { b.disabled = false; }
   await shcutsRafraichir(btnId, txtId);
   if (refuse) return;      // le ⛔ « MA3 n'a pas appliqué » est déjà peint
-  z.innerHTML = tHtml("ui.touches.rac.non_verifie", { n }) + z.innerHTML;
+  z.innerHTML = tHtml("ui.touches.rac.non_verifie") + z.innerHTML;
 }
 
 // Formate l'horodate (epoch, secondes) du dernier ENVOI réussi de
 // shcuts_envoyer() en « à l'instant / il y a X / jamais envoyés ». Partagé
-// entre #shcutsHorodate (onglet Touches, ci-dessous) et #shcutsEtapeEtat
-// (étape « Envoie les raccourcis » de l'assistant, ui/parametres.js) : UN
+// entre #shcutsHorodate (onglet Touches, ci-dessous) et le carton « Raccourcis
+// clavier » de la Mise en route (ui/parametres.js) : UN
 // SEUL calcul, deux affichages — ils ne doivent jamais pouvoir diverger.
 function formatHorodateRelatif(epoch) {
   if (!epoch) return t("ui.touches.rac.horodate_jamais");

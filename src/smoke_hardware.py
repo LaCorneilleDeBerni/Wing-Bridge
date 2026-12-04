@@ -111,6 +111,27 @@ def test_poll_pkt(wb, wi):
             etapes.append("bloque alors qu'aucun fichier n'est injecté")
         wing_etat_materiel._marquer_firmware_envoye()      # ne doit pas lever
         wing_etat_materiel.effacer_etat_materiel()
+        # Le drapeau « USBPcap posé par nous » partage ce fichier : il doit
+        # survivre à l'horodatage d'un envoi, à une coupure et à un init réussi
+        # (sinon le bouton de secours et le nettoyage différé sont perdus), et
+        # le fichier doit disparaître quand le drapeau est faux.
+        wing_etat_materiel.ETAT_FICHIER = Path(tempfile.mkdtemp()) / "hw2.json"
+        wing_etat_materiel.ETAT_FICHIER.write_text(
+            json.dumps({"usbpcap_installe_par_nous": True}))
+        wing_etat_materiel._marquer_firmware_envoye()
+        d2 = json.loads(wing_etat_materiel.ETAT_FICHIER.read_text())
+        if d2.get("usbpcap_installe_par_nous") is not True:
+            etapes.append("l'horodatage d'un envoi efface le drapeau USBPcap")
+        wing_etat_materiel.effacer_etat_materiel()
+        if not wing_etat_materiel._drapeau_usbpcap_par_nous():
+            etapes.append("une coupure / un init réussi efface le drapeau USBPcap")
+        if wing_etat_materiel._firmware_envoye_recemment():
+            etapes.append("le drapeau USBPcap garde un blocage périmé")
+        wing_etat_materiel.ETAT_FICHIER.write_text(
+            json.dumps({"usbpcap_installe_par_nous": False}))
+        wing_etat_materiel.effacer_etat_materiel()
+        if wing_etat_materiel.ETAT_FICHIER.exists():
+            etapes.append("le fichier survit alors que le drapeau est faux")
         if etapes:
             echec("l'anti-martèlement persistant se comporte mal",
                   " ; ".join(etapes))
@@ -435,12 +456,287 @@ def test_boutons_honnetes(ui):
         # ── f) la pastille « Wing USB » ne dit pas « ne peut pas démarrer »
         #       à une wing qui tourne ───────────────────────────────────────
         _pastille_firmware_honnete()
+
+        # ── g) apprentissage / configuration guidée lancé(e) bridge actif :
+        #       le bridge repart à la fin (voir _reprise_apres_guide) ─────────
+        _reprise_apres_guide(ui)
+
+        # ── h) « Mode apprentissage » et « Configuration guidée » s'excluent :
+        #       un seul à la fois, le même bouton démarre ET arrête ───────────
+        _exclusion_apprentissage_guide()
     except Exception as e:
         echec("le contrôle des boutons a levé une exception",
               f"{type(e).__name__}: {e}")
     finally:
         ui.log = vrai_log
         etat.E.STATE.update(sauve)
+
+
+def _reprise_apres_guide(ui):
+    """(g) Le bridge repart après un apprentissage lancé bridge actif.
+
+    Demande de l'auteur : bridge actif, on lance une configuration guidée
+    (mode « learn »), à la fin le bridge doit être actif de nouveau, pas
+    « inactif ». Mécanisme : `resume_mode` (le même que la reprise après un
+    arrachage). Cas vérifiés, un par un :
+      1. bridge actif + learn + fin (idle)      -> bridge actif ;
+      2. bridge inactif + learn + fin           -> reste inactif ;
+      3. option décochée                        -> comportement d'avant (idle) ;
+      4. wing absente à la fin                  -> pas de reprise ;
+      5. arrachage PENDANT le learn (vraie boucle USB) -> resume_mode effacé,
+         donc aucune reprise fantôme au rebranchement ;
+      6. l'option se règle par /api/reprise_bridge et décocher désarme.
+    """
+    import threading as _th
+    cles = ("wing", "mode", "connecting", "resume_mode", "want_connected")
+    sauve = {k: etat.E.STATE.get(k) for k in cles}
+    option_avant = etat.E.SETTINGS.get("reprise_bridge_apres_guide", True)
+    save_avant, log_avant = ui.save_settings, ui.log
+    ui.save_settings = lambda: True      # ne pas écrire le vrai settings.json
+    ui.log = lambda *a, **k: None
+    echecs = []
+
+    def fin_de_guide(mode_initial, option=True, wing_a_la_fin=True):
+        """Pose l'état, lance learn, termine par idle ; rend le mode final."""
+        etat.E.SETTINGS["reprise_bridge_apres_guide"] = option
+        etat.E.STATE.update(wing=True, mode=mode_initial, resume_mode=None)
+        _poster(ui, "/api/mode", {"mode": "learn"})
+        if etat.E.STATE["mode"] != "learn":
+            return "learn_refuse"
+        etat.E.STATE["wing"] = wing_a_la_fin
+        _poster(ui, "/api/mode", {"mode": "idle"})
+        return etat.E.STATE["mode"]
+
+    try:
+        cas = [
+            ("1. bridge actif + learn + fin", dict(mode_initial="bridge"), "bridge"),
+            ("2. bridge inactif + learn + fin", dict(mode_initial="idle"), "idle"),
+            ("3. option décochée", dict(mode_initial="bridge", option=False), "idle"),
+            ("4. wing absente à la fin", dict(mode_initial="bridge",
+                                              wing_a_la_fin=False), "idle"),
+        ]
+        for nom, args, attendu in cas:
+            obtenu = fin_de_guide(**args)
+            if obtenu != attendu:
+                echecs.append(f"{nom} : attendu {attendu!r}, obtenu {obtenu!r}")
+        # Cas 4 : la fin sans wing ne doit pas laisser un resume_mode armé
+        # qui relancerait le bridge au rebranchement.
+        if etat.E.STATE["resume_mode"] == "bridge":
+            echecs.append("4. wing absente : resume_mode resté « bridge » "
+                          "(reprise fantôme au rebranchement)")
+
+        # 6. réglage : le POST pose et persiste, décocher en plein learn désarme.
+        etat.E.SETTINGS["reprise_bridge_apres_guide"] = True
+        etat.E.STATE.update(wing=True, mode="bridge", resume_mode=None)
+        _poster(ui, "/api/mode", {"mode": "learn"})
+        if etat.E.STATE["resume_mode"] != "bridge":
+            echecs.append("6. learn lancé bridge actif : la reprise n'est pas armée")
+        _poster(ui, "/api/reprise_bridge", {"actif": False})
+        if (etat.E.SETTINGS["reprise_bridge_apres_guide"] is not False
+                or etat.E.STATE["resume_mode"] is not None):
+            echecs.append("6. décocher l'option ne la pose pas / ne désarme pas")
+        _poster(ui, "/api/mode", {"mode": "idle"})
+        if etat.E.STATE["mode"] != "idle":
+            echecs.append("6. option décochée en plein learn : la fin devrait "
+                          "rester « idle »")
+
+        # 5. arrachage PENDANT le learn : vraie boucle USB, doublures.
+        etat.E.SETTINGS["reprise_bridge_apres_guide"] = True
+        etat.E.STATE.update(wing=True, mode="bridge", resume_mode=None,
+                            want_connected=True, connecting=False)
+        _poster(ui, "/api/mode", {"mode": "learn"})
+        armee = etat.E.STATE["resume_mode"] == "bridge"
+        sauv = {"cycle": ui.cycle_dmx, "absente": ui.wing_init.wing_absente,
+                "connect": ui.connect_wing, "dev": etat.E.DEV[0],
+                "interval": etat.E.AUTO["interval"], "ledma3": etat.E.LED["ma3"]}
+        tours = {"n": 0}
+
+        def faux_cycle(dev):
+            tours["n"] += 1
+            if tours["n"] == 3:
+                raise ui.WingUnplugged()
+            if tours["n"] > 12:
+                ui.USB_ARRET.set()
+            return b"\x00" * 96
+
+        def faux_connect(force=False, quiet=False):
+            ui.USB_ARRET.set()         # pas de rebranchement : on s'arrête là
+
+        try:
+            ui.cycle_dmx = faux_cycle
+            ui.wing_init.wing_absente = lambda: False
+            ui.connect_wing = faux_connect
+            etat.E.AUTO["interval"] = 0.0
+            etat.E.LED["ma3"] = False
+            etat.E.DEV[0] = object()
+            ui.USB_ARRET.clear(); ui.USB_SORTIE.clear()
+            fil = _th.Thread(target=ui.usb_loop, daemon=True)
+            fil.start()
+            fil.join(timeout=20)
+        finally:
+            ui.USB_ARRET.set()
+            time.sleep(0.05)
+            ui.cycle_dmx = sauv["cycle"]; ui.wing_init.wing_absente = sauv["absente"]
+            ui.connect_wing = sauv["connect"]; etat.E.DEV[0] = sauv["dev"]
+            etat.E.AUTO["interval"] = sauv["interval"]; etat.E.LED["ma3"] = sauv["ledma3"]
+            ui.USB_ARRET.clear(); ui.USB_SORTIE.clear()
+        if not armee or tours["n"] < 3:
+            echecs.append("5. scénario non concluant (reprise non armée ou "
+                          f"boucle non exécutée : {tours['n']} tour(s))")
+        elif etat.E.STATE["resume_mode"] == "bridge":
+            echecs.append("5. arrachage PENDANT le learn : resume_mode reste "
+                          "« bridge » — le bridge repartirait seul au rebranchement")
+    finally:
+        ui.save_settings, ui.log = save_avant, log_avant
+        etat.E.SETTINGS["reprise_bridge_apres_guide"] = option_avant
+        etat.E.STATE.update(sauve)
+    if echecs:
+        for e in echecs:
+            echec("reprise du bridge après configuration guidée", e)
+    else:
+        ok("reprise du bridge après un apprentissage : bridge actif -> repart ; "
+           "inactif -> reste inactif ; option décochée, wing absente ou arrachage "
+           "-> jamais de reprise")
+
+
+def _exclusion_apprentissage_guide():
+    """(h) Apprentissage et configuration guidée : jamais les deux à la fois.
+
+    Constat de l'auteur (test réel, build #255) : on pouvait allumer l'un
+    quand l'autre tournait, et éteindre l'un avec l'autre. Règle : un seul
+    mode ; le bouton du mode en cours devient SON PROPRE bouton d'arrêt ;
+    l'autre est grisé. La décision vit dans `etatBoutonsApprentissage`
+    (ui/touches.js), fonction pure EXÉCUTÉE ici dans node avec les quatre
+    combinaisons (repos / apprentissage simple / assistant / les deux, cas
+    d'un F5 pendant un assistant). Audit de source (commentaires retirés) :
+    `toggleLearn` et `assistantDemarrer` ont leur garde, poll() passe par la
+    même fonction, et le bouton de l'assistant appelle `assistantBasculer`.
+    """
+    import subprocess
+    js = (HERE / "ui" / "touches.js").read_text(encoding="utf-8")
+    html = (HERE / "wing_ui.html").read_text(encoding="utf-8")
+    poll_js = (HERE / "ui" / "bridge.js").read_text(encoding="utf-8")
+
+    def corps(src, nom):
+        m = re.search(r"^(?:async )?function " + nom + r"\(.*?^\}", src, re.S | re.M)
+        return re.sub(r"//[^\n]*", "", m.group(0)) if m else None
+
+    defauts = []
+    f_etat = re.search(r"^function etatBoutonsApprentissage\(.*?^\}", js, re.S | re.M)
+    if not f_etat:
+        echec("(h) etatBoutonsApprentissage introuvable dans ui/touches.js")
+        return
+    tl, ad = corps(js, "toggleLearn"), corps(js, "assistantDemarrer")
+    if not tl or "if (assistant.actif) return" not in tl:
+        defauts.append("toggleLearn n'a plus sa garde « assistant actif » : "
+                       "l'apprentissage s'éteindrait pendant la configuration guidée")
+    if not ad or 'currentMode === "learn"' not in ad.split("await")[0]:
+        defauts.append("assistantDemarrer n'a plus sa garde « apprentissage "
+                       "en cours » : on pourrait lancer les deux modes")
+    if "appliquerBoutonsApprentissage();" not in (corps(poll_js, "poll") or ""):
+        defauts.append("poll() ne passe plus par appliquerBoutonsApprentissage")
+    # Page rechargée pendant un apprentissage : l'onglet Touches doit s'ouvrir
+    # (constat de l'auteur, 16/11/2026) — le serveur est resté en « learn ».
+    corps_poll = corps(poll_js, "poll") or ""
+    # ⚠️ `s.mode === "learn"` apparaît AUSSI ailleurs dans poll() : on exige
+    # donc la SÉQUENCE (condition → ouverture de l'onglet), pas la présence
+    # séparée des morceaux (une réinjection est passée verte avec l'ancienne
+    # version de ce test).
+    import re as _re
+    if not (_re.search(r's\.mode === "learn"\)\s*\{\s*const b = document\.querySelector\('
+                       r'\'nav button\[data-tab="touches"\]\'\)', corps_poll)
+            and "ongletInitialVerifie" in corps_poll):
+        defauts.append("poll() n'ouvre plus l'onglet Touches quand la page se "
+                       "recharge pendant un apprentissage")
+    # Onglet Touches : plus de pavé d'introduction (il décrivait l'ancien
+    # fonctionnement de l'app) ; chaque mode a son « ? » qui déplie un résumé,
+    # replié par défaut (demande de l'auteur, 16/11/2026).
+    if 'data-i18n-html="ui.touches.intro"' in html:
+        defauts.append("le pavé d'introduction de l'onglet Touches est revenu")
+    # Les deux « ? » réutilisent le système d'aide du projet (bouton
+    # `.aide` + fenêtre `aide()` + rubriques de ui/aides.js) : pas de panneau
+    # maison en double. test_aides_completes vérifie classement et textes.
+    for sujet in ("modeApprentissage", "modeGuide"):
+        if f"onclick=\"aide('{sujet}')\"" not in html:
+            defauts.append(f"le « ? » de la rubrique {sujet} a disparu du balisage")
+    if "btn-aide" in html or "aide-mode" in html or "basculerAideMode" in js:
+        defauts.append("un panneau d'aide maison (btn-aide / aide-mode / "
+                       "basculerAideMode) est revenu en double du système d'aide")
+    # Pas d'infobulle de survol sur UN seul des deux boutons (constat de
+    # l'auteur : « ça explique un mode mais pas l'autre ») : l'explication vit
+    # dans le « ? ».
+    # Aucun lien bleu souligné dans l'app : « Repli manuel » est un <details>
+    # (style details.help), plus un lien — l'ancien <a id="fwManuelLien"> ne
+    # doit pas revenir (constat de l'auteur, 16/11/2026).
+    if "fwManuelLien" in html:
+        defauts.append("le lien « Repli manuel » (#fwManuelLien) est revenu : "
+                       "le repli est un <details>, pas un lien bleu souligné")
+    for bid in ("learnBtn", "btnAssistant"):
+        m_b = re.search(r'<button[^>]*id="' + bid + r'"[^>]*>', html)
+        if not m_b or " title=" in m_b.group(0) or "data-i18n-title" in m_b.group(0):
+            defauts.append(f"le bouton {bid} a une infobulle de survol (ou a disparu) : "
+                           "l'explication des modes vit dans le « ? »")
+    if html.count('class="rangee-mode"') < 2:
+        defauts.append("les deux boutons de mode ne partagent plus le même gabarit "
+                       "(rangee-mode) : tailles et alignement différeraient")
+    if 'id="btnAssistant" onclick="assistantBasculer()"' not in html:
+        defauts.append("le bouton de l'assistant n'appelle plus assistantBasculer "
+                       "(il ne serait plus son propre bouton d'arrêt)")
+    if "data-i18n-dynamic" not in re.search(r'<button[^>]*id="btnAssistant"[^>]*>', html, re.S).group(0):
+        defauts.append("btnAssistant n'est plus data-i18n-dynamic : un changement "
+                       "de langue écraserait son libellé d'arrêt")
+
+    node = None
+    for cand in ("node", "/opt/homebrew/bin/node", "/usr/local/bin/node"):
+        try:
+            subprocess.run([cand, "--version"], capture_output=True, timeout=5)
+            node = cand
+            break
+        except Exception:
+            continue
+    if not node:
+        note("(h) node introuvable — fonction pure non exécutée (audit statique seul)")
+    else:
+        script = (f_etat.group(0) + "\nconst R = [];"
+                  "\nfor (const mode of ['idle','bridge','learn'])"
+                  " for (const a of [false, true])"
+                  " R.push({mode, a, e: etatBoutonsApprentissage(mode, a)});"
+                  "\nprocess.stdout.write(JSON.stringify(R));")
+        r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+        if r.returncode != 0:
+            echec("(h) etatBoutonsApprentissage a planté dans node", r.stderr[:300])
+            return
+        fr = json.loads((HERE / "locales" / "fr.json").read_text(encoding="utf-8"))
+        en = json.loads((HERE / "locales" / "en.json").read_text(encoding="utf-8"))
+        for c in json.loads(r.stdout):
+            mode, a, e = c["mode"], c["a"], c["e"]
+            nom = f"mode={mode}, assistant={'actif' if a else 'arrêté'}"
+            learn_actif = mode == "learn" and not a
+            if (a or learn_actif) and not (e["learn"]["desactive"] or e["assistant"]["desactive"]):
+                defauts.append(f"{nom} : un mode tourne et les deux boutons sont actifs")
+            if a and not e["learn"]["desactive"]:
+                defauts.append(f"{nom} : l'apprentissage n'est pas grisé pendant l'assistant")
+            if learn_actif and not e["assistant"]["desactive"]:
+                defauts.append(f"{nom} : l'assistant n'est pas grisé pendant l'apprentissage")
+            if a and e["assistant"]["libelleCle"] != "ui.touches.bouton.guidee_arret":
+                defauts.append(f"{nom} : le bouton de l'assistant n'est pas l'arrêt")
+            if learn_actif and e["learn"]["libelleCle"] != "ui.touches.bouton.apprentissage_arret":
+                defauts.append(f"{nom} : le bouton d'apprentissage n'est pas l'arrêt")
+            if not a and not learn_actif and (
+                    e["learn"]["desactive"] or e["assistant"]["desactive"]
+                    or e["learn"]["libelleCle"] != "ui.touches.bouton.apprentissage"
+                    or e["assistant"]["libelleCle"] != "ui.touches.bouton.guidee"):
+                defauts.append(f"{nom} : au repos, libellés d'origine et boutons actifs attendus")
+            for cle in (e["learn"]["libelleCle"], e["assistant"]["libelleCle"]):
+                for lang, cat in (("fr", fr), ("en", en)):
+                    if cle not in cat:
+                        defauts.append(f"{cle} absente de {lang}.json")
+    if defauts:
+        echec("(h) exclusion apprentissage / configuration guidée", "\n".join(sorted(set(defauts))[:6]))
+    else:
+        ok("(h) apprentissage / configuration guidée : jamais les deux à la fois "
+           "(6 combinaisons exécutées dans node), le bouton du mode en cours est "
+           "son propre arrêt, gardes de toggleLearn et assistantDemarrer présentes")
 
 
 # Ce qu'une pastille/bannière « firmware absent » n'a PAS le droit de dire à

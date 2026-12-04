@@ -338,8 +338,11 @@ def test_firmware_capture():
                "en cours, arrêt propre demandé sinon")
 
     _controle_messages_capture(fwc)
+    _controle_usbpcap_ambigu(fwc)
+    _controle_fin_wing_reprise(fwc)
     _controle_assistant_cartons(fwc, wing_handler)
     _controle_chantier_f(fwc)
+    _controle_mise_en_route()
 
 
 def _controle_assistant_cartons(fwc, wing_handler):
@@ -540,8 +543,13 @@ def _controle_assistant_cartons(fwc, wing_handler):
     js = (HERE / "ui" / "parametres.js").read_text(encoding="utf-8")
     m_actif = _re.search(r"^function fwSuivantActif\(cap\) \{.*?^\}", js, _re.S | _re.M)
     m_etat = _re.search(r"^function fwEtatCarton\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
-    if not m_actif or not m_etat:
-        echec("(4) fwSuivantActif / fwEtatCarton introuvables dans ui/parametres.js")
+    m_spin = _re.search(r"^function fwSpinnerCarton\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
+    m_vert = _re.search(r"^function fwCartonVertAttente\(cap\) \{.*?^\}", js, _re.S | _re.M)
+    m_aff = _re.search(r"^function fwEtatCartonAffiche\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
+    m_neutre = _re.search(r"^function fwConsigneNeutre\(i, cap\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_actif or not m_etat or not m_spin or not m_vert or not m_aff or not m_neutre:
+        echec("(4) fwSuivantActif / fwEtatCarton / fwSpinnerCarton / fwCartonVertAttente / "
+              "fwEtatCartonAffiche / fwConsigneNeutre introuvables dans ui/parametres.js")
         return
     if "btn.disabled = !fwSuivantActif(cap)" not in js:
         echec("(4) le bouton « Suivant » n'est pas piloté par fwSuivantActif",
@@ -564,10 +572,34 @@ def _controle_assistant_cartons(fwc, wing_handler):
         "automatique": {"actif": True,  "attente_utilisateur": False, "suivant_possible": True},
         "fini":        {"actif": False, "attente_utilisateur": True,  "suivant_possible": True},
     }
-    script = (m_actif.group(0) + "\n" + m_etat.group(0) + "\nconst E = " + json.dumps(etats)
+    script = (m_actif.group(0) + "\n" + m_etat.group(0) + "\n" + m_spin.group(0) + "\n"
+              + m_vert.group(0) + "\n" + m_aff.group(0) + "\n" + m_neutre.group(0) + "\nconst E = " + json.dumps(etats)
               + ";\nconst R = {}; for (const k in E) R[k] = fwSuivantActif(E[k]);"
               "\nR.nul = fwSuivantActif(null);"
+              # Icône d'attente : carton 6 en cours (partie automatique / attente de clic /
+              # échec, actif=false), puis un autre carton, un carton à venir, puis null.
+              "\nR.spin = {auto: fwSpinnerCarton(6, {actif: true, phase: 6, attente_utilisateur: false}),"
+              " clic: fwSpinnerCarton(6, {actif: true, phase: 6, attente_utilisateur: true}),"
+              " echec: fwSpinnerCarton(6, {actif: false, phase: 6, ok: false, attente_utilisateur: false}),"
+              " autre: fwSpinnerCarton(5, {actif: true, phase: 6, attente_utilisateur: false}),"
+              " a_venir: fwSpinnerCarton(7, {actif: true, phase: 6, attente_utilisateur: false}),"
+              " nul: fwSpinnerCarton(6, null)};"
               "\nR.cartons = [1,2,3,4,5,6,7].map(i => fwEtatCarton(i, {phase: 6, interrompu_au: 3}));"
+              # 03/12/2026 : carton VERT qui attend le clic (carton 3, phase 3) -> libellé
+              # « fait » (pas « en cours ») et consigne neutre ; carton non vert ou partie
+              # automatique -> « en cours » et consigne du serveur ; carton suivant -> à venir.
+              "\nconst VERT = {actif: true, phase: 3, attente_utilisateur: true, suivant_possible: true};"
+              "\nconst ROUGE = {actif: true, phase: 3, attente_utilisateur: true, suivant_possible: false};"
+              "\nconst AUTO = {actif: true, phase: 3, attente_utilisateur: false, suivant_possible: false};"
+              "\nR.vert_attente = {aff: fwEtatCartonAffiche(3, VERT), neutre: fwConsigneNeutre(3, VERT),"
+              " suivant: fwEtatCartonAffiche(4, VERT), neutre_suivant: fwConsigneNeutre(4, VERT),"
+              " precedent: fwEtatCartonAffiche(2, VERT), brut: fwEtatCarton(3, VERT)};"
+              "\nR.pas_vert = {rouge: [fwEtatCartonAffiche(3, ROUGE), fwConsigneNeutre(3, ROUGE)],"
+              " auto: [fwEtatCartonAffiche(3, AUTO), fwConsigneNeutre(3, AUTO)]};"
+              # Capture terminée avec succès : phase 7, actif=false, ok=true -> tout « fait ».
+              "\nconst FINI = {actif: false, ok: true, phase: 7, phase_total: 7, attente_utilisateur: false, suivant_possible: false};"
+              "\nR.fini_ok = [1,2,3,4,5,6,7].map(i => fwEtatCartonAffiche(i, FINI));"
+              "\nR.fini_echec = [1,2,3,4,5,6,7].map(i => fwEtatCarton(i, {actif: false, ok: false, phase: 3}));"
               "\nprocess.stdout.write(JSON.stringify(R));")
     r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
     if r.returncode != 0:
@@ -583,9 +615,55 @@ def _controle_assistant_cartons(fwc, wing_handler):
     elif res.get("cartons") != attendu_cartons:
         echec("(4) fwEtatCarton se trompe (phase 6, interrompu au 3)",
               f"{res.get('cartons')!r} ≠ {attendu_cartons!r}")
+    elif res.get("vert_attente") != {"aff": "fait", "neutre": True, "suivant": "a_venir",
+                                     "neutre_suivant": False, "precedent": "fait", "brut": "en_cours"}:
+        echec("(4) carton VERT en attente du clic : libellé « fait » (pas « en cours ») et "
+              "consigne neutre attendus ; le carton suivant reste « à venir » jusqu'au clic",
+              repr(res.get("vert_attente")))
+    elif res.get("pas_vert") != {"rouge": ["en_cours", False], "auto": ["en_cours", False]}:
+        echec("(4) carton NON vert (détection rouge, partie automatique) : doit rester « en cours » "
+              "avec la consigne du serveur", repr(res.get("pas_vert")))
+    elif res.get("fini_ok") != ["fait"] * 7:
+        echec("(4) capture terminée avec SUCCÈS : les 7 cartons doivent être « fait » (le carton 7 "
+              "restait « en cours »)", repr(res.get("fini_ok")))
+    elif res.get("fini_echec") != ["fait", "fait", "en_cours", "a_venir", "a_venir", "a_venir", "a_venir"]:
+        echec("(4) capture terminée en ÉCHEC : le carton où elle a échoué doit rester repérable",
+              repr(res.get("fini_echec")))
+    elif res.get("spin") != {"auto": True, "clic": False, "echec": False, "autre": False,
+                             "a_venir": False, "nul": False}:
+        echec("(4) icône d'attente : visible seulement sur le carton EN COURS pendant une partie "
+              "AUTOMATIQUE (pas en attente de clic, ni après échec, ni sur un autre carton)",
+              repr(res.get("spin")))
     else:
+        ok("(4) carton vert en attente du clic : « fait » + consigne neutre ; capture réussie : "
+           "7 cartons « fait » (node)")
         ok("(4) interface : « Suivant » actif sur suivant_possible seulement (4 états + nul, "
-           "exécutés dans node) ; cartons fait / sauté / en cours / à venir cohérents")
+           "exécutés dans node) ; cartons fait / sauté / en cours / à venir cohérents ; "
+           "icône d'attente sur la seule partie automatique du carton en cours")
+    if "fwEtatCartonAffiche(i, cap)" not in js or "fwConsigneNeutre(i, cap)" not in js \
+            or "ui.param.fw.carton.consigne_prete" not in js:
+        echec("(4) _fwCaptureCartons n'emploie plus fwEtatCartonAffiche / fwConsigneNeutre "
+              "(libellé « fait » et consigne neutre du carton vert)")
+    # Audit de source de l'icône d'attente : posée à côté du texte d'état du carton,
+    # sobre (aucune couleur vive en dur), sans animation si « moins de mouvement ».
+    html_s = (HERE / "wing_ui.html").read_text(encoding="utf-8")
+    m_css = _re.search(r"\.fwSpinner \{[^}]*\}", html_s)
+    pb_s = []
+    if not m_css or "animation: fwTourne" not in m_css.group(0):
+        pb_s.append("règle CSS .fwSpinner (animation fwTourne) absente")
+    elif _re.search(r"#[0-9a-fA-F]{3,8}\b|rgb", m_css.group(0)):
+        pb_s.append("la roue d'attente porte une couleur en dur : seulement les variables du thème")
+    if not _re.search(r"@media \(prefers-reduced-motion: reduce\) \{ \.fwSpinner \{ animation: none; \} \}", html_s):
+        pb_s.append("pas de @media (prefers-reduced-motion: reduce) qui coupe l'animation")
+    if "@keyframes fwTourne" not in html_s:
+        pb_s.append("@keyframes fwTourne absent")
+    if "if (fwSpinnerCarton(i, cap))" not in js or 'roue.className = "fwSpinner"' not in js:
+        pb_s.append("_fwCaptureCartons ne pose plus la roue d'attente (fwSpinnerCarton)")
+    if pb_s:
+        echec("(4) icône d'attente : " + " ; ".join(pb_s))
+    else:
+        ok("(4) icône d'attente : CSS sobre (variables du thème), coupée sous prefers-reduced-motion, "
+           "posée par _fwCaptureCartons")
 
 
 def _controle_chantier_f(fwc):
@@ -597,7 +675,7 @@ def _controle_chantier_f(fwc):
       (b) le panneau se FERME dès que actif=false sans échec à montrer
           (succès, annulation) ; modal seulement pendant la capture ; le bouton
           « Capturer » disparaît pendant ;
-      (c) l'import manuel n'est masqué QUE si s.capture est non null ;
+      (c) un seul bloc « Repli manuel », dernier de la carte, avec les deux imports ;
       (d) une annulation voulue a sa clé de journal, distincte de l'échec ;
       (e) « firmware manquant » renvoie vers « Capturer » si s.capture non null,
           vers l'import sinon — et toutes les clés existent en fr ET en en.
@@ -640,7 +718,7 @@ def _controle_chantier_f(fwc):
             break
         except Exception:
             continue
-    m_aff = _re.search(r"^function fwAffichageCapture\(cap, manuelDeplie\) \{.*?^\}", js, _re.S | _re.M)
+    m_aff = _re.search(r"^function fwAffichageCapture\(cap, configure\) \{.*?^\}", js, _re.S | _re.M)
     m_cles = _re.search(r"^function clesFirmwareManquant\(s\) \{.*?^\}", jsb, _re.S | _re.M)
     if not m_aff or not m_cles:
         echec("(5) fwAffichageCapture / clesFirmwareManquant introuvables")
@@ -657,9 +735,12 @@ const cas = {
   neuf:    {actif: false, phase: 0, ok: null},
 };
 const R = {};
-for (const k in cas) R[k] = fwAffichageCapture(cas[k], false);
-R.nul = fwAffichageCapture(null, false);
-R.deplie = fwAffichageCapture(cas.neuf, true);
+for (const k in cas) R[k] = fwAffichageCapture(cas[k]);
+R.nul = fwAffichageCapture(null);
+R.cfg_ok = fwAffichageCapture(cas.neuf, true);
+R.cfg_ko = fwAffichageCapture(cas.neuf, false);
+R.cfg_sans = fwAffichageCapture(cas.neuf);
+R.cfg_nul = fwAffichageCapture(null, true);
 const fw = {configure: false};
 R.cles = {
   win_sans: clesFirmwareManquant({firmware: fw, wing: false, capture: {}}),
@@ -682,15 +763,69 @@ process.stdout.write(JSON.stringify(R));""")
     else:
         ok("(5b) panneau modal pendant la capture seulement ; fermé après succès/annulation, "
            "gardé (non modal) après échec ; « Capturer » masqué pendant (node)")
-    if R["nul"]["manuel"] is not True or R["nul"]["lienManuel"] is not False:
-        echec("(5c) s.capture null (macOS/Linux) : l'import manuel DOIT rester affiché", repr(R["nul"]))
-    elif R["neuf"]["manuel"] is not False or R["neuf"]["lienManuel"] is not True \
-            or R["deplie"]["manuel"] is not True:
-        echec("(5c) s.capture non null : import manuel masqué par défaut, dépliable par le lien",
-              repr((R["neuf"], R["deplie"])))
+    # (c) repli manuel : UN bloc repliable, DERNIER de la carte Firmware, qui
+    # contient le bouton de capture et les deux imports ; le bouton de capture
+    # n'est visible que si la capture intégrée existe (s.capture non null).
+    carte = html[html.index('id="firmwareCard"'):html.index("<!-- ═══ Zone de désinstallation")]
+    m_rep = _re.search(r'<details class="help" id="hFirmware"[^>]*>.*?</details>', carte, _re.S)
+    defauts_c = []
+    if not m_rep:
+        defauts_c.append("le bloc <details id=\"hFirmware\"> (repli manuel) est introuvable")
     else:
-        ok("(5c) import manuel : masqué par défaut si s.capture non null (dépliable), "
-           "affiché si null (node)")
+        rep_ = m_rep.group(0)
+        apres = carte[m_rep.end():]
+        if _re.sub(r"\s", "", _re.sub(r"<!--.*?-->", "", apres, flags=_re.S)) != "</div>":
+            defauts_c.append("le repli manuel n'est pas le DERNIER élément de la carte Firmware")
+        if " open" in m_rep.group(0).split(">")[0]:
+            defauts_c.append("le repli manuel doit être fermé par défaut")
+        for besoin in ('onclick="fwImportCapture()"',):
+            if besoin not in rep_:
+                defauts_c.append(f"{besoin} n'est plus dans le repli manuel")
+        if 'id="fwCaptureBtn"' in rep_:
+            defauts_c.append("le bouton de capture est entré dans le repli : il doit rester dans #fwCaptureBloc")
+        if carte.count('onclick="fwImportCapture()"') != 1:
+            defauts_c.append("le bouton d'import .pcapng existe en double dans la carte")
+        if 'fwImportBin()' in carte:
+            defauts_c.append("le bouton « Importer un firmware (.bin) » est revenu dans la carte : "
+                             "l'import .bin passe par la Mise en route")
+        m_bloc = _re.search(r'<div id="fwCaptureBloc".*?<div id="fwCaptureConfirm"', carte, _re.S)
+        if not m_bloc or 'id="fwCaptureBtn"' not in m_bloc.group(0):
+            defauts_c.append("#fwCaptureBtn n'est plus en tête de #fwCaptureBloc")
+    if "fwManuel" in html or "fwManuel" in js or "manuel_lien" in html or "manuel_lien" in fr or "manuel_lien" in en:
+        defauts_c.append("l'ancien mécanisme (lien « Repli manuel », classe .fwManuel) est revenu")
+    if R["nul"]["capturer"] is not False or R["nul"]["bloc"] is not False:
+        defauts_c.append(f"s.capture null (macOS/Linux) : bouton de capture masqué attendu {R['nul']!r}")
+    if R["neuf"]["capturer"] is not True or R["actif"]["capturer"] is not False:
+        defauts_c.append(f"s.capture non null : bouton de capture visible hors capture, masqué pendant {R['neuf']!r}")
+    # (5c) bouton « Capturer » : PRINCIPAL seulement tant que le firmware est
+    # absent ; secondaire (visible, sans `primary`) une fois en place, pour ne
+    # pas faire concurrence à « Mise en route ».
+    if R["cfg_ko"]["principal"] is not True or R["cfg_sans"]["principal"] is not True \
+            or R["cfg_ko"]["capturer"] is not True:
+        defauts_c.append(f"firmware absent : « Capturer » doit rester le bouton principal {R['cfg_ko']!r}")
+    if R["cfg_ok"]["principal"] is not False or R["cfg_ok"]["capturer"] is not True:
+        defauts_c.append(f"firmware en place : « Capturer » doit être visible mais secondaire {R['cfg_ok']!r}")
+    if R["actif"]["principal"] is not False or R["cfg_nul"]["principal"] is not False:
+        defauts_c.append("« Capturer » principal alors qu'il est masqué (capture active / s.capture null)")
+    if 'classList.toggle("primary", aff.principal)' not in js or "_fwConfigure = configure" not in js \
+            or "fwAffichageCapture(cap, _fwConfigure)" not in js:
+        defauts_c.append("majFirmware/majCapture ne propagent plus « firmware en place » au bouton de capture")
+    # Carte Firmware : paragraphe d'en-tête COURT (le détail est derrière le « ? »).
+    if "aide('firmware')" not in carte:
+        defauts_c.append("le « ? » de la carte Firmware (aide('firmware')) a disparu")
+    for lang, cat in (("fr", fr), ("en", en)):
+        if len(cat.get("ui.param.fw.txt", "")) > 190 or "Mac" in cat.get("ui.param.fw.txt", ""):
+            defauts_c.append(f"ui.param.fw.txt ({lang}) est redevenu long : le détail va dans aide.firmware.*")
+        for suf in ("titre", "court", "html"):
+            if f"aide.firmware.{suf}" not in cat:
+                defauts_c.append(f"aide.firmware.{suf} absente de {lang}.json")
+    if defauts_c:
+        echec("(5c) repli manuel : " + " ; ".join(defauts_c))
+    else:
+        ok("(5c) repli manuel : <details> fermé, DERNIER de la carte, contenant les deux imports ; "
+           "capture restée dans #fwCaptureBloc, visible seulement si s.capture non null ; "
+           "« Capturer » principal seulement firmware absent, secondaire une fois en place ; "
+           "en-tête de carte court + « ? » (node)")
     c = R["cles"]
     attendu = {
         "win_sans": ("ui.sante.wing.fw_manque_capture", "ui.bridge.fw_banniere.txt_capture"),
@@ -707,8 +842,610 @@ process.stdout.write(JSON.stringify(R));""")
             or 'cap ? "ui.param.fw.aucun_capture"' not in js:
         echec("(5e) message « Aucun firmware » : variante capture absente")
     else:
-        ok("(5e) « firmware non configuré » : renvoie vers « Capturer » si s.capture non null, "
-           "vers l'import sinon (4 cas dans node, clés fr + en)")
+        # Journal du moteur (journal.init.fw_non_configure) : le chemin principal est
+        # « Paramètres → Mise en route » ; capture et import ne viennent qu'en REPLI.
+        # Le libellé cité est celui du bouton réel (ui.mr.ouvrir), jamais recopié.
+        pj = []
+        for lang, cat in (("fr", fr), ("en", en)):
+            mr = cat.get("ui.mr.ouvrir", "?")
+            # Les trois messages du journal qui renvoient l'utilisateur vers le firmware,
+            # et le bouton du bandeau : même vocabulaire, jamais l'ancien libellé.
+            for cle in ("journal.init.fw_non_configure", "journal.init.bootloader_fw_absent",
+                        "journal.init.fw_empreinte", "ui.bridge.fw_banniere.bouton"):
+                txt = cat.get(cle, "")
+                if mr not in txt:
+                    pj.append(f"{lang} : {cle} ne renvoie pas vers « {mr} » (Mise en route)")
+                elif cle.startswith("journal.") and "import" in txt.lower() \
+                        and txt.lower().index("import") < txt.index(mr):
+                    pj.append(f"{lang} : {cle} cite l'import AVANT la Mise en route (chemin principal)")
+                if "Configurer le firmware" in txt or "Configure the firmware" in txt:
+                    pj.append(f"{lang} : {cle} : l'ancien libellé « Configurer le firmware » est revenu")
+        html_src = html
+        if 'data-i18n="ui.bridge.fw_banniere.bouton">' + fr.get("ui.bridge.fw_banniere.bouton", "?") + "</button>" not in html_src:
+            pj.append("wing_ui.html : le bouton du bandeau diffère de fr.json")
+        if "Configurer le firmware" in html_src:
+            pj.append("wing_ui.html : l'ancien libellé « Configurer le firmware » est revenu")
+        if pj:
+            echec("(5e) journal « firmware non configuré » périmé", " ; ".join(pj))
+        else:
+            ok("(5e) « firmware non configuré » : renvoie vers « Capturer » si s.capture non null, "
+               "vers l'import sinon (4 cas dans node, clés fr + en) ; le journal du moteur renvoie "
+               "vers « Mise en route », capture/import en repli")
+
+
+def _controle_mise_en_route():
+    """Chantier 3a (16/11/2026) : l'assistant de mise en route unique.
+
+    Promesses, chacune vue ROUGE par réinjection (rapport du chantier 3a) :
+      (a) cartonsMiseEnRoute, exécutée dans node sur firmware présent/absent ×
+          Windows/autre × OSC ok/ko × plugin ok/ko : les 4 cartons sont
+          TOUJOURS là (aucune étape sautée), dans l'ordre, la pastille est
+          cohérente avec la détection, « Suivant » n'est actif qu'au vert (ou à
+          l'orange de la vérification) ;
+      (b) le carton Firmware propose la capture sous Windows et l'import
+          (.bin / .pcapng) ailleurs, jamais l'inverse ;
+      (c) audit de source : l'assistant réutilise fwImportBin, fwImportCapture,
+          fwCaptureAmorcer, pluginInstaller, configGuideeDemarrer ; aucun
+          auto-skip (pas d'avance sans clic « Suivant ») ;
+      (d) toutes les clés du carton existent en fr ET en en ;
+      (g) passage 2a : les cartons Raccourcis clavier et Sauvegarde / Démarrage
+          — pastille = détection réelle (shcuts_horodate + Accessibilité de
+          Wing Keyboard ; s.mode === "bridge"), jamais verts sans elle, et leurs
+          actions réemploient shcutsEnvoyer / sauvegarderConfigWizard /
+          allerDemarrerBridge.
+    """
+    import json
+    import re as _re
+    import subprocess
+    js = (HERE / "ui" / "parametres.js").read_text(encoding="utf-8")
+    fr = json.loads((HERE / "locales" / "fr.json").read_text(encoding="utf-8"))
+    en = json.loads((HERE / "locales" / "en.json").read_text(encoding="utf-8"))
+    # (e) La fenêtre doit être VISIBLE : aucun ancêtre de #mrModal / #mrFond ne
+    # doit être masqué en permanence (display:none). Constat de l'auteur
+    # (16/11/2026, build #263) : placée dans #fwCaptureBloc (masqué hors
+    # capture), elle s'ouvrait invisible — « il ne se passe rien ». Les
+    # contrôles sur la logique pure ne pouvaient pas le voir.
+    from html.parser import HTMLParser
+    class _Anc(HTMLParser):
+        VOIDS = {"br", "img", "input", "hr", "meta", "link"}
+        def __init__(self):
+            super().__init__(); self.pile = []; self.cachees = {}
+        def handle_starttag(self, tag, attrs):
+            if tag in self.VOIDS:
+                return
+            a = dict(attrs)
+            self.pile.append((tag, a.get("id"), (a.get("style") or "").replace(" ", "")))
+            if a.get("id") in ("mrModal", "mrFond"):
+                self.cachees[a["id"]] = [i for (_t, i, st) in self.pile[:-1]
+                                         if "display:none" in st]
+        def handle_endtag(self, tag):
+            if tag in self.VOIDS:
+                return
+            for k in range(len(self.pile) - 1, -1, -1):
+                if self.pile[k][0] == tag:
+                    del self.pile[k:]
+                    break
+    _anc = _Anc()
+    _anc.feed((HERE / "wing_ui.html").read_text(encoding="utf-8"))
+    for _id in ("mrModal", "mrFond"):
+        if _id not in _anc.cachees:
+            echec(f"(6e) #{_id} introuvable dans wing_ui.html")
+        elif _anc.cachees[_id]:
+            echec(f"(6e) #{_id} est dans un conteneur masqué ({_anc.cachees[_id]}) : "
+                  "la fenêtre de mise en route s'ouvrirait invisible")
+    noms = ("_oscConfigOk", "detectionsMiseEnRoute", "plateformeMiseEnRoute",
+            "cartonsMiseEnRoute", "mrSuivantActif")
+    morceaux = []
+    for nom in noms:
+        m = _re.search(r"^function " + nom + r"\(.*?^\}", js, _re.S | _re.M)
+        if not m:
+            echec(f"(6) {nom} introuvable dans ui/parametres.js")
+            return
+        morceaux.append(m.group(0))
+    node = None
+    for cand in ("node", "/opt/homebrew/bin/node", "/usr/local/bin/node"):
+        try:
+            subprocess.run([cand, "--version"], capture_output=True, timeout=5)
+            node = cand
+            break
+        except Exception:
+            continue
+    if not node:
+        note("(6) node introuvable — cartonsMiseEnRoute non exécutée")
+        return
+    script = "\n".join(morceaux) + """
+const ma3 = (ok) => ({actif: ok, entree: true, port_attendu: 8000,
+                      configs: [{port: 8000, recoit: true, rec_cmd: true}]});
+const R = [];
+for (const fw of [false, true]) for (const win of [false, true])
+for (const osc of [false, true]) for (const plug of [false, true, "arrete"])
+for (const verif of ["rouge", "passee", "faite"])
+for (const envoye of [false, true])
+for (const acces of ["ok", "ko", "windows", "absent"])
+for (const bridge of [false, true])
+for (const dirty of [false, true]) {
+  const s = {firmware: {configure: fw}, capture: win ? {actif: false} : null,
+             osc: {reachable: osc ? "ok" : "off", ma3: osc && plug === true ? ma3(true) : null},
+             sonde: {present: !!plug, actif: plug === true},
+             shcuts_horodate: envoye ? 1700000000 : null,
+             console: {enabled: acces !== "absent", trusted: acces === "ok" || acces === "windows",
+                       windows: acces === "windows"},
+             mode: bridge ? "bridge" : "idle", dirty: dirty};
+  const c = cartonsMiseEnRoute(s, plateformeMiseEnRoute(s),
+    {verifFaite: verif === "faite", verifPassee: verif === "passee"});
+  R.push({fw, win, osc, plug: plug === true, arret: plug === "arrete", verif, envoye, acces, bridge, dirty, plateforme: plateformeMiseEnRoute(s),
+          cartons: c, suivants: c.map(mrSuivantActif)});
+}
+process.stdout.write(JSON.stringify(R));
+"""
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        echec("(6) cartonsMiseEnRoute a planté dans node", r.stderr[:300])
+        return
+    cas = json.loads(r.stdout)
+    attendu_ids = ["firmware", "osc", "plugin", "verification", "raccourcis", "sauvegarde", "demarrage", "fin"]
+    cles = set()
+    for c in cas:
+        etiq = {k: c[k] for k in ("fw", "win", "osc", "plug", "verif", "envoye", "acces", "bridge")}
+        ids = [x["id"] for x in c["cartons"]]
+        if ids != attendu_ids:
+            echec("(6a) une étape manque ou change d'ordre dans la liste", f"{etiq} → {ids}")
+            return
+        fw, osc, plug, verif, rac, sauv, dem, fin = c["cartons"]
+        # (6g) Raccourcis : vert SEULEMENT si envoyés ET Accessibilité accordée
+        # (ou Windows) ; Démarrage : vert SEULEMENT si le bridge tourne.
+        rac_ok = c["envoye"] and c["acces"] in ("ok", "windows")
+        if (rac["pastille"] == "vert") != rac_ok:
+            echec("(6g) carton Raccourcis : pastille incohérente avec la détection "
+                  "(envoi + Accessibilité)", f"{etiq} → {rac['pastille']}")
+            return
+        if sauv["pastille"] != ("orange" if c["dirty"] else "vert"):
+            echec("(6g) carton Sauvegarde : pastille incohérente avec s.dirty "
+                  "(vert = rien à enregistrer)", f"{etiq} dirty={c['dirty']} → {sauv['pastille']}")
+            return
+        if fin["pastille"] != "vert" or fin["actions"] or not c["suivants"][-1]:
+            echec("(6g) carton final « Bonne utilisation » : doit être vert, sans action", f"{etiq} {fin}")
+            return
+        if (dem["pastille"] == "vert") != c["bridge"] or c["suivants"][-2] != c["bridge"]:
+            echec("(6g) carton Démarrage : pastille incohérente avec l'état du bridge",
+                  f"{etiq} → {dem['pastille']}")
+            return
+        if [a["id"] for a in rac["actions"]] != ["envoyer_raccourcis"] or rac.get("note") != "ui.mr.rac.shcuts" \
+                or rac.get("aideSujet") not in ("raccourcis", "accessibilite"):
+            echec("(6g) carton Raccourcis : action d'envoi, note ShCuts ou « ? » manquants", f"{etiq} {rac}")
+            return
+        cles.add(rac["note"])
+        if [a["id"] for a in dem["actions"]] != ([] if c["bridge"] else ["demarrer"]):
+            echec("(6g) carton Démarrage : actions Sauvegarder / Démarrer incohérentes", f"{etiq} {dem}")
+            return
+        for x, sv in zip(c["cartons"], c["suivants"]):
+            cles.add(x["texte"])
+            cles.update(a["cle"] for a in x["actions"])
+            # (6f) Carton Plugin : le champ de l'emplacement + l'avertissement
+            # Overwrite / Merge / Cancel accompagnent « Installer le plugin »,
+            # et lui seul (jamais sur « Relancer », jamais au vert).
+            if x["id"] == "plugin":
+                if c["arret"] and c["osc"] and x["texte"] != "ui.mr.plugin.rouge_arrete" and x["pastille"] != "vert":
+                    echec("(6f) plugin posé mais muet (OSC prêt) : le carton doit dire « installé mais ne répond pas »", f"{etiq} {x}")
+                    return
+                if x["texte"] == "ui.mr.plugin.rouge_arrete" \
+                        and [a["id"] for a in x["actions"]] != ["relancer_plugin", "installer_plugin"]:
+                    echec("(6f) carton Plugin « installé mais muet » : doit proposer Relancer ET "
+                          "Réinstaller (la case peut manquer dans le pool d'un autre show)", f"{x}")
+                    return
+                installe = any(a["id"] == "installer_plugin" for a in x["actions"])
+                if installe != (x.get("champ") == "plugin_slot"):
+                    echec("(6f) carton Plugin : champ d'emplacement absent avec "
+                          "« Installer le plugin » (ou présent sans lui)", f"{etiq} {x}")
+                    return
+                if installe:
+                    cles.add(x.get("note", ""))
+                    avert = fr.get(x.get("note"), "") + en.get(x.get("note"), "")
+                    if not all(m in fr.get(x.get("note"), "") and m in en.get(x.get("note"), "")
+                               for m in ("Overwrite", "Merge", "Cancel")):
+                        echec("(6f) l'avertissement du carton Plugin ne cite pas "
+                              "Overwrite, Merge et Cancel (fr + en)", avert[:200])
+                        return
+                    if x.get("aide") != "pluginSlot":
+                        echec("(6f) carton Plugin : pas de « ? » vers la rubrique pluginSlot", f"{x}")
+                        return
+            if sv != (x["pastille"] in ("vert", "orange")):
+                echec("(6a) « Suivant » incohérent avec la pastille", f"{etiq} {x['id']}")
+                return
+            if x["pastille"] == "rouge" and not x["actions"] and x["id"] in ("firmware", "verification", "raccourcis", "demarrage"):
+                echec("(6a) carton rouge sans action pour le faire", f"{etiq} {x['id']}")
+                return
+            if x["pastille"] == "orange" and x["id"] not in ("verification", "sauvegarde"):
+                echec("(6a) orange ailleurs qu'à la vérification", f"{etiq} {x['id']}")
+                return
+        if (fw["pastille"] == "vert") != c["fw"] or (osc["pastille"] == "vert") != c["osc"] \
+                or (plug["pastille"] == "vert") != c["plug"]:
+            echec("(6a) pastille incohérente avec la détection", f"{etiq}")
+            return
+        if verif["pastille"] != {"rouge": "rouge", "passee": "orange", "faite": "vert"}[c["verif"]]:
+            echec("(6a) pastille de vérification incohérente", f"{etiq} → {verif['pastille']}")
+            return
+        acts = [a["id"] for a in fw["actions"]]
+        if c["plateforme"] != ("windows" if c["win"] else "autre"):
+            echec("(6b) plateforme mal déduite de s.capture", f"{etiq}")
+            return
+        if not c["fw"]:
+            attendu = ["capturer"] if c["win"] else ["import_bin", "import_capture"]
+            if acts != attendu:
+                echec("(6b) le carton Firmware propose la mauvaise action "
+                      "(capture sous Windows, import ailleurs)", f"{etiq} → {acts}")
+                return
+    manquantes = sorted(k for k in cles if k not in fr or k not in en)
+    manquantes += sorted(f"ui.mr.{i}.titre" for i in attendu_ids
+                         if f"ui.mr.{i}.titre" not in fr or f"ui.mr.{i}.titre" not in en)
+    if manquantes:
+        echec("(6d) clés de l'assistant de mise en route absentes en fr/en", ", ".join(manquantes))
+        return
+    ok(f"(6a) cartonsMiseEnRoute ({len(cas)} combinaisons dans node) : 8 cartons toujours "
+       "listés, pastille = détection, « Suivant » au vert (ou orange de la vérification) seulement")
+    ok("(6b) carton Firmware : capture sous Windows, import .bin / .pcapng ailleurs")
+    ok("(6g) cartons Raccourcis (envoi + Accessibilité) et Démarrage (bridge qui tourne) : "
+       "vert seulement si la détection le dit, note ShCuts « non vérifiable » et « ? » présents")
+    ok("(6d) toutes les clés de l'assistant existent en fr et en en")
+
+    # (f) audit de source du champ d'emplacement dans le carton Plugin : rendu
+    # AVANT la barre de boutons, réutilise savePluginSlot (donc /api/plugin_slot,
+    # validation et repli serveur), « ? » ouvrant la rubrique, libellé et
+    # avertissement lus au catalogue ; la rubrique d'aide existe fr + en.
+    i_champ = js.find('c.champ === "plugin_slot"')
+    i_barre = js.find("if (c.actions.length) {", i_champ)
+    corps_champ = js[i_champ:i_barre] if i_champ >= 0 and i_barre > i_champ else ""
+    pb = []
+    if not corps_champ:
+        pb.append("le rendu du champ d'emplacement est absent, ou après la barre de boutons")
+    else:
+        for motif in ('id = "mrSlotInput"', 'savePluginSlot(champ.value, "mrMsg")',
+                      "aide(c.aide)", 'className = "aide"', "ui.mr.plugin.slot_label",
+                      "t(c.note)"):
+            if motif not in corps_champ:
+                pb.append(f"{motif!r} manque dans le champ d'emplacement")
+    if '"/api/plugin_slot"' not in js:
+        pb.append("/api/plugin_slot n'est plus appelé par ui/parametres.js")
+    if 'ui.mr.plugin.slot_label' not in fr or 'ui.mr.plugin.slot_label' not in en:
+        pb.append("ui.mr.plugin.slot_label absent de fr/en")
+    for sujet_cle in ("aide.pluginSlot.titre", "aide.pluginSlot.court", "aide.pluginSlot.html"):
+        if sujet_cle not in fr or sujet_cle not in en:
+            pb.append(f"{sujet_cle} absent de fr/en")
+    if '"ui.nav.parametres", ["pluginSlot", "firmware"]' not in (HERE / "ui" / "aides.js").read_text(encoding="utf-8"):
+        pb.append("pluginSlot n'est pas classée sous ui.nav.parametres (AIDES_PAR_ONGLET)")
+    if pb:
+        echec("(6f) champ d'emplacement du carton Plugin : " + " ; ".join(pb))
+        return
+    ok("(6f) carton Plugin : champ d'emplacement + « ? » + avertissement Overwrite / "
+       "Merge / Cancel (fr + en) avant « Installer le plugin », via savePluginSlot "
+       "(/api/plugin_slot), emplacement enregistré avant l'installation")
+
+    # (c) audit de source : réemploi, aucun auto-skip
+    m_rendu = _re.search(r"^function assistantMiseEnRouteSuivant\(\) \{.*?^\}", js, _re.S | _re.M)
+    m_act = _re.search(r"^function _mrAction\(id\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_rendu or not m_act:
+        echec("(6c) assistantMiseEnRouteSuivant / _mrAction introuvables")
+        return
+    m_inst = _re.search(r"^async function _mrInstallerPlugin\(\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_inst or "pluginInstaller(" not in m_inst.group(0) \
+            or "savePluginSlot(" not in m_inst.group(0) \
+            or m_inst.group(0).find("savePluginSlot(") > m_inst.group(0).find("pluginInstaller("):
+        echec("(6f) _mrInstallerPlugin doit enregistrer l'emplacement (savePluginSlot) "
+              "AVANT d'appeler pluginInstaller")
+        return
+    m_env = _re.search(r"^async function _mrEnvoyerRaccourcis\(\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_env or 'shcutsEnvoyer("mrShcutsBtn", "mrShcutsEtat")' not in m_env.group(0):
+        echec("(6g) _mrEnvoyerRaccourcis doit appeler shcutsEnvoyer (même envoi que le bouton de l'onglet Touches)")
+        return
+    m_dem = _re.search(r"^async function _mrDemarrer\(\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_dem or "toggleBridge()" not in m_dem.group(0):
+        echec("(6g) _mrDemarrer() introuvable ou ne démarre pas le bridge (toggleBridge)")
+        return
+    if "assistantMiseEnRouteFermer" in m_dem.group(0) or "click()" in m_dem.group(0) or 'data-tab' in m_dem.group(0):
+        echec("(6g) _mrDemarrer() ferme la fenêtre ou change d'onglet : le carton doit passer "
+              "au vert sur place avant le carton « Bonne utilisation »")
+        return
+    m_suiv = _re.search(r"^function assistantMiseEnRouteSuivant\(\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_suiv or 'nav button[data-tab="bridge"]' not in m_suiv.group(0) \
+            or m_suiv.group(0).index("assistantMiseEnRouteFermer") > m_suiv.group(0).index('data-tab="bridge"'):
+        echec("(6g) « Terminer » (dernier carton) doit fermer la fenêtre puis ouvrir l'onglet Bridge")
+        return
+    # (6h) Le texte d'aide « Suivant s'active… » disparaît sur le DERNIER carton
+    # (le bouton s'y appelle « Terminer ») et reste sur les autres.
+    m_aide_s = _re.search(r"^function mrAideSuivantVisible\(i, total\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_aide_s:
+        echec("(6h) mrAideSuivantVisible introuvable")
+        return
+    r_h = subprocess.run([node, "-e", m_aide_s.group(0) + """
+const R = {tous: [0,1,2,3,4,5,6,7].map(i => mrAideSuivantVisible(i, 8)), un_seul: mrAideSuivantVisible(0, 1)};
+process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, timeout=20)
+    if r_h.returncode != 0:
+        echec("(6h) mrAideSuivantVisible a planté dans node", r_h.stderr[:300])
+        return
+    R_h = json.loads(r_h.stdout)
+    if R_h["tous"] != [True] * 7 + [False] or R_h["un_seul"] is not False:
+        echec("(6h) le texte d'aide « Suivant » doit être visible sauf sur le dernier carton", repr(R_h))
+        return
+    if 'id="mrAideSuivant"' not in (HERE / "wing_ui.html").read_text(encoding="utf-8") \
+            or "mrAideSuivantVisible(_mr.i, cartons.length)" not in js \
+            or 'getElementById("mrAideSuivant")' not in js:
+        echec("(6h) le texte d'aide « Suivant » (#mrAideSuivant) n'est plus piloté par le carton courant")
+        return
+    ok("(6h) dernier carton (« Terminer ») : le texte « Suivant s'active… » est masqué, "
+       "visible sur les 7 autres (node)")
+    # (6i) Mise en route ouverte JUSTE APRÈS une capture réussie (03/12/2026) : départ
+    # au premier carton NON vert (jamais « Firmware » déjà vert), sinon le dernier ;
+    # ouverture normale : carton 1 ; bandeau de transition masqué à la fermeture.
+    m_dep = _re.search(r"^function mrIndexDepart\(cartons, apresCapture\) \{.*?^\}", js, _re.S | _re.M)
+    m_ouv = _re.search(r"^function assistantMiseEnRouteOuvrir\(i, apresCapture\) \{.*?^\}", js, _re.S | _re.M)
+    m_fer = _re.search(r"^function assistantMiseEnRouteFermer\(\) \{.*?^\}", js, _re.S | _re.M)
+    if not m_dep or not m_ouv or not m_fer:
+        echec("(6i) mrIndexDepart / assistantMiseEnRouteOuvrir(i, apresCapture) / Fermer introuvables")
+        return
+    r_i = subprocess.run([node, "-e", m_dep.group(0) + """
+const V = {pastille: "vert"}, R_ = {pastille: "rouge"}, O = {pastille: "orange"};
+const R = {
+  fw_vert: mrIndexDepart([V, R_, R_, R_, R_, O, R_, V], true),
+  normal: mrIndexDepart([V, R_, R_, R_, R_, O, R_, V], false),
+  fw_rouge: mrIndexDepart([R_, V, V, V, V, V, V, V], true),
+  orange: mrIndexDepart([V, V, V, V, V, O, V, V], true),
+  tout_vert: mrIndexDepart([V, V, V, V, V, V, V, V], true),
+  vide: mrIndexDepart([], true)};
+process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, timeout=20)
+    if r_i.returncode != 0:
+        echec("(6i) mrIndexDepart a planté dans node", r_i.stderr[:300])
+        return
+    R_i = json.loads(r_i.stdout)
+    if R_i != {"fw_vert": 1, "normal": 0, "fw_rouge": 0, "orange": 5, "tout_vert": 7, "vide": 0}:
+        echec("(6i) carton de départ après capture : premier NON vert (sinon le dernier), "
+              "carton 1 hors capture", repr(R_i))
+        return
+    html_i = (HERE / "wing_ui.html").read_text(encoding="utf-8")
+    pb_i = []
+    if "mrIndexDepart(_mrCartons(), true)" not in m_ouv.group(0):
+        pb_i.append("assistantMiseEnRouteOuvrir n'emploie plus mrIndexDepart après capture")
+    if "assistantMiseEnRouteOuvrir(0, true)" not in js:
+        pb_i.append("majCapture n'ouvre plus la Mise en route en mode « après capture »")
+    if 'id="mrBandeau"' not in html_i or 'data-i18n="ui.mr.bandeau_apres_capture"' not in html_i:
+        pb_i.append("#mrBandeau absent de wing_ui.html")
+    if '_mr.apresCapture = false' not in m_fer.group(0) or 'getElementById("mrBandeau")' not in m_fer.group(0):
+        pb_i.append("la fermeture ne masque plus le bandeau de transition")
+    if "(_mr.ouvert && _mr.apresCapture)" not in js:
+        pb_i.append("le rendu n'affiche plus le bandeau seulement après une capture")
+    for lg, cat in (("fr", fr), ("en", en)):
+        for cle in ("ui.mr.bandeau_apres_capture", "ui.param.fw.carton.consigne_prete"):
+            if not cat.get(cle):
+                pb_i.append(f"clé {cle} absente en {lg}")
+    if fr.get("ui.mr.bandeau_apres_capture") and fr["ui.mr.bandeau_apres_capture"] not in html_i:
+        pb_i.append("le texte de repli de #mrBandeau diffère de fr.json")
+    if pb_i:
+        echec("(6i) transition capture -> Mise en route : " + " ; ".join(pb_i))
+        return
+    ok("(6i) Mise en route après une capture réussie : départ au premier carton non vert (node), "
+       "bandeau de transition masqué à la fermeture, clés fr/en présentes")
+    for _id in ("mrShcutsEtat", "mrShcutsBtn"):
+        if f'id="{_id}"' not in (HERE / "wing_ui.html").read_text(encoding="utf-8"):
+            echec(f"(6g) #{_id} absent de wing_ui.html (message / bouton fixes de l'envoi)")
+            return
+    manque = [f for f in ("fwImportBin(", "fwImportCapture(", "fwCaptureAmorcer(",
+                          "_mrInstallerPlugin(", "configGuideeDemarrer(", "fwExport(",
+                          "_mrEnvoyerRaccourcis(", 'sauvegarderConfigWizard("mrMsg")',
+                          "_mrDemarrer(")
+              if f not in m_act.group(0)]
+    if manque:
+        echec("(6c) l'assistant ne réutilise pas les fonctions existantes", ", ".join(manque))
+    elif "mrSuivantActif(" not in m_rendu.group(0):
+        echec("(6c) « Suivant » de l'assistant n'est pas gardé par mrSuivantActif")
+    elif "disabled = !mrSuivantActif(" not in js:
+        echec("(6c) le bouton « Suivant » n'est pas piloté par mrSuivantActif")
+    elif _re.search(r"_mr\.i\+\+", js) and len(_re.findall(r"_mr\.i\+\+", js)) != 1:
+        echec("(6c) l'assistant avance à plusieurs endroits (auto-skip possible)")
+    else:
+        ok("(6c) assistant : réemploi de fwImportBin / fwImportCapture / fwCaptureAmorcer / "
+           "pluginInstaller / configGuideeDemarrer ; avance seulement par « Suivant » (gardé)")
+
+
+def _controle_fin_wing_reprise(fwc):
+    """Fin de capture « wing pas reprise » : l'avertissement et les pastilles
+    rouges doivent disparaître dès que la wing est connectée (Asus, 03/12/2026 :
+    ils restaient affichés alors que la wing l'était depuis un moment)."""
+    base = {"actif": False, "ok": True, "annule": False, "phase": 7,
+            "etape": "AVERTISSEMENT", "note": "AVERTISSEMENT",
+            "pastilles": [{"cle": "connectee", "etat": "rouge", "texte": "x"}],
+            "fin_wing_pas_reprise": {"o": 34624, "chemin": "C:/f.bin", "note": None}}
+    defauts = []
+    r = fwc.promouvoir_fin_wing_reprise(dict(base), True)
+    if "AVERTISSEMENT" in r["etape"] or r["note"] is not None:
+        defauts.append("wing connectée : l'avertissement reste")
+    if any(p["etat"] != "vert" for p in r["pastilles"]) or len(r["pastilles"]) != 2:
+        defauts.append("wing connectée : pastilles pas toutes vertes")
+    if "34624" not in r["etape"]:
+        defauts.append("la fin normale n'indique pas la taille du firmware")
+    if fwc.promouvoir_fin_wing_reprise(dict(base), False) != base:
+        defauts.append("wing absente : l'état est modifié à tort")
+    for ch, v in (("actif", True), ("ok", False), ("annule", True)):
+        d = dict(base); d[ch] = v
+        if fwc.promouvoir_fin_wing_reprise(d, True) != d:
+            defauts.append(f"état « {ch}={v} » promu à tort")
+    d = dict(base); d["fin_wing_pas_reprise"] = None
+    if fwc.promouvoir_fin_wing_reprise(d, True) != d:
+        defauts.append("sans fin « wing pas reprise », l'état est modifié")
+    if base["etape"] != "AVERTISSEMENT":
+        defauts.append("la fonction modifie son entrée")
+    # Durable : la wing se débranche de nouveau → la fin reste promue.
+    st = dict(base)
+    fwc.appliquer_promotion_fin_wing_reprise(st, True)
+    r2 = fwc.appliquer_promotion_fin_wing_reprise(st, False)
+    if "AVERTISSEMENT" in r2["etape"] or r2["fin_wing_pas_reprise"] is not None:
+        defauts.append("la promotion retombe quand la wing se débranche")
+    st2 = dict(base)
+    fwc.appliquer_promotion_fin_wing_reprise(st2, False)
+    if st2 != base:
+        defauts.append("wing absente : l'état partagé est modifié")
+    # Interface : message de fin sans doublon, et mis à jour à la promotion.
+    js = (Path(HERE) / "ui" / "parametres.js").read_text(encoding="utf-8")
+    if "function _fwTexteFinCapture" not in js or "indexOf(note) >= 0" not in js:
+        defauts.append("le message de fin peut afficher l'avertissement deux fois")
+    if "_fwResultatFin !== null" not in js or js.count("_fwResultatFin = null") < 2:
+        defauts.append("le message de fin ne suit pas la promotion (ou écrase un autre message)")
+    src = (Path(HERE) / "wing_statut.py").read_text(encoding="utf-8")
+    if "appliquer_promotion_fin_wing_reprise" not in src:
+        defauts.append("wing_statut.py n'applique pas la promotion")
+    if defauts:
+        echec("fin de capture « wing pas reprise » : état final périmé",
+              " ; ".join(defauts))
+    else:
+        ok("fin « wing pas reprise » : promue en fin normale dès que la wing "
+           "est connectée, intacte sinon")
+
+
+def _controle_usbpcap_ambigu(fwc):
+    """USBPcap installé AILLEURS ou à moitié retiré : on ne l'écrase jamais.
+
+    Règle de l'auteur : l'app ne retire ni n'écrase un USBPcap qui n'est pas le
+    sien. Avant, seule l'existence de USBPcapCMD.exe sous Program Files
+    comptait : un USBPcap posé ailleurs (Wireshark, dossier perso), ou dont
+    l'exe manquait alors que le service/pilote existait, était « absent » →
+    l'installeur /S passait par-dessus puis NOTRE désinstallation le retirait.
+      (a) table de cas de `calculer_etat_usbpcap` (sources injectées) ;
+      (b) `usbpcap_present()` ne dit vrai que pour « présent » ;
+      (c) la capture refuse AVANT toute élévation/installeur (ordre dans
+          capturer_firmware et dans le .ps1), DeleteFlag=1 gardant son
+          message dédié ; (d) messages fr/en en parité.
+    ⚠️ PAS DE WINDOWS ICI : (c) lit le code, rien n'a tourné sous PowerShell.
+    Réinjection (03/12/2026) : ancienne détection exe seule, refus retiré,
+    refus placé après l'installeur → ROUGE (voir docs/WINDOWS.md).
+    """
+    import inspect
+    import json
+    import re as _re
+    PF, PF86, SR = r"C:\Program Files", r"C:\Program Files (x86)", r"C:\Windows"
+    K_SVC = fwc._CLE_SERVICE
+    K_CLS = fwc._CLE_CLASSE_USB
+    K_UN, K_UN86 = fwc._CLES_UNINSTALL
+
+    def etat(fichiers=(), registre=None):
+        reg = registre or {}
+        fich = {f.lower() for f in fichiers}
+        return fwc.calculer_etat_usbpcap(
+            [PF, PF86, None], lambda c, v: reg.get((c, v)),
+            lambda c: c.lower() in fich, SR)
+
+    exe = r"\USBPcap\USBPcapCMD.exe"
+    cas = [
+        ("rien", etat(), "absent", None),
+        ("exe standard", etat([PF + exe]), "present", PF + r"\USBPcap"),
+        ("exe x86", etat([PF86 + exe]), "present", PF86 + r"\USBPcap"),
+        ("exe via Uninstall InstallLocation",
+         etat([r"D:\Outils\USBPcap\USBPcapCMD.exe"],
+              {(K_UN, "InstallLocation"): r"D:\Outils\USBPcap"}),
+         "present", r"D:\Outils\USBPcap"),
+        ("exe via UninstallString entre guillemets (Wow6432Node)",
+         etat([r"E:\W\USBPcap\USBPcapCMD.exe"],
+              {(K_UN86, "UninstallString"): '"E:\\W\\USBPcap\\Uninstall.exe" /S'}),
+         "present", r"E:\W\USBPcap"),
+        ("service seul", etat(registre={(K_SVC, None): True}), "ambigu", None),
+        ("pilote seul", etat([SR + r"\System32\drivers\USBPcap.sys"]), "ambigu", None),
+        ("UpperFilters seul",
+         etat(registre={(K_CLS, "UpperFilters"): ["PartMgr", "USBPcap"]}), "ambigu", None),
+        ("entrée Uninstall seule sans exe",
+         etat(registre={(K_UN, None): True}), "ambigu", None),
+        ("Uninstall qui pointe un dossier vide",
+         etat(registre={(K_UN, None): True, (K_UN, "InstallLocation"): r"D:\vide"}),
+         "ambigu", None),
+        ("UpperFilters sans USBPcap", etat(registre={(K_CLS, "UpperFilters"): ["PartMgr"]}),
+         "absent", None),
+    ]
+    faux = [f"{n} → {e['etat']}/{e['dossier']} (attendu {att}/{dos})"
+            for n, e, att, dos in cas if (e["etat"], e["dossier"]) != (att, dos)]
+    df = etat(registre={(K_SVC, None): True, (K_SVC, "DeleteFlag"): 1})
+    if faux:
+        echec("calculer_etat_usbpcap se trompe", " ; ".join(faux))
+    elif not (df["etat"] == "ambigu" and df["suppression_en_attente"]) \
+            or cas[5][1]["suppression_en_attente"]:
+        echec("DeleteFlag=1 n'est pas distingué du service ambigu simple", repr(df))
+    elif cas[5][1]["indices"] != ["service"] or cas[6][1]["indices"] != ["pilote"]:
+        echec("indices ambigus mal nommés", repr([c[1]["indices"] for c in cas]))
+    else:
+        ok(f"état d'USBPcap : {len(cas)} cas (absent, exe standard/x86/Uninstall, "
+           "service, pilote, UpperFilters, Uninstall seul) → bon état ; "
+           "DeleteFlag=1 distinct")
+
+    # (b) usbpcap_present() compatible : vrai seulement pour « présent ».
+    orig = fwc.etat_usbpcap
+    try:
+        res = {}
+        for etat_nom in ("absent", "present", "ambigu"):
+            fwc.etat_usbpcap = lambda e=etat_nom: {"etat": e, "dossier": None,
+                                                   "indices": [], "suppression_en_attente": False}
+            res[etat_nom] = fwc.usbpcap_present()
+    finally:
+        fwc.etat_usbpcap = orig
+    if res != {"absent": False, "present": True, "ambigu": False}:
+        echec("usbpcap_present() n'est pas vrai SEULEMENT pour « présent »", repr(res))
+    elif fwc.etat_usbpcap()["etat"] != "absent" and not sys.platform.startswith("win"):
+        echec("hors Windows, etat_usbpcap() n'est pas neutre")
+    else:
+        ok("usbpcap_present() : vrai seulement pour « présent » ; neutre hors Windows")
+
+    # (c) refus AVANT élévation/installeur : ordre dans le code.
+    src = inspect.getsource(fwc.capturer_firmware)
+    i_etat = src.find("etat_usbpcap()")
+    i_refus = src.find('_echec(_L("firmware.echec.usbpcap_ambigu"')
+    i_excl = src.find('CAPTURE_STATE["usb_exclusif"] = True')
+    i_lance = src.find("_lancer_eleve(")
+    garde = _re.search(r'etat_pcap\["etat"\] == "ambigu" and not etat_pcap\["suppression_en_attente"\]', src)
+    ps_code = _code_ps_local(Path(fwc.SCRIPT_CAPTURE).read_text(encoding="utf-8-sig"))
+    j_deflag = ps_code.find("if (Test-DesinstallationEnAttente)")
+    j_ambigu = ps_code.find("Get-UsbpcapIndicesAmbigus)")
+    j_throw = ps_code.find("throw", j_ambigu)
+    j_inst = ps_code.find("Start-ProcessAvecTimeout -FilePath $InstallerPath")
+    if not (0 <= i_etat < i_refus < i_excl < i_lance) or not garde:
+        echec("capturer_firmware : le refus « ambigu » n'est pas AVANT l'élévation "
+              "(ou n'exempte pas DeleteFlag=1)",
+              f"etat {i_etat}, refus {i_refus}, usb_exclusif {i_excl}, élévation {i_lance}, garde {bool(garde)}")
+    elif not (0 <= j_deflag < j_ambigu < j_throw < j_inst):
+        echec("script élevé : le refus « ambigu » n'est pas AVANT l'installeur "
+              "(ou après le test DeleteFlag perdu)",
+              f"deflag {j_deflag}, ambigu {j_ambigu}, throw {j_throw}, installeur {j_inst}")
+    elif "Get-UsbpcapDossiersUninstall" not in ps_code.split("function Find-UsbpcapDir")[1].split("function ")[0]:
+        echec("Find-UsbpcapDir (capture) ne cherche pas dans le dossier de l'entrée Uninstall")
+    elif "Get-UsbpcapDossiersUninstall" not in _code_ps_local(
+            Path(fwc.SCRIPT_RETIRER).read_text(encoding="utf-8-sig")).split("function Find-UsbpcapDir")[1].split("function ")[0]:
+        echec("Find-UsbpcapDir (retrait) ne cherche pas dans le dossier de l'entrée Uninstall")
+    else:
+        ok("capture : refus « USBPcap ambigu » AVANT élévation et AVANT l'installeur "
+           "(Python + script élevé), DeleteFlag=1 gardé ; Find-UsbpcapDir suit l'entrée Uninstall")
+
+    # (d) messages fr/en : parité, mêmes placeholders, contenu.
+    try:
+        fr = json.loads((HERE / "locales" / "fr.json").read_text(encoding="utf-8"))
+        en = json.loads((HERE / "locales" / "en.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        echec("catalogues fr/en illisibles", f"{type(e).__name__}: {e}")
+        return
+    cles = ("firmware.echec.usbpcap_ambigu", "journal.fw.capture_usbpcap_ambigu")
+    ph = lambda t: sorted(_re.findall(r"\{(\w+)\}", t))
+    if any(k not in fr or k not in en for k in cles):
+        echec("clé(s) « USBPcap ambigu » absente(s) de fr/en", repr(cles))
+    elif any(ph(fr[k]) != ph(en[k]) for k in cles):
+        echec("placeholders fr/en différents pour « USBPcap ambigu »")
+    elif "ne l'écrase pas" not in fr[cles[0]] or "USBPcapCMD.exe" not in fr[cles[0]] \
+            or "Redémarre Windows" not in fr[cles[0]] \
+            or "does not overwrite" not in en[cles[0]] or "Restart Windows" not in en[cles[0]]:
+        echec("le message « USBPcap ambigu » ne dit pas l'essentiel", fr[cles[0]])
+    elif 'firmware.echec.besoin_redemarrage' not in fr:
+        echec("le message d'attente de redémarrage existant a disparu")
+    else:
+        ok("messages « USBPcap ambigu » fr/en : mêmes placeholders, disent "
+           "« ne l'écrase pas / redémarre / retire-le toi-même »")
+
+
+def _code_ps_local(texte):
+    """Code d'un .ps1 sans les lignes de commentaire (# …) ni <# … #>."""
+    import re
+    texte = re.sub(r"<#.*?#>", "", texte, flags=re.S)
+    return "\n".join("" if l.lstrip().startswith("#") else l for l in texte.splitlines())
 
 
 def _controle_messages_capture(fwc):

@@ -98,13 +98,65 @@ try {
 # (x86) selon la bitness — jamais vérifié en réel avant ce chantier. On essaie
 # les deux plutôt que de figer un chemin, et on résout à CHAQUE usage (avant
 # ET après l'install) au lieu de figer une seule fois.
+# Un USBPcap posé AILLEURS (installeur Wireshark, dossier personnalisé) est
+# retrouvé par l'entrée Uninstall : InstallLocation, sinon le dossier de
+# UninstallString.
+$script:ClesUninstallUsbpcap = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap'
+)
+
+function Get-UsbpcapDossiersUninstall {
+    $dirs = @()
+    foreach ($k in $script:ClesUninstallUsbpcap) {
+        try {
+            $p = Get-ItemProperty -Path $k -ErrorAction SilentlyContinue
+            if (-not $p) { continue }
+            $d = $null
+            $loc = ([string]$p.InstallLocation).Trim().Trim('"')
+            if ($loc) {
+                $d = $loc
+            } else {
+                $u = [string]$p.UninstallString
+                if ($u -match '^\s*"([^"]+)"') { $d = Split-Path -Parent $Matches[1] }
+                elseif ($u -match '^\s*(.+?\.exe)') { $d = Split-Path -Parent $Matches[1] }
+            }
+            if ($d) { $dirs += $d }
+        } catch { }
+    }
+    return $dirs
+}
+
 function Find-UsbpcapDir {
+    $cands = @()
     foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         if (-not $base) { continue }
-        $cand = Join-Path $base 'USBPcap'
-        if (Test-Path (Join-Path $cand 'USBPcapCMD.exe')) { return $cand }
+        $cands += (Join-Path $base 'USBPcap')
+    }
+    $cands += @(Get-UsbpcapDossiersUninstall)
+    foreach ($cand in $cands) {
+        if (Test-Path -LiteralPath (Join-Path $cand 'USBPcapCMD.exe')) { return $cand }
     }
     return $null
+}
+
+# USBPcap « à moitié là » : aucun USBPcapCMD.exe trouvé MAIS au moins un
+# indice (service, pilote, filtre de classe USB, entrée Uninstall). Mêmes
+# critères que etat_usbpcap() côté Python (qui décide d'abord ; ce script ne
+# fait pas confiance à l'appelant et revérifie avant l'installeur).
+function Get-UsbpcapIndicesAmbigus {
+    $r = @()
+    if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\USBPcap') { $r += 'service' }
+    $sysPath = Join-Path $env:windir 'System32\drivers\USBPcap.sys'
+    if (Test-Path -LiteralPath $sysPath) { $r += 'pilote' }
+    try {
+        $f = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{36FC9E60-C465-11CF-8056-444553540000}' -Name 'UpperFilters' -ErrorAction SilentlyContinue).UpperFilters
+        if ($f -and (@($f) -contains 'USBPcap')) { $r += 'UpperFilters' }
+    } catch { }
+    foreach ($k in $script:ClesUninstallUsbpcap) {
+        if (Test-Path $k) { $r += 'Uninstall'; break }
+    }
+    return $r
 }
 
 # ⚠️ DÉCOUVERT EN RÉEL, PAS SUPPOSÉ. Un pilote-filtre de root hub
@@ -279,6 +331,25 @@ function Write-Status {
     } catch { }
 }
 
+# Ce qui reste de USBPcap sur la machine, MESURÉ à l'instant de l'appel (état
+# réel, pas ce que Uninstall.exe « devrait » avoir fait). Rend la liste des
+# restes (vide = machine propre) : USBPcapCMD.exe, dossier Program Files\USBPcap
+# (et x86), USBPcap.sys, service USBPcap.
+function Get-UsbpcapResidus {
+    $r = @()
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if (-not $base) { continue }
+        $d = Join-Path $base 'USBPcap'
+        $c = Join-Path $d 'USBPcapCMD.exe'
+        if (Test-Path $c) { $r += "fichier $c" }
+        if (Test-Path $d) { $r += "dossier $d" }
+    }
+    $sys = Join-Path $env:windir 'System32\drivers\USBPcap.sys'
+    if (Test-Path $sys) { $r += "fichier $sys" }
+    if (Get-Service -Name USBPcap -ErrorAction SilentlyContinue) { $r += "service USBPcap" }
+    return $r
+}
+
 $installedByUs = $false
 $uninstallOk   = $null
 $uninstallErr  = $null
@@ -299,6 +370,15 @@ try {
     } else {
         if (Test-DesinstallationEnAttente) {
             throw "une désinstallation précédente de USBPcap attend un redémarrage de Windows pour se terminer — redémarre puis réessaie (le pilote ne peut pas se décharger à chaud, cf. docs/WINDOWS.md)"
+        }
+        # Défense en profondeur : jamais d'installeur par-dessus un USBPcap qui
+        # n'est pas le nôtre (exe trouvé malgré « absent », ou indices sans exe).
+        if ($InstallDir) {
+            throw "USBPcap est déjà présent ($InstallDir) alors que l'appelant disait « absent » — Wing Bridge ne l'écrase pas. Réessaie."
+        }
+        $indicesAmbigus = @(Get-UsbpcapIndicesAmbigus)
+        if ($indicesAmbigus.Count -gt 0) {
+            throw "USBPcap semble déjà installé ou à moitié retiré (service/pilote présent mais USBPcapCMD.exe introuvable ; indices : $($indicesAmbigus -join ', ')) ; Wing Bridge ne l'écrase pas. Redémarre Windows ; s'il reste, retire-le toi-même, puis réessaie."
         }
         Write-Status "installation de USBPcap…"
         $p = Start-ProcessAvecTimeout -FilePath $InstallerPath -ArgumentList @('/S') -TimeoutMs 30000
@@ -461,11 +541,10 @@ try {
                     $uninstallOk = $false
                     $uninstallErr = "Uninstall.exe ne s'est pas terminé en 30 s — bloqué sur une confirmation Windows non automatisable ?"
                 } else {
+                    # Le verdict n'est PAS rendu ici : Un_A.exe (NSIS) finit encore
+                    # de vider le dossier après le retour de Uninstall.exe. Il est
+                    # calculé plus bas, APRÈS l'attente et le balayage (03/12/2026).
                     Start-Sleep -Seconds 1
-                    $uninstallOk = -not (Test-Path $CmdExe)
-                    if (-not $uninstallOk) {
-                        $uninstallErr = "USBPcapCMD.exe toujours présent après Uninstall.exe /S (code $($u.ExitCode))"
-                    }
                 }
             } else {
                 $uninstallOk = $false
@@ -513,6 +592,19 @@ try {
                 # renommage vers le mauvais chemin. Retiré purement et simplement ; ne pas
                 # le remettre sans l'avoir mesuré sur une vraie machine Windows.
             } catch { }
+
+            # ── Verdict FINAL, sur l'ÉTAT RÉEL de la machine, APRÈS l'attente de
+            #    Un_A.exe et le balayage (03/12/2026 : calculé avant, il disait
+            #    « pas retiré » à tort alors que le balayage nettoyait juste après).
+            #    Les cas déjà faux plus haut (Uninstall.exe introuvable, délai de
+            #    30 s) restent faux, avec leur message.
+            if ($uninstallOk -ne $false) {
+                $residus = @(Get-UsbpcapResidus)
+                $uninstallOk = ($residus.Count -eq 0)
+                if (-not $uninstallOk) {
+                    $uninstallErr = "USBPcap pas entièrement retiré après Uninstall.exe /S (code $($u.ExitCode)) : il reste " + ($residus -join ' ; ')
+                }
+            }
         } catch {
             $uninstallOk = $false
             $uninstallErr = "$($_.Exception.Message)"

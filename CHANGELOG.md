@@ -7,7 +7,233 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-_Nothing yet._
+## [1.0.3] — 2026-12-04
+
+Build **#268** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
+PC (AZERTY keyboard, wing, grandMA3 2.5.1.0) and on a Mac (AZERTY, grandMA3,
+wing): full integrated firmware capture runs (USBPcap absent, and already
+installed), the capture rescue button, every wing key including long presses on
+the Mac, and the one-click plugin install. Highlights: **one unified “Setup”
+assistant (8 cards)**, **keyboard shortcuts that follow grandMA3's real reading
+rules** (Windows fixed, macOS confirmed), and **a firmware capture that never
+overwrites or removes an USBPcap it did not install**.
+Not verified: keyboard layouts other than AZERTY, upper-case letters as
+shortcuts, the cause of one unexplained wing disconnection at the last card of
+a capture (once in six runs, on a PC with a suspect USB cable).
+
+### Fixed
+
+- Firmware capture on Windows no longer installs over, or later removes, a
+  USBPcap it did not put there. “Already present” used to mean only
+  `USBPcapCMD.exe` under `Program Files\USBPcap` (or x86); a USBPcap installed
+  elsewhere (Wireshark installer, custom folder) or half-removed (service or
+  driver left, exe missing) looked absent. The exe is now also looked up in the
+  folder of the `Uninstall\USBPcap` registry entry, and when no exe is found
+  but the service key, `USBPcap.sys`, the class `UpperFilters` entry or the
+  Uninstall entry exists, the capture refuses before any elevation or installer
+  run, with a message (fr/en) asking to restart Windows or remove it by hand.
+  A pending removal of our own install (`DeleteFlag=1`) keeps its dedicated
+  message. The elevated script re-checks before the installer. Not run on
+  Windows yet; the behaviour of the NSIS installer over an existing install is
+  not established.
+- Firmware capture on Windows: the final “USBPcap removed” verdict
+  (`uninstall_ok`) is now computed after the NSIS uninstaller has finished and
+  the final sweep has run, from the real state of the machine (USBPcapCMD.exe,
+  the `Program Files\USBPcap` folder, `USBPcap.sys` and the USBPcap service),
+  and, if something remains, the error names exactly what. Before, it was
+  computed right after `Uninstall.exe /S`, so two real captures on Windows 11
+  (03/12/2026) reported “not removed” although the machine was clean. Same fix
+  in the “Remove the capture component” rescue script. To be confirmed on a
+  real capture (not run on Windows when fixed).
+- Firmware capture assistant (after a real capture on Windows, 03/12/2026): a
+  card whose detection is green and that only waits for the “Next” click now
+  reads “done ✓” instead of “in progress”, and shows a neutral “Step done —
+  click Next” instruction instead of stale prohibitions (“leave it plugged in”,
+  “do not replug yet”). At the end of a successful capture all seven cards read
+  “done”, and the Setup window that opens next now shows a short transition
+  banner and starts on the first step that is not green, instead of looking like
+  the whole procedure restarted on step 1.
+- Windows keyboard helper: a long press of a lone lowercase letter (a–z), a lone
+  digit (0–9) or “+” is now really held (key down on press, key up on release)
+  instead of being typed as a plain tap. Measured on Windows 11 / AZERTY /
+  grandMA3 2.5.1.0 (03/12/2026): holding Oops (Ctrl+Z) worked, holding Store
+  (letter “s”) did not, and the log said “appui long impossible ... tap normal”.
+  The down and up events are exactly those of the tap (layout virtual key, no
+  Shift; “+” as the Equal key, US scancode 0x0D, no Shift). Tap, capital letters,
+  named punctuation, combos and macOS are unchanged.
+  NOT verified: that grandMA3 reacts to a held Store like on a console; Windows
+  key auto-repeat during a hold; non-AZERTY layouts; macOS (not touched).
+
+- Windows keyboard helper: the base key of a combo with at least one modifier
+  (Ctrl, Alt, Shift) and a letter a–z or digit 0–9 is again injected by US
+  physical-position scancode (`KEYEVENTF_SCANCODE`), modifiers stay virtual keys;
+  a lone letter or digit still goes by the layout's virtual key. Measured on
+  Windows 11 / AZERTY / grandMA3 2.5.1.0: the Move button set to “Ctrl+M” did
+  nothing with the virtual-key base (grandMA3 received “Ctrl+Semicolon”) and
+  worked with US scancode 0x32, so with a modifier grandMA3 reads the physical
+  US position. Press, release, tap and long press share one pure function.
+  NOT verified: combos other than Ctrl+M (Ctrl+Z, Alt+S…), non-AZERTY layouts,
+  capital letters. macOS not changed.
+
+- Windows keyboard helper: punctuation keys (`minus`, `equal`, `semicolon`,
+  `apostrophe`, `grave`, `comma`, `period`, `slash`, brackets, `backslash`) are
+  now injected by the scancode of their US physical position
+  (`KEYEVENTF_SCANCODE`) instead of a layout-dependent virtual key. Measured on
+  Windows 11 / AZERTY: `minus` (VK 0xBD) maps to scancode 0 and `semicolon`
+  (VK 0xBA) to the US position of “]”, so the wing's “-” button did nothing in
+  grandMA3; with the scancode, “-” appears in the command line (measured
+  2026-12-03). Modifiers still go by virtual key; other characters (“é”…) keep
+  the previous path. NOT verified on Windows: the other punctuation keys,
+  and non-AZERTY layouts. macOS not changed.
+
+- Windows keyboard helper: letters a–z and top-row digits 0–9 go back to the
+  layout's virtual key (an earlier unreleased change sent them by US-position
+  scancode). Measured on Windows 11 / AZERTY / grandMA3 2.5.1.0: “a” sent as
+  US scancode 0x1E did nothing useful, and US scancode 0x10 (the key labelled A
+  on AZERTY) produced “At” — for letters grandMA3 reads the letter the user's
+  layout produces, not the physical position (the wing's “At” button worked
+  before that change). Digits again use the top-row virtual key without Shift.
+  NOT verified: digits, the “+” button (sent as “=” without Shift), Ctrl+letter
+  combos, capital letters, QWERTZ and other layouts. macOS not changed.
+
+- Keyboard shortcuts: a lone punctuation character typed by hand (“-”, “.”,
+  “/”…) is now stored under its key name (`minus`, `period`, `slash`…), like
+  the default table, and sent to MA3 under the name its table uses (`Minus`,
+  `Period`, `Slash`, `Comma`, `Equal`, `LeftBracket`, `RightBracket`). Before,
+  “-” was sent as-is and grandMA3 refused it (“Illegal value: Set
+  KeyboardShortcut … Property "Shortcut"”), so the wing's “-” button did
+  nothing. The field shows the converted value; “-” and “minus” count as the
+  same keystroke for the duplicate check. The shortcut help now says to write
+  the key name for punctuation. A keystroke sent to MA3 can no longer be empty.
+  Whether the physical “-” key of an AZERTY layout matches MA3's `Minus`:
+  not verified on the console.
+
+### Added
+
+- A keystroke can only carry one function: assigning a keyboard shortcut that
+  another key already uses now asks “This key is already set on X. Replace it?
+  X will no longer have a shortcut.” instead of silently creating a duplicate.
+  Yes unassigns X and applies the new shortcut in one step; No keeps the old
+  value. Same keystroke written differently (Ctrl/Control, Cmd/Command,
+  Alt/Option, modifier order, case) counts as the same. Applies to both entry
+  points (key table and “Other shortcuts”). A profile import or a migration can
+  still bring a duplicate in (not covered by this prompt).
+
+- Single setup assistant (first pass): a “Setup” button in Settings opens one
+  blurred window with cards, same layout as the firmware capture assistant.
+  It covers Firmware, OSC, Plugin and Check. Every step is always shown: green
+  when already in place, red with the action to do it otherwise. “Next” only
+  turns on when the card is green. On Windows the firmware card starts the
+  existing capture assistant; on Mac and Linux it offers the `.bin` and
+  `.pcapng` imports. The Check card starts the existing guided setup and can
+  be skipped (orange). After a successful capture the assistant opens instead
+  of the old where-will-you-use-it question.
+- Setup assistant (second pass, part 1): two more cards after Check. “Keyboard
+  shortcuts” is green only when the shortcuts were sent to grandMA3 and the
+  keyboard helper has the Accessibility permission (not needed on Windows); its
+  button is the same send as the Keys tab. A note says that turning ShCuts on in
+  grandMA3 cannot be checked by the app. “Save and start” is green when the
+  bridge is running; it offers “Save the configuration” and “Start the bridge”.
+- Setup assistant (final shape): 8 cards — Firmware, OSC, Plugin, Check, Keyboard
+  shortcuts, Save, Start, and a closing “Good to go 🎉” card. Save and Start are
+  separate cards, Start keeps the window open, and “Finish” opens the Bridge tab.
+
+### Removed
+
+- Old five-step setup flow (pills A to E: OSC, Plugin, Check, Shortcuts, Done)
+  in Settings → Firmware, now fully replaced by the single “Setup” assistant:
+  its pill bar, the OSC and Plugin step panels, the “Personalise your wing”,
+  “Pass to the next step” and shortcuts panels, the “Bridge started —
+  configuration finished” banner, and the hidden “where will you use it?”
+  question after a Windows capture (the assistant opens instead). Nothing is
+  lost: every action lives in a Setup card. The “installing saves your
+  grandMA3 show” warning moved to the Plugin card. The Firmware card keeps its
+  description, capture block, the Setup / Export buttons and the manual
+  fallback.
+
+### Changed
+
+- Remaining “Configure the firmware” wording aligned on the single “Setup”
+  assistant (Settings → Setup, the main path; capture and import only as a
+  fallback): engine log `journal.init.bootloader_fw_absent` and
+  `journal.init.fw_empreinte` (fr + en, placeholders unchanged), the Bridge
+  warning banner button (`ui.bridge.fw_banniere.bouton`, now “Setup” / « Mise en
+  route »; its behaviour is unchanged: it opens Settings and highlights the
+  Firmware card, where the Setup button is) and the two banner texts that said
+  “imported” (“in place” instead), code comments, build script comments and
+  `docs/HARDWARE.md`. Covered by check (5e) of the firmware smoke test.
+
+- Engine log, “firmware not configured” message (`journal.init.fw_non_configure`,
+  fr + en): it now points to “Settings → Setup” (the main path) and mentions
+  capture from grandMA2 onPC (Windows) and import of a .pcapng / .bin only as a
+  fallback, instead of the former “Configure the firmware” wording. No
+  placeholders. Covered by check (5e) of the firmware smoke test.
+
+- Windows firmware-capture assistant: while a card is in an AUTOMATIC phase
+  (current card, capture running, no click expected: USBPcap install or removal,
+  waiting), a small waiting ring is shown next to the card's status text, so it
+  is visible that the app is working. It disappears when the card turns green
+  (waiting for the click), on failure and when the capture ends. Plain ring in
+  theme colours (no new vivid colour); no animation under
+  `prefers-reduced-motion`. Covered by check (4) of the firmware smoke test.
+  NOT verified on a real Windows capture (only the pure decision, run in node,
+  and a source audit).
+
+- Setup assistant: the hint “Next turns on when the step is in place.” is now
+  hidden on the last card (“Good to go”), where the button is called “Finish”.
+  It stays on the other cards. Covered by check (6h), folded into the existing
+  setup-assistant check of the firmware smoke test.
+
+- Settings, Firmware card: the description at the top is now one or two
+  sentences; the detail (direct capture on Windows x64, import of a capture or
+  a .bin on Mac, why) moved behind a “?” (help topic `firmware`). When the
+  firmware is already in place, “Capture from grandMA2 onPC” is a secondary
+  button (no longer a second yellow button next to “Setup”); it stays the
+  primary button while the firmware is missing. Covered by the existing check
+  (5c) of the firmware smoke test. NOT verified in a real browser on Windows.
+
+- Firmware card: the two manual imports (`.pcapng` and `.bin`) now live in a single
+  collapsible “Manual fallback” block, closed by default and placed last in the
+  card, on every system. The old discreet “Manual fallback” link and its
+  show/hide logic are gone. The capture button is unchanged.
+- Plugin location in the grandMA3 Plugins pool: the default is now 1 (was 3),
+  and the setup assistant's Plugin card shows the field before “Install the
+  plugin”, with a note that grandMA3 asks Overwrite, Merge or Cancel when the
+  slot is taken. A new “?” help topic explains it.
+- The “settings to make in grandMA3” help is rewritten for a new user, in the
+  order they are needed: an open session with the network on (Menu → Network),
+  then OSC, then the plugin, then the keyboard shortcuts. A short version opens
+  from the “?”, the full one is in the Help tab; the dated note about one
+  machine's case is gone.
+- Keys tab, “Keyboard shortcuts to MA3” card: trimmed down. No more key counts
+  (they meant nothing from one wing or machine to another) and shorter status
+  messages. The “?” windows of this tab (shortcuts, Accessibility, shortcut
+  conflict) now show a short summary with a “More details in Help” link that
+  opens the matching section of the Help page, where the full text lives.
+- Faders and Encoders tabs: the large introduction boxes and the two collapsible
+  help blocks are gone. Their text now lives behind a “?” button (short summary
+  plus a “More details in Help” link to the Help page). The link itself now uses
+  the app's muted colors instead of the default underlined blue.
+- Keys tab: the long introduction block (which described the app's former
+  behaviour) is gone. Each mode (learning, guided setup) now has a small “?”
+  button that unfolds a short summary of what it does.
+- Reloading the page while the learning mode is active no longer leaves you on
+  the Bridge tab with the wing silently not sending to MA3: the Touches tab
+  opens, where the “Stop learning” button is.
+- The LED of an executor button now goes fully off when the slot is empty, as on
+  a real wing. “Empty” is only concluded when the MA3 probe is alive, reports a
+  current page and lists other executors but not this one; without a probe, with
+  an empty list or for any listed executor, behaviour is unchanged (pilot light
+  or the usual levels).
+- The bridge now restarts by itself when a guided setup (or learn mode) that
+  was started while the bridge was running ends, whether it finished or was
+  stopped. It never restarts if the wing is unplugged, and a new
+  “Guided setup” checkbox in Settings (checked by default, saved in
+  `settings.json`) turns this off to get the previous behaviour.
+- “Learning mode” and “Guided setup” (Keys tab) are now mutually exclusive:
+  starting one greys out the other, and the running one's own button becomes its
+  stop button (“Stop learning” / “Stop guided setup”), so neither can be started
+  or stopped from the other any more.
 
 ## [1.0.2] — 2026-11-16
 

@@ -9,6 +9,7 @@
 
 let profile = null;
 let currentMode = "idle";
+let currentRepriseArmee = false;   // learn lancé bridge actif : le bridge repartira à la fin
 let hlFader = -1, hlTimer = null;
 
 // Fermeture volontaire (quitApp / hardReset) : ne PAS re-déclencher le dialogue
@@ -90,6 +91,38 @@ async function api(path, body) {
     } catch (e) { /* stockage indisponible : on laisse l'erreur remonter */ }
   }
   return d;
+}
+
+// ── Raccourci clavier d'un token : UNE seule porte d'envoi ─────────────
+// Une frappe ne peut porter qu'une fonction (MA3 ne saurait pas laquelle
+// déclencher). Le moteur refuse un doublon et nomme le token qui porte déjà la
+// frappe ; on demande alors à l'utilisateur s'il faut la lui retirer.
+// ⚠️ TOUT envoi du raccourci d'un token passe ici (profils.js ET touches.js) :
+//    un appel direct contournerait la confirmation. Contrôlé au test de fumée.
+// Renvoie {applique: bool, autre: token désassigné ou null}. Quand `applique`
+// est faux, l'appelant remet l'ancienne valeur dans son champ.
+async function poserRaccourciConsole(tok, valeur) {
+  const cle = String(valeur || "").trim();
+  let d = await api("/api/console/key", {token: tok, key: cle});
+  let autre = null;
+  if (d && d.conflit) {
+    if (!confirm(t("ui.touches.rac.confirm_remplacer", {autre: d.conflit}))) {
+      return {applique: false, autre: null};
+    }
+    autre = d.conflit;
+    d = await api("/api/console/key", {token: tok, key: cle, remplacer: true});
+  }
+  if (!d || !d.ok) {
+    if (d && d.raison) alert(d.raison);
+    return {applique: false, autre: null};
+  }
+  // Le serveur renvoie la frappe normalisée (« - » → « minus ») : c'est elle
+  // qu'on garde, et que l'appelant remet dans son champ.
+  const gardee = (d && typeof d.key === "string") ? d.key : cle;
+  profile.console_keys = profile.console_keys || {};
+  profile.console_keys[tok] = gardee;
+  if (autre) profile.console_keys[autre] = "";
+  return {applique: true, autre: autre, valeur: gardee};
 }
 
 // ── Panneau santé : met à jour une pastille (cls: on|warn|off|"") ──────
@@ -208,8 +241,36 @@ function aide(cle) {
   if (typeof AIDES_SUJETS === "undefined" || !AIDES_SUJETS.has(cle)) return;
   // rubrique inconnue : on n'invente pas
   document.getElementById("aideTitre").textContent = t("aide." + cle + ".titre");
-  document.getElementById("aideCorps").innerHTML = tHtml("aide." + cle + ".html");
+  // 🔑 Version COURTE si la rubrique en a une (`aide.<sujet>.court`) : la
+  // fenêtre reste lisible d'un coup d'œil, et un lien envoie vers la page
+  // Aide, qui porte le détail (`.html`). Sans `.court`, comportement d'avant :
+  // le texte complet dans la fenêtre, pas de lien.
+  const kc = "aide." + cle + ".court";
+  const court = t(kc) !== kc;       // t() rend la clé elle-même si elle manque
+  document.getElementById("aideCorps").innerHTML = court
+    ? "<p>" + esc(t(kc)) + "</p>" : tHtml("aide." + cle + ".html");
+  const lien = document.getElementById("aidePlus");
+  if (lien) lien.hidden = !court;
+  _aideOuverte = cle;
   document.getElementById("voileAide").classList.add("ouvert");
+}
+
+let _aideOuverte = null;
+
+// Lien « Plus de détails dans l'Aide » : ferme la fenêtre, ouvre l'onglet Aide,
+// déplie la rubrique et fait défiler jusqu'à elle.
+function aideVoirPlus() {
+  const cle = _aideOuverte;
+  fermerAide();
+  const b = document.querySelector('nav button[data-tab="aide"]');
+  if (b) b.click();
+  if (!cle) return;
+  setTimeout(() => {
+    const d = document.getElementById("aide-rubrique-" + cle);
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 60);
 }
 
 // Fermeture : bouton, clic sur le voile, ou Échap. Une fenêtre qu'on ne sait
@@ -232,10 +293,12 @@ function construireAide() {
   const box = document.getElementById("aideSommaire");
   if (!box || typeof AIDES_PAR_ONGLET === "undefined") return;
   let html = "";
+  const ordre = [];   // une rubrique par <details>, dans l'ordre : sert à leur poser un id
   AIDES_PAR_ONGLET.forEach(([ongletCle, cles]) => {
     html += "<div class='card'><h2>" + t(ongletCle) + "</h2>";
     cles.forEach(cle => {
       if (!AIDES_SUJETS.has(cle)) return;   // rubrique absente : on n'invente pas
+      ordre.push(cle);
       html += "<details class='help'><summary>" + t("aide." + cle + ".titre")
             + "</summary>"
             + "<div class='hbody corps'>" + tHtml("aide." + cle + ".html")
@@ -244,4 +307,6 @@ function construireAide() {
     html += "</div>";
   });
   box.innerHTML = html;
+  // Ancre pour le lien « Plus de détails dans l'Aide » (aideVoirPlus).
+  box.querySelectorAll("details.help").forEach((d, i) => { d.id = "aide-rubrique-" + ordre[i]; });
 }

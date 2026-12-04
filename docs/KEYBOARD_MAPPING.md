@@ -35,6 +35,11 @@ Décision : appui court / appui long relayés **par défaut**, pour toutes les
 touches, sans case à cocher — le comportement doit être transparent. (Une
 première version enfermait ça dans une case « long » par touche.)
 
+⚠️ Windows : jusqu'au 03/12/2026, une lettre seule, un chiffre seul ou « + » était
+tapée même en appui long (Store maintenu sans effet, mesuré) ; elle est désormais
+maintenue comme le reste — voir `docs/WINDOWS.md`, « Limites connues » (maintien de
+Store dans grandMA3 non encore mesuré).
+
 ### Pourquoi c'est la bonne conception
 
 Le comportement de maintien est **natif côté MA3**, pas côté wing :
@@ -122,6 +127,29 @@ wing_server (utilisateur)        assistant clavier (utilisateur)
 
 ---
 
+
+## Reprise du bridge après un apprentissage / une configuration guidée
+
+Quand le bridge est actif et qu'on lance l'apprentissage (mode `learn`, dont la
+configuration guidée de l'onglet Touches), le bridge est suspendu pendant la
+capture. Avant, il restait inactif à la fin. Désormais `_post_mode`
+(`wing_handler.py`) arme `STATE["resume_mode"] = "bridge"` quand on passe de
+`bridge` à `learn`, et la sortie de `learn` vers `idle` rebascule en `bridge`
+(même mécanisme que la reprise après un arrachage de câble). Fin normale et
+annulation (« Arrêter ») passent par le même appel, donc la reprise couvre les
+deux. La configuration guidée (`assistantArreter`, `ui/touches.js`) ne quittait
+jamais `learn` toute seule : elle envoie maintenant `idle`, mais seulement si
+c'est elle qui a lancé `learn` et que la reprise est armée (`reprise_armee` dans
+`/api/status`), pour ne rien changer quand l'option est décochée. Garde-fous :
+pas de reprise si la wing est absente à la fin, et `usb_loop` efface
+`resume_mode` si la wing est arrachée pendant `learn` (pas de reprise fantôme au
+rebranchement). L'option est un réglage machine, `reprise_bridge_apres_guide`
+(`settings.json`, cochée par défaut), case « Configuration guidée » de l'onglet
+Paramètres, route `/api/reprise_bridge`. Contrôle : `_reprise_apres_guide`
+dans `smoke_hardware.py` (section 23). Non éprouvé sur une vraie wing : voir
+`docs/ETAT_PROJET.md`.
+
+Exclusion mutuelle des deux modes : un seul à la fois. Le bouton du mode en cours devient son propre bouton d'arrêt (« ⏹ Arrêter l'apprentissage » / « ⏹ Arrêter la configuration guidée ») et l'autre est grisé ; l'état des deux boutons vient d'une seule fonction pure, `etatBoutonsApprentissage` (`ui/touches.js`), appelée par `poll()` et par les gestionnaires (après un F5 pendant un apprentissage, l'assistant est perdu : apprentissage simple). Contrôle : (h) dans la section 23.
 
 ## Changement de page + migration des raccourcis
 
@@ -224,7 +252,7 @@ sinon la seconde série semble ne rien faire.
   est **vide** — `KeyboardShortCuts.xml` n'existe que si la console l'a
   **déjà exporté au moins une fois elle-même**. Sans ce fichier,
   `shcuts_envoyer()` (`wing_raccourcis.py`, `_shcuts_gabarit()`) répond
-  `possible: false` et n'écrit rien — l'étape D du wizard l'affiche
+  `possible: false` et n'écrit rien — le carton « Raccourcis clavier » de la Mise en route l'affiche
   maintenant en clair. Ce n'est pas contournable côté app : sans gabarit
   MA3, impossible de connaître la numérotation des 82 raccourcis ni de
   préserver intacts les 33 que Wing Bridge ne gère pas (règle 3, en tête de
@@ -384,6 +412,67 @@ pas retirées :
 - en OSC pur elles fonctionnent déjà (le token part comme commande) ;
 - en mode console sans raccourci, elles restent sans effet — **limite de MA3,
   pas de l'app**.
+
+## Ponctuation seule : toujours le NOM de la touche (« - » → « minus »)
+
+🐛 Vu sur Windows AZERTY, grandMA3 2.5.1.0 : les boutons « - » (et « . ») ne
+faisaient rien, et MA3 affichait « Command Line — Illegal value : Set
+KeyboardShortcut 136 Property "Shortcut" "…" ». Cause (lue dans le code, puis
+reproduite) : une frappe saisie à la main comme caractère seul (« - ») partait
+telle quelle dans `Set KeyboardShortcut <n> Property "Shortcut" "-"`, que MA3
+refuse ; il attend le NOM de touche de sa table (`Minus`). La table par défaut,
+elle, écrit déjà `minus`, `period`, `slash`.
+
+| Où | Ce qui change |
+|---|---|
+| Saisie (`/api/console/key`, `wm.nommer_ponctuation`) | `- . / , ; = ' [ ] \`` sont enregistrés sous `minus period slash comma semicolon equal apostrophe leftbracket rightbracket grave` ; la route renvoie `key` et l'interface remet cette valeur dans le champ |
+| Envoi (`_shcut_style_ma3`) | un caractère seul part sous le nom MA3 : `Minus Period Slash Comma Equal LeftBracket RightBracket` — **uniquement les noms vus dans `KeyboardShortCuts.xml`**. `;` `'` `` ` `` : aucun nom vu dans ce fichier, donc pas de traduction (comportement inchangé) |
+| Conflit (`normaliser_frappe`) | « - » et « minus » sont la même frappe |
+
+**Ce que l'assistant clavier tape (lecture du code, rien d'exécuté sur Windows) :**
+« minus » est dans `NAMED_VK` (VK 0xBD, position physique, indépendante de la
+disposition) ; un « - » seul n'y est pas et passe par `type_char` →
+`VkKeyScanW`, donc par la touche que la DISPOSITION active associe au
+caractère. Les deux ne sont donc pas garantis identiques. Que la touche
+physique « - » d'AZERTY soit la touche « 6 » (VK 0x36) est une connaissance du
+clavier, **non vérifiée sur la machine**. Enregistrer « minus » aligne ce qui
+est tapé sur ce que MA3 lit (sa table nomme des positions US).
+
+**Mise à jour (17/11/2026, corrigée le 03/12/2026) — Windows : scancode de
+position US pour la PONCTUATION seulement.** Le paragraphe ci-dessus
+(« VK 0xBD, position physique ») est **faux** : mesuré sur Windows 11 AZERTY,
+« minus » (VK 0xBD) a le scancode 0x00 et « semicolon » (0xBA) le 0x1B ; MA3 ne
+réagissait pas. L'assistant clavier Windows injecte donc la ponctuation nommée
+par SCANCODE de position US (`KEYEVENTF_SCANCODE`, table `NAMED_SCAN_US`) :
+mesuré le 03/12/2026, « minus » → « - » apparaît. Le passage des lettres et
+chiffres par scancode (17/11) était une **erreur pour les lettres** : sur AZERTY,
+« a » par scancode US 0x1E ne donnait rien d'utile et le scancode US 0x10
+(touche étiquetée A) donnait « At » — grandMA3 lit la lettre produite par la
+disposition, pas la position physique. Lettres et chiffres SEULS repartent donc
+par VK de la disposition (chiffres : rangée du haut sans Maj) ; les modificateurs
+restent en VK. **Mais la base d'un COMBO** (au moins un modificateur) **est lue en
+position US** : mesuré le 03/12/2026, « Ctrl+M » (Move) ne faisait rien avec la
+base par VK (MA3 recevait « Ctrl+Semicolon ») et marchait avec le scancode US
+0x32. Règle mesurée : ponctuation et base de combo = position US ; lettres et
+chiffres seuls = disposition. Détail et mesures : `WINDOWS.md`, sections
+« Ponctuation : scancode de position US ; lettres et chiffres : disposition » et
+« Base d'un combo ». **Non vérifié** : chiffres, « + », autres signes de
+ponctuation que « minus », combos autres que Ctrl+M (Ctrl+Z, Alt+S…),
+majuscules, claviers QWERTZ/autres. macOS : voir la mesure du 03-04/12/2026 plus bas.
+⚠️ **Limite connue (audit 03/12/2026, lecture seule, non observée sur Mac)** : la
+normalisation côté serveur (`nommer_ponctuation`) vaut pour les deux
+plateformes. Un « - » saisi à la main est stocké « minus » ; sur macOS, il part
+donc par key code de position US et non plus par la disposition (`LAYOUT`).
+Effet réel sur un Mac AZERTY : voir la mesure plus bas (`minus` = « - », OK). Même limite pour le bouton « Retirer
+le composant de capture » (Windows) : jamais exécuté, voir `docs/WINDOWS.md`.
+
+**« + » : pas la cause, traitement inchangé.** Le token « + » n'est pas dans
+`TOKEN_VERS_KEYCODE` ; son KeyCode serait « + », absent de la table de MA3 : il
+n'est jamais envoyé (voir la section suivante). `_shcut_style_ma3("+")`
+renvoyait bien une chaîne vide (« + » coupé sur « + »), mais ce chemin n'est pas
+atteint ; la fonction renvoie désormais « + » (jamais vide), et l'envoi refuse
+toute frappe vide. Traduction de « + » en `Equal` ou `kpAdd` : non vérifié sur
+la console, non faite.
 
 ## Le nom vient de l'ÉTIQUETTE, pas du mot-clé — Exec, SelFix, Highlt
 
@@ -600,6 +689,43 @@ encadrée en rouge pour le désigner sans ambiguïté, en data URI directement
 dans `wing_ui.html` (pas de nouvelle route serveur ni de fichier statique
 séparé pour une seule image d'onboarding).
 
+## Une frappe ne porte qu'une fonction : confirmation avant remplacement (17/11/2026)
+
+Deux tokens sur la même frappe : MA3 ne saurait pas lequel déclencher (l'envoi
+des raccourcis s'arrêtait déjà dans ce cas, mais tard et sans dire quoi
+changer). La saisie le refuse maintenant **à la source** et demande à
+l'utilisateur, au lieu de lui faire chercher les touches libres.
+
+- **Comparaison** : `wing_mapper.normaliser_frappe()` — minuscules, espaces
+  retirés, alias unifiés (`ctrl`/`control`/`ctl`, `cmd`/`command`,
+  `alt`/`option`/`opt`), ordre des modificateurs sans importance. Chaîne vide :
+  jamais en conflit. `conflit_raccourci(console_keys, token, cle)` rend le
+  token qui porte déjà la frappe (autre que `token`) ou `None`. La forme
+  normalisée ne sert qu'à comparer : ce qui est stocké et envoyé reste la
+  frappe saisie.
+- **Route** `POST /api/console/key` (`_post_console_key`) : conflit **sans**
+  `"remplacer": true` → rien n'est modifié, réponse
+  `{"ok": false, "conflit": "<autre token>", "raison": …}`. **Avec**
+  `"remplacer": true` → l'autre token passe à `""` et le courant reçoit la
+  frappe, sous le même `etat.E.LOCK`, un seul `mark_dirty`, une ligne de
+  journal `journal.console.raccourci_remplace`. Même token + même frappe : pas
+  de conflit.
+- **Interface** : `poserRaccourciConsole(tok, valeur)` (`ui/core.js`) est la
+  SEULE porte d'envoi ; les deux champs de saisie (colonne « Raccourci clavier »
+  des touches, `ui/profils.js`, et grille « Autres raccourcis »,
+  `ui/touches.js`) l'appellent. Sur conflit, un `confirm()` (clé
+  `ui.touches.rac.confirm_remplacer`) ; « Non » remet l'ancienne valeur dans le
+  champ, « Oui » renvoie avec `remplacer` puis redessine le profil. ⚠️ Ne
+  jamais rappeler `/api/console/key` directement : le contrôle de la section 17
+  le refuse.
+- **Ce qui peut encore créer un doublon** (non vérifié en usage réel) : l'import
+  d'un profil et le chargement (`valider_types` filtre les frappes invalides,
+  pas les doublons) ; `migrate_profile`, qui ajoute les raccourcis par défaut
+  manquants sans regarder si l'utilisateur a pris la frappe ; un profil déjà
+  enregistré avec un doublon (la détection ne signale alors que le premier
+  porteur trouvé). La réinitialisation (`/api/console/reset`) restaure la table
+  par défaut, sans doublon (contrôle section 17).
+
 ## Affecter une touche : validation et renumérotation (25/09/2026)
 
 `POST /api/assign` passe par `wing_boutons.affectation(body)`, qui décide de
@@ -611,3 +737,86 @@ rien modifier dans le profil. La renumérotation d'une rangée d'executors
 `wing_boutons.renumeroter_rangee` : l'ordre physique est conservé et l'appelant
 tient `etat.E.LOCK`. Ces deux fonctions sont sorties de `wing_handler.py`
 (audit du 25/09/2026, D3). Contrôle `test_validation_entrees`.
+
+## Assistant de mise en route unique : carton « Raccourcis clavier » (16/11/2026, passage 2a)
+
+Le carton 5 de l'assistant unique (`cartonsMiseEnRoute`, `ui/parametres.js`)
+reprend l'ancienne étape D de l'ancien fil A-E (retiré le 17/11/2026), **sans changer le comportement** :
+
+- **Détection** (pure, exécutée dans node par le contrôle 6a/6g) : vert
+  seulement si `s.shcuts_horodate` (dernier envoi réussi, persisté sur disque)
+  ET l'Accessibilité de Wing Keyboard est accordée (`console.trusted`, ou
+  `console.windows` : sous Windows rien à autoriser). Rouge sinon, avec trois
+  textes distincts : jamais envoyés, assistant clavier introuvable,
+  Accessibilité non accordée.
+- **Action** : « Envoyer les raccourcis vers grandMA3 » appelle
+  `shcutsEnvoyer()` (`ui/touches.js`), le même envoi que l'onglet Touches et
+  que l'ancienne étape D (attente de la preuve de la sonde, rien d'annoncé sans
+  vérification). Le message vit dans `#mrShcutsEtat`, fixe : la liste de cartons
+  est reconstruite à chaque poll, un message dans le carton serait effacé.
+- **« ? »** : rubrique `raccourcis` (ou `accessibilite` quand c'est
+  l'Accessibilité qui manque).
+- **Non vérifié, écrit comme tel** : l'activation de ShCuts dans grandMA3
+  (bouton clavier au bout de la ligne de commande). L'app ne la détecte pas ;
+  la note du carton le dit. `shcuts_horodate` prouve un envoi, pas que ShCuts
+  est actif.
+
+Les cartons 6 « Sauvegarde » et 7 « Démarrage » (anciennement une seule étape E)
+sont séparés : un geste par carton. « Sauvegarde » réemploie
+`saveActiveProfile()` ; la sauvegarde elle-même n'est pas détectable, le
+bouton est proposé, jamais exigé. « Démarrage » (vert si `s.mode === "bridge"`)
+appelle `_mrDemarrer()` et **reste dans la fenêtre**. Le carton 8 « Bonne
+utilisation 🎉 » conclut ; « Terminer » ferme la fenêtre et ouvre l'onglet
+Bridge. `allerDemarrerBridge()` n'existe plus (ancien assistant A–E retiré).
+
+Contrôle : `_controle_mise_en_route` (6a, 6d, 6c, 6g), `smoke_firmware.py`.
+Réinjections vues rouges : Accessibilité ignorée, bridge toujours « démarré »,
+envoi sans `shcutsEnvoyer`, clé anglaise absente.
+
+## Règle de lecture des touches par grandMA3 — mesurée sous Windows, déjà celle de macOS (03/12/2026)
+
+**Mesuré sur un Asus Windows 11, clavier AZERTY, grandMA3 2.5.1.0, ShCuts actif**
+(lecture visuelle de l'auteur ; détail et sorties dans `docs/WINDOWS.md`, « Mesure 4 ») :
+
+| Frappe | Ce que grandMA3 lit |
+|---|---|
+| lettre seule, chiffre seul | la lettre/le chiffre que la **disposition** produit (« q » envoyé par scancode US donnait « At ») |
+| ponctuation (`minus`, `equal`, `comma`, `period`, `slash`…) | la **position US** de la touche (la touche étiquetée « ; » d'un AZERTY donne « xkeys ») |
+| base d'un combo avec Ctrl/Alt/Maj (`Ctrl+M`, `Ctrl+Z`…) | la **position US** (Ctrl + la touche étiquetée W déclenche Oops sur AZERTY) |
+
+**macOS** (`wing_keyboard_macos.py`, `resolve_spec`) applique **déjà** cette règle :
+`NAMED_KEYS` (ponctuation, touches nommées) = key codes de position ANSI ;
+`US_KEYCODES` pour la base d'un combo = position US ; `LAYOUT` (disposition
+active, UCKeyTranslate) pour une lettre/un chiffre seul ; et `key_down` maintient
+les lettres seules. Le code Windows a été aligné dessus le 03/12/2026
+(`698591d`, `0ac894d`). Vérifié par calcul sur le Mac de l'auteur (AZERTY, sans rien
+envoyer) : `Ctrl+M` → key code 46 (position US de M), `minus` → 27, `equal` → 24,
+« + » → 69 (pavé numérique, sans Maj), « a » → 12 (la touche étiquetée A).
+
+**Mesuré à l'écran sur macOS le 03-04/12/2026** (Mac de l'auteur, AZERTY, grandMA3,
+ShCuts actif, build #267 `3032d5c` ; frappes envoyées une par une par
+`POST /api/console/test`, l'auteur lit la ligne de commande de MA3). La règle de
+Windows est **confirmée** :
+
+| Envoyé | Lu dans MA3 |
+|---|---|
+| `1` à `9`, `0` (via le pavé numérique, key codes 83…) | les chiffres |
+| `+` (key code 69, pavé) | « + » |
+| `minus` (key code 27) | « - » |
+| `a` seul (key code 12) | « At » |
+| `s` seul | Store |
+| `period`, `comma`, `slash` | « . », « xkeys », « / » |
+| `Ctrl+M`, `Ctrl+Z`, `Ctrl+D` | Move, Oops, Delete |
+| `delete` (⌦, key code 117) | Clear (vide la ligne ; un « 1 » tapé juste avant disparaît) |
+| `semicolon` | rien (pas d'entrée dans la table de MA3, comme sous Windows) |
+
+⚠️ Un « - » **brut** (caractère, pas le nom `minus`) part par la disposition
+(key code 24 sur AZERTY) et MA3 le lit « + » : la ponctuation suit la position
+physique US. Le chemin réel est sûr : le profil par défaut envoie `minus`,
+`period`, `slash`, et la saisie d'un « - » à la main est normalisée en `minus`.
+Ne pas conclure d'un test qui passerait « - » brut à un défaut de la wing.
+⚠️ `a` ne s'enchaîne pas derrière « + » ou « - » dans la ligne de commande de MA3
+(syntaxe) : lire les touches seules, ligne effacée entre deux.
+**Non mesuré sur macOS** : Store maintenu (appui long), une touche de la wing
+physique pressée à la main, les majuscules, les claviers non AZERTY, `q` seul
+(raccourci `SET`, rien de visible).

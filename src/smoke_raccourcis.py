@@ -11,6 +11,8 @@ Voir smoke_core.py pour ok/echec/note/section.
 import etat
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -18,8 +20,240 @@ from pathlib import Path
 from smoke_core import HERE, ok, echec, note, section
 
 
+# Scancodes US de référence (jeu 1, IBM PC/AT), écrits ICI en dur, pas relus de
+# la table testée : le contrôle compare le code à une référence indépendante.
+SCANCODES_US_PONCTUATION = {
+    "minus": 0x0C, "equal": 0x0D, "leftbracket": 0x1A, "rightbracket": 0x1B,
+    "semicolon": 0x27, "apostrophe": 0x28, "quote": 0x28, "grave": 0x29,
+    "backslash": 0x2B, "comma": 0x33, "period": 0x34, "slash": 0x35}
+
+
+SCANCODES_US_LETTRES_CHIFFRES = {
+    **dict(zip("qwertyuiop", range(0x10, 0x1A))),
+    **dict(zip("asdfghjkl", range(0x1E, 0x27))),
+    **dict(zip("zxcvbnm", range(0x2C, 0x33))),
+    **dict(zip("1234567890", range(0x02, 0x0C)))}
+
+
+def _controle_ponctuation_scancode(wm):
+    """Windows : la ponctuation nommée part par SCANCODE de position US.
+
+    Mesure sur Windows 11 AZERTY : « minus » (VK 0xBD) → scancode 0, « semicolon »
+    (VK 0xBA) → 0x1B ; MA3 ne réagissait pas. Contrôle statique + fonction pure
+    `evenement_touche` (aucun appel Windows) : NAMED_SCAN_US couvre chaque
+    ponctuation de TOUCHES_NOMMEES avec le bon scancode, l'appui ET le relâchement
+    portent KEYEVENTF_SCANCODE, les lettres/chiffres/touches non OEM restent par VK (lettres : mesuré, grandMA3
+    lit la lettre de la disposition, pas la position).
+    ⚠️ Que MA3 réagisse réellement n'est PAS vérifié ici (test réel Windows)."""
+    import wing_keyboard_windows as ww
+    pb = []
+    ponct = {n for n in wm.TOUCHES_NOMMEES if n in SCANCODES_US_PONCTUATION}
+    if ponct != set(SCANCODES_US_PONCTUATION):
+        pb.append(f"TOUCHES_NOMMEES a changé : {sorted(set(SCANCODES_US_PONCTUATION) ^ ponct)}")
+    table = getattr(ww, "NAMED_SCAN_US", None)
+    if not isinstance(table, dict):
+        pb.append("NAMED_SCAN_US absente")
+        table = {}
+    for nom, sc in SCANCODES_US_PONCTUATION.items():
+        if table.get(nom) != sc:
+            pb.append(f"{nom} : scancode {table.get(nom)!r}, attendu {sc:#04x}")
+        if nom not in ww.NAMED_VK:
+            pb.append(f"{nom} absent de NAMED_VK")
+    src_w = (HERE / "wing_keyboard_windows.py").read_text(encoding="utf-8")
+    faux_scan = lambda vk: 0x99         # scancode de disposition : ne doit PAS servir
+    try:
+        for nom, sc in SCANCODES_US_PONCTUATION.items():
+            vk = ww.NAMED_VK[nom]
+            bas = ww.evenement_touche(vk, False, faux_scan)
+            haut = ww.evenement_touche(vk, True, faux_scan)
+            if bas != (0, sc, ww.KEYEVENTF_SCANCODE):
+                pb.append(f"{nom} appui : {bas}")
+            if haut != (0, sc, ww.KEYEVENTF_SCANCODE | ww.KEYEVENTF_KEYUP):
+                pb.append(f"{nom} relâchement : {haut}")
+        for vk in (0x0D, 0x70, 0x11, 0x10, 0x12, 0x1B, 0x25):  # Enter, F1, Ctrl, Maj, Alt, Esc, ←
+            ev = ww.evenement_touche(vk, False, faux_scan)
+            if ev != (vk, 0x99, 0):
+                pb.append(f"VK {vk:#04x} ne devait pas changer de chemin : {ev}")
+        # Lettres a–z et chiffres 0–9 : PAS de scancode US (mesuré 03/12/2026 sur
+        # AZERTY : « a » par scancode US 0x1E ne donnait rien, 0x10 donnait « At »).
+        # Ils partent par VK, avec le scancode de la disposition.
+        for c in SCANCODES_US_LETTRES_CHIFFRES:
+            vk = ord(c.upper())
+            for relache in (False, True):
+                ev = ww.evenement_touche(vk, relache, faux_scan)
+                attendu = (vk, 0x99, ww.KEYEVENTF_KEYUP if relache else 0)
+                if ev != attendu:
+                    pb.append(f"« {c} » {'relâchement' if relache else 'appui'} : {ev}, "
+                              f"attendu {attendu} (par VK de la disposition)")
+        # Résolution : lettre minuscule seule, chiffre seul et « + » sont
+        # MAINTENABLES (appui long, 03/12/2026 : Store maintenu ne marchait pas,
+        # `key_down` les tapait) → (vk, [], None) ; combo → VK avec « scancode US »
+        # dans le journal ; majuscule seule → None (garde son Maj, tap).
+        for spec, vk_att in (("s", 0x53), ("m", 0x4D), ("a", 0x41), ("1", 0x31),
+                             ("0", 0x30), ("+", 0xBB)):
+            r = ww.resolve_spec(spec)
+            if r != (vk_att, [], None):
+                pb.append(f"resolve_spec({spec!r}) = {r}, attendu ({vk_att:#04x}, [], None)")
+        for spec in ("M", "S", "A"):
+            if ww.resolve_spec(spec) is not None:
+                pb.append(f"resolve_spec({spec!r}) devrait rester None (majuscule seule)")
+        # Appui ET relâchement de s / 1 / + : exactement les triplets du tap
+        # (VK + scancode de la disposition, SANS Maj ; « + » = Equal, scancode US
+        # 0x0D), séparés dans le temps.
+        for spec, att_bas, att_haut in (
+                ("s", (0x53, 0x99, 0), (0x53, 0x99, ww.KEYEVENTF_KEYUP)),
+                ("1", (0x31, 0x99, 0), (0x31, 0x99, ww.KEYEVENTF_KEYUP)),
+                ("+", (0, 0x0D, ww.KEYEVENTF_SCANCODE),
+                 (0, 0x0D, ww.KEYEVENTF_SCANCODE | ww.KEYEVENTF_KEYUP))):
+            r = ww.resolve_spec(spec)
+            if not r:
+                continue
+            bas = ww.evenement_base_combo(r[0], r[1], False, faux_scan)
+            haut = ww.evenement_base_combo(r[0], r[1], True, faux_scan)
+            if bas != att_bas or haut != att_haut:
+                pb.append(f"{spec!r} appui/relâchement : {bas} / {haut}, attendu {att_bas} / {att_haut}")
+        # Comportement réel de key_down / key_up / type_spec avec un faux envoi
+        # (aucun appel Windows) : « s » est ENFONCÉ puis RELÂCHÉ séparément, sans
+        # « appui long impossible » ; le tap de type_spec = celui de type_char.
+        memo_ww = {k: getattr(ww, k) for k in ("_send_events", "flog", "_scan", "_win", "_tap")}
+        try:
+            envoyes, journal, taps = [], [], []
+            ww._send_events = lambda ev: envoyes.append(list(ev))
+            ww.flog = lambda m: journal.append(m)
+            ww._scan = faux_scan
+            ww._tap = lambda vk, mods=(), combo=False: taps.append((vk, list(mods), combo))
+            class _U32:
+                @staticmethod
+                def VkKeyScanW(ch):
+                    return ord(ch.upper())          # lettre minuscule : VK, sans Maj
+            ww._win = lambda: {"user32": _U32}
+            ww._held.clear()
+            for spec, att_bas, att_haut in (
+                    ("s", (0x53, 0x99, 0), (0x53, 0x99, ww.KEYEVENTF_KEYUP)),
+                    ("1", (0x31, 0x99, 0), (0x31, 0x99, ww.KEYEVENTF_KEYUP)),
+                    ("+", (0, 0x0D, ww.KEYEVENTF_SCANCODE),
+                     (0, 0x0D, ww.KEYEVENTF_SCANCODE | ww.KEYEVENTF_KEYUP))):
+                envoyes.clear(); journal.clear()
+                ww.key_down(spec)
+                if envoyes != [[att_bas]]:
+                    pb.append(f"key_down({spec!r}) a envoyé {envoyes}, attendu [[{att_bas}]]")
+                ww.key_up(spec)
+                if envoyes != [[att_bas], [att_haut]]:
+                    pb.append(f"key_up({spec!r}) : envois {envoyes}, attendu appui puis {att_haut}")
+                if any("impossible" in m for m in journal):
+                    pb.append(f"key_down({spec!r}) logue encore « appui long impossible » : {journal}")
+                if not (any(f"⬇ « {spec} » maintenue" in m for m in journal)
+                        and any(f"⬆ « {spec} » relâchée" in m for m in journal)):
+                    pb.append(f"journal de maintien incomplet pour {spec!r} : {journal}")
+                # Tap : type_spec doit produire le MÊME _tap que type_char.
+                taps.clear(); ww.type_char(spec); ref = list(taps)
+                taps.clear(); ww.type_spec(spec); got = list(taps)
+                if not ref or got != ref:
+                    pb.append(f"tap de {spec!r} : type_spec {got} != type_char {ref}")
+            # Majuscule seule : toujours un tap avec son Maj (inchangé).
+            ww._win = lambda: {"user32": type("U", (), {"VkKeyScanW": staticmethod(
+                lambda ch: ord(ch.upper()) | (1 << 8))})}
+            taps.clear(); ww.type_spec("S")
+            if taps != [(0x53, [ww.VK_SHIFT], False)]:
+                pb.append(f"type_spec('S') : {taps}, attendu un tap avec Maj")
+            if ww._held:
+                pb.append(f"_held non purgé : {ww._held}")
+        finally:
+            for k, v in memo_ww.items():
+                setattr(ww, k, v)
+            ww._held.clear()
+        r = ww.resolve_spec("Ctrl+M")
+        if (not r or r[0] != ord("M") or
+                "combo « Ctrl+M » → scancode US 0x32 (position physique)" not in (r[2] or "")):
+            pb.append(f"resolve_spec('Ctrl+M') = {r} (journal attendu : scancode US 0x32)")
+        # COMBOS (au moins un modificateur) : la base lettre/chiffre part par
+        # scancode US (mesuré : Ctrl+M), les modificateurs restent en VK ; sans
+        # modificateur → VK de la disposition ; majuscule seule → garde son Maj.
+        for spec, mods_vk, base in (("Ctrl+M", [0x11], "m"), ("Ctrl+Z", [0x11], "z"),
+                                    ("Ctrl+Alt+V", [0x11, 0x12], "v"),
+                                    ("Ctrl+Alt+G", [0x11, 0x12], "g"),
+                                    ("Alt+S", [0x12], "s"), ("Ctrl+1", [0x11], "1")):
+            r = ww.resolve_spec(spec)
+            if not r or r[1] != mods_vk:
+                pb.append(f"resolve_spec({spec!r}) = {r}, modificateurs attendus {mods_vk}")
+                continue
+            sc = SCANCODES_US_LETTRES_CHIFFRES[base]
+            for relache in (False, True):
+                ev = ww.evenement_base_combo(r[0], r[1], relache, faux_scan)
+                att = (0, sc, ww.KEYEVENTF_SCANCODE | (ww.KEYEVENTF_KEYUP if relache else 0))
+                if ev != att:
+                    pb.append(f"{spec} base {'relâchement' if relache else 'appui'} : {ev}, attendu {att}")
+                for m in r[1]:
+                    evm = ww.evenement_touche(m, relache, faux_scan)
+                    if evm != (m, 0x99, ww.KEYEVENTF_KEYUP if relache else 0):
+                        pb.append(f"{spec} modificateur {m:#04x} : {evm} (doit rester en VK)")
+            if f"scancode US {sc:#04x} (position physique)" not in (r[2] or ""):
+                pb.append(f"{spec} : journal {r[2]!r} sans « scancode US {sc:#04x} »")
+        for c in ("m", "a", "1"):          # seuls (liste de mods vide) : par VK
+            vk = ord(c.upper())
+            for relache in (False, True):
+                ev = ww.evenement_base_combo(vk, [], relache, faux_scan)
+                att = (vk, 0x99, ww.KEYEVENTF_KEYUP if relache else 0)
+                if ev != att:
+                    pb.append(f"« {c} » seul {'relâchement' if relache else 'appui'} : {ev}, attendu {att}")
+        # Ponctuation nommée avec modificateur : inchangée (déjà scancode US).
+        if ww.evenement_base_combo(ww.NAMED_VK["minus"], [0x11], False, faux_scan) != \
+                (0, 0x0C, ww.KEYEVENTF_SCANCODE):
+            pb.append("Ctrl+minus : la ponctuation doit rester par scancode US")
+        if ww.resolve_spec("M") is not None:
+            pb.append("une majuscule seule ne doit pas perdre son Maj")
+        m_tc = re.search(r"^def type_char\(ch: str\):.*?^def ", src_w, re.S | re.M)
+        if not m_tc or not re.search(
+                r'if ch == "\+":(?:\s*#[^\n]*)*\s+_tap\(NAMED_VK\["equal"\], \[\]\)', m_tc.group(0)):
+            pb.append("type_char(\"+\") doit envoyer Equal SANS Maj (en ShCuts, Maj = touche MA : "
+                      "« + » affichait « Next » dans grandMA3)")
+        if hasattr(ww, "SCAN_US_LETTRES") or hasattr(ww, "SCAN_US_CHIFFRES"):
+            pb.append("SCAN_US_LETTRES/SCAN_US_CHIFFRES sont revenues")
+        if m_tc and re.search(r"SCAN_US_LETTRES|SCAN_US_CHIFFRES|_SCAN_US_PAR_VK|KEYEVENTF_SCANCODE",
+                           m_tc.group(0)):
+            pb.append("type_char utilise une table de scancode US (lettres/chiffres par VK)")
+        if not m_tc or not re.search(r"if len\(ch\) == 1 and ch\.isdigit\(\):\s+_tap\(0x30 \+ int\(ch\), \[\]\)",
+                                     m_tc.group(0)):
+            pb.append("type_char : chiffre = VK de la rangée du haut SANS Maj (0x30 + chiffre)")
+    except Exception as e:
+        pb.append(f"{type(e).__name__}: {e}")
+    # Audit de source : appui, relâchement, tap et appui long passent TOUS par
+    # _ev_down/_ev_up → evenement_touche (aucune construction de triplet à côté).
+    src = (HERE / "wing_keyboard_windows.py").read_text(encoding="utf-8")
+    if not re.search(r"def _ev_down\(vk\):\s+return evenement_touche\(vk, False\)", src):
+        pb.append("_ev_down ne passe plus par evenement_touche")
+    if not re.search(r"def _ev_up\(vk\):\s+return evenement_touche\(vk, True\)", src):
+        pb.append("_ev_up ne passe plus par evenement_touche")
+    # Base de combo : tap, appui long et relâchement passent par la MÊME fonction
+    # pure ; type_char (caractère seul, Maj compris) n'y passe jamais.
+    if not re.search(r"_tap\(vk, mods, combo=True\)", src):
+        pb.append("type_spec : la base d'un combo doit passer par _tap(..., combo=True)")
+    if not re.search(r"ev = \[_ev_down\(m\) for m in mods\] \+ \[evenement_base_combo\(vk, mods, False\)\]", src):
+        pb.append("key_down : la base du combo ne passe plus par evenement_base_combo")
+    if not re.search(r'evenement_base_combo\(held\["vk"\], held\["mods"\], True\)', src):
+        pb.append("key_up : la base du combo ne passe plus par evenement_base_combo")
+    m_tc2 = re.search(r"^def type_char\(ch: str\):.*?^def ", src, re.S | re.M)
+    if m_tc2 and ("combo=True" in m_tc2.group(0) or "evenement_base_combo" in m_tc2.group(0)):
+        pb.append("type_char ne doit pas utiliser la base de combo (lettres seules par VK)")
+    if len(re.findall(r"\b_scan\b", src)) != 2:     # sa définition + son seul usage
+        pb.append("un triplet est construit hors evenement_touche (appel de _scan en trop)")
+    msg = (ww.resolve_spec("minus") or (0, 0, ""))[2] or ""
+    if "scancode US 0x0c" not in msg:
+        pb.append(f"ligne de journal absente pour « minus » : {msg!r}")
+    if pb:
+        echec("ponctuation Windows : pas injectée par scancode de position US",
+              " ; ".join(pb))
+    else:
+        ok(f"Windows : {len(SCANCODES_US_PONCTUATION)} ponctuations : appui et "
+           "relâchement par scancode US + KEYEVENTF_SCANCODE ; lettres, chiffres "
+           "et touches non OEM seuls par VK de la disposition ; base d'un combo "
+           "lettre/chiffre (Ctrl+M…) par scancode US, modificateurs en VK (envoi "
+           "réel : non vérifié sur Windows, seul Ctrl+M mesuré)")
+
+
 def test_raccourcis(wm, wk):
     section("7. Raccourcis console par défaut")
+    _controle_ponctuation_scancode(wm)
     try:
         wk.LAYOUT = wk.build_layout_map()
     except Exception as e:
@@ -74,8 +308,191 @@ def _raccourcis_ma3():
     return (table or None), f.name
 
 
-def test_raccourcis_uniques(wm):
+# ── Une frappe = une seule fonction : détection, route, interface ────────────
+#
+# Étend la section 17 : la table PAR DÉFAUT est sans doublon, mais
+# l'utilisateur peut en créer un en saisissant une frappe déjà prise. Trois
+# portes, chacune vue rouge par réinjection :
+#   (a) normalisation + détection (fonctions pures de wing_mapper) ;
+#   (b) route /api/console/key : refus SANS « remplacer » (profil inchangé),
+#       remplacement atomique AVEC ;
+#   (c) interface : les deux champs de saisie passent par
+#       poserRaccourciConsole (ui/core.js), exécutée dans node.
+
+def _controle_conflit_saisie(wm, ui):
+    # (a) fonctions pures
+    cas_conflit = [("Ctrl+Shift+S", "shift + control+s"), ("Cmd+K", "command+k"),
+                   ("Alt+X", "Option+x"), ("Alt+X", "opt+X"), ("s", "S"),
+                   ("Ctrl+Alt+F", "alt+ctl+f")]
+    mauvais = []
+    for a, b in cas_conflit:
+        if wm.conflit_raccourci({"A": a}, "B", b) != "A":
+            mauvais.append(f"« {a} » / « {b} » devraient être en conflit")
+    if wm.conflit_raccourci({"A": "x", "C": ""}, "B", "") is not None:
+        mauvais.append("une frappe vide est signalée en conflit")
+    if wm.conflit_raccourci({"A": "", "C": ""}, "B", "  ") is not None:
+        mauvais.append("des espaces seuls sont signalés en conflit")
+    if wm.conflit_raccourci({"A": "s"}, "A", "s") is not None:
+        mauvais.append("un token est en conflit avec lui-même")
+    if wm.conflit_raccourci({"A": "Ctrl+S"}, "B", "Ctrl+Shift+S") is not None:
+        mauvais.append("deux frappes différentes signalées en conflit")
+    if wm.conflit_raccourci({"A": "+"}, "B", "+") != "A":
+        mauvais.append("« + » seul non reconnu")
+    if wm.conflit_raccourci({"A": "minus"}, "B", "-") != "A":
+        mauvais.append("« - » et « minus » devraient être en conflit")
+    if mauvais:
+        echec("détection de conflit de raccourci fautive", " ; ".join(mauvais))
+    else:
+        ok(f"conflit de frappe : {len(cas_conflit)} écritures différentes de la "
+           "même frappe détectées ; vide, même token, frappes distinctes jamais")
+
+    # (b) la route
+    from smoke_core import _poster
+    sauve_log, sauve_dirty = ui.log, ui.mark_dirty
+    marques = []
+    injection = etat.injecter()
+    injection.__enter__()
+    try:
+        ui.log = lambda *a, **k: None
+        ui.mark_dirty = lambda *a, **k: marques.append(1)
+        etat.E.PROFILE["console_keys"].update({"Store": "s", "Move": "m"})
+        avant = json.dumps(etat.E.PROFILE["console_keys"], sort_keys=True)
+        refus = _poster(ui, "/api/console/key", {"token": "Move", "key": "S"})
+        apres_refus = json.dumps(etat.E.PROFILE["console_keys"], sort_keys=True)
+        n_refus = len(marques)
+        meme = _poster(ui, "/api/console/key", {"token": "Store", "key": "s"})
+        rempl = _poster(ui, "/api/console/key",
+                        {"token": "Move", "key": "S", "remplacer": True})
+        cles = dict(etat.E.PROFILE["console_keys"])
+        n_total = len(marques)
+        # ponctuation seule : enregistrée sous son NOM de touche
+        norm = _poster(ui, "/api/console/key", {"token": "Move", "key": "-",
+                                       "remplacer": True})
+        nom_moins = etat.E.PROFILE["console_keys"].get("Move")
+        _poster(ui, "/api/console/key", {"token": "Move", "key": ".",
+                                       "remplacer": True})
+        nom_point = etat.E.PROFILE["console_keys"].get("Move")
+        plus = _poster(ui, "/api/console/key", {"token": "Move", "key": "+",
+                                       "remplacer": True})
+        nom_plus = etat.E.PROFILE["console_keys"].get("Move")
+        _poster(ui, "/api/console/key", {"token": "Move", "key": "Ctrl+M",
+                                       "remplacer": True})
+        nom_ctrl = etat.E.PROFILE["console_keys"].get("Move")
+    finally:
+        injection.__exit__(None, None, None)
+        ui.log, ui.mark_dirty = sauve_log, sauve_dirty
+    ennuis = []
+    if refus.get("ok") or refus.get("conflit") != "Store" or not refus.get("raison"):
+        ennuis.append(f"refus attendu avec conflit=Store et raison : {refus}")
+    if apres_refus != avant or n_refus:
+        ennuis.append("le refus a modifié le profil ou marqué « sale »")
+    if not meme.get("ok"):
+        ennuis.append(f"même token + même frappe refusé : {meme}")
+    if not rempl.get("ok") or cles.get("Move") != "S" or cles.get("Store") != "":
+        ennuis.append(f"remplacement incorrect : {rempl}, Move={cles.get('Move')!r}, "
+                      f"Store={cles.get('Store')!r}")
+    if not (norm.get("ok") and norm.get("key") == "minus" and nom_moins == "minus"):
+        ennuis.append(f"« - » saisi devrait être enregistré « minus » : {norm}, "
+                      f"profil={nom_moins!r}")
+    if nom_point != "period":
+        ennuis.append(f"« . » saisi devrait devenir « period » : {nom_point!r}")
+    if not (plus.get("key") == "+" and nom_plus == "+"):
+        ennuis.append(f"« + » doit rester « + » : {plus}, profil={nom_plus!r}")
+    if nom_ctrl != "Ctrl+M":
+        ennuis.append(f"« Ctrl+M » ne doit pas changer : {nom_ctrl!r}")
+    if n_total - n_refus != 2:        # « même frappe » (1) + remplacement (1)
+        ennuis.append(f"un seul mark_dirty par écriture attendu, vu "
+                      f"{n_total - n_refus} pour 2 écritures")
+    if ennuis:
+        echec("route /api/console/key : conflit mal géré", " ; ".join(ennuis))
+    else:
+        ok("route /api/console/key : doublon refusé sans « remplacer » (profil "
+           "inchangé, rien marqué), remplacement atomique avec (l'autre → vide, "
+           "un mark_dirty)")
+
+    # (c) l'interface
+    js = {f.name: f.read_text(encoding="utf-8")
+          for f in sorted((HERE / "ui").glob("*.js"))}
+    m = re.search(r"^async function poserRaccourciConsole\(.*?^\}",
+                  js.get("core.js", ""), re.S | re.M)
+    if not m:
+        echec("poserRaccourciConsole introuvable dans ui/core.js")
+        return
+    hors = [n for n, c in js.items() if n != "core.js" and "/api/console/key" in c]
+    dans_corps = m.group(0).count("/api/console/key")
+    reste_core = "/api/console/key" in js["core.js"].replace(m.group(0), "")
+    pas_via = [n for n in ("profils.js", "touches.js")
+               if "poserRaccourciConsole(" not in js.get(n, "")]
+    if hors or reste_core or dans_corps != 2 or pas_via:
+        echec("un point de saisie contourne la confirmation de remplacement",
+              f"appels directs hors de la fonction partagée : {hors}"
+              f"{' + core.js' if reste_core else ''} ; appels dans la fonction : "
+              f"{dans_corps} (attendu 2) ; points de saisie sans elle : {pas_via}")
+        return
+    node = shutil.which("node") or next(
+        (c for c in ("/opt/homebrew/bin/node", "/usr/local/bin/node")
+         if Path(c).exists()), None)
+    if not node:
+        note("node introuvable — poserRaccourciConsole non exécutée (audit statique seul)")
+        ok("les deux champs de saisie passent par poserRaccourciConsole (audit statique)")
+        return
+    script = (m.group(0) + """
+let appels, reponses, oui, alertes, confirms, profile;
+function t(c, p) { return c + JSON.stringify(p || {}); }
+async function api(chemin, corps) { appels.push(corps); return reponses.shift(); }
+function confirm(msg) { confirms.push(msg); return oui; }
+function alert(msg) { alertes.push(msg); }
+async function cas(rep, o) {
+  appels = []; reponses = rep; oui = o; confirms = []; alertes = [];
+  profile = {console_keys: {Store: "s", Move: "m"}};
+  const r = await poserRaccourciConsole("Move", " S ");
+  return {r, appels, confirms: confirms.length, alertes: alertes.length,
+          cles: profile.console_keys};
+}
+(async () => {
+  const R = {};
+  R.libre = await cas([{ok: true}], true);
+  R.oui = await cas([{ok: false, conflit: "Store", raison: "x"}, {ok: true}], true);
+  R.non = await cas([{ok: false, conflit: "Store", raison: "x"}], false);
+  R.invalide = await cas([{ok: false, raison: "frappe invalide"}], true);
+  R.norm = await cas([{ok: true, key: "minus"}], true);
+  process.stdout.write(JSON.stringify(R));
+})();
+""")
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+    if r.returncode != 0:
+        echec("poserRaccourciConsole a planté dans node", r.stderr[:300])
+        return
+    R = json.loads(r.stdout)
+    ennuis = []
+    L, O, N, I = R["libre"], R["oui"], R["non"], R["invalide"]
+    if not L["r"]["applique"] or len(L["appels"]) != 1 or L["confirms"]:
+        ennuis.append(f"cas libre : {L}")
+    if not (O["r"]["applique"] and O["r"]["autre"] == "Store" and len(O["appels"]) == 2
+            and O["appels"][1].get("remplacer") is True and O["confirms"] == 1
+            and O["cles"] == {"Store": "", "Move": "S"}):
+        ennuis.append(f"cas « oui » : {O}")
+    if not (N["r"]["applique"] is False and len(N["appels"]) == 1 and N["confirms"] == 1
+            and N["cles"] == {"Store": "s", "Move": "m"}):
+        ennuis.append(f"cas « non » : {N}")
+    M = R["norm"]
+    if not (M["r"]["applique"] and M["r"].get("valeur") == "minus"
+            and M["cles"].get("Move") == "minus"):
+        ennuis.append(f"cas frappe normalisée par le serveur : {M}")
+    if I["r"]["applique"] or I["confirms"] or I["alertes"] != 1:
+        ennuis.append(f"cas frappe invalide : {I}")
+    if ennuis:
+        echec("poserRaccourciConsole se comporte mal (node)", " ; ".join(ennuis))
+    else:
+        ok("interface : les deux champs passent par poserRaccourciConsole ; "
+           "libre = 1 envoi, « oui » = renvoi avec remplacer + les deux tokens "
+           "mis à jour, « non » = rien changé, frappe invalide = alerte (node)")
+
+
+def test_raccourcis_uniques(wm, ui=None):
     section("17. Unicité des raccourcis console")
+    if ui is not None:
+        _controle_conflit_saisie(wm, ui)
     table = wm.CONSOLE_KEY_DEFAULTS
     par_frappe = {}
     for token, spec in table.items():
@@ -319,11 +736,23 @@ def test_shcuts(wv, wm):
         faux = [f"« {s} » → « {wv._shcut_style_ma3(s, vocab)} » "
                 f"(attendu « {att} »)"
                 for s, att in cas if wv._shcut_style_ma3(s, vocab) != att]
+        # Ponctuation seule → nom de touche MA3 (MA3 refuse « - » : « Illegal
+        # value »), jamais de frappe vide, frappes à modificateur inchangées.
+        cas_p = [("-", "Minus"), ("minus", "Minus"), (".", "Period"),
+                 ("/", "Slash"), (",", "Comma"), ("=", "Equal"),
+                 ("[", "LeftBracket"), ("]", "RightBracket"), ("+", "+"),
+                 ("Ctrl+Z", "Ctrl+Z"), ("Ctrl+M", "Ctrl+M")]
+        faux += [f"« {s} » → « {wv._shcut_style_ma3(s, vocab)} » "
+                 f"(attendu « {att} »)"
+                 for s, att in cas_p if wv._shcut_style_ma3(s, vocab) != att]
+        vides = [s for s in "-./,=[];'`+nS" if not wv._shcut_style_ma3(s, vocab)]
+        if vides:
+            faux.append(f"frappe vide envoyée pour {vides}")
         if faux:
             echec("l'orthographe de MA3 n'est pas respectée", "\n".join(faux))
         else:
             ok("les frappes sont écrites dans l'orthographe de MA3 "
-               "(n → N, pageup → PageUp)")
+               "(n → N, pageup → PageUp, « - » → Minus, « . » → Period, jamais vide)")
 
         # b-quinquies) LA COMMANDE ENVOYÉE À MA3.
         #
@@ -428,6 +857,33 @@ def test_shcuts(wv, wm):
                                "(marquage neutralisé) le fige bien")
                     finally:
                         wraccourcis._marquer_shcuts_envoyes = sauve_marquer
+        # ── Le vocabulaire des noms de touches vient du fichier D'ORIGINE de MA3,
+        #    jamais de WingBridge.xml (que l'app écrit). Vécu sur l'Asus : « - » écrit
+        #    à la place de « Minus » (n°136) dans NOTRE fichier a fait oublier
+        #    « Minus » ; l'app a alors envoyé « minus » → MA3 « Illegal value ».
+        _modele = ('<KeyboardShortcuts>\n'
+                   '<KeyboardShortcut KeyCode="MINUS" Shortcut="%s"/>\n'
+                   '<KeyboardShortcut KeyCode="MINUS" Shortcut="kpSubtract"/>\n'
+                   '</KeyboardShortcuts>\n')
+        bac_v = Path(tempfile.mkdtemp(prefix="wb_vocab_"))
+        sauve_dir = wv.MA3_SHCUTS_DIR
+        try:
+            wv.MA3_SHCUTS_DIR = bac_v
+            (bac_v / f"{wraccourcis.MA3_SHCUTS_ORIGINE}.xml").write_text(_modele % "Minus", encoding="utf-8")
+            (bac_v / f"{wraccourcis.MA3_SHCUTS_NOM}.xml").write_text(_modele % "-", encoding="utf-8")
+            texte_notre = (bac_v / f"{wraccourcis.MA3_SHCUTS_NOM}.xml").read_text(encoding="utf-8")
+            v = wraccourcis._shcuts_vocab_depuis_ma3(texte_notre)
+            res = wraccourcis._shcut_style_ma3("minus", v)
+            if res != "Minus":
+                echec("le vocabulaire apprend de notre propre fichier : « minus » part en "
+                      "minuscules alors que MA3 dit « Minus » (Illegal value)",
+                      f"_shcut_style_ma3('minus') = {res!r}")
+            else:
+                ok("vocabulaire des noms de touches appris du fichier d'ORIGINE de MA3 : "
+                   "« minus » part en « Minus » même si WingBridge.xml a perdu « Minus »")
+        finally:
+            wv.MA3_SHCUTS_DIR = sauve_dir
+            shutil.rmtree(bac_v, ignore_errors=True)
     except Exception as e:
         echec("le contrôle des raccourcis a levé une exception",
               f"{type(e).__name__}: {e}")

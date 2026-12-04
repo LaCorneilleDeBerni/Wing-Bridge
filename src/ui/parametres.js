@@ -11,17 +11,21 @@ async function saveLedMa3() {
   await api("/api/led", {ma3: document.getElementById("ledMa3").checked});
 }
 
-// ── Configurer le firmware ────────────────────────────────────────────
+// ── Firmware : capture et import (repli de la Mise en route) ─────────────────────────────────────
 // Le firmware appartient à MA Lighting : la distrib OSS ne le livre pas. On
 // importe une capture (.pcapng, extraite côté serveur) ou un .bin, mis en cache.
 // Les sélecteurs de fichier sont NATIFS et ouverts côté serveur (voir
 // wing_handler._choisir_fichier) — d'où l'absence d'<input type=file> ici.
 function _fwMsg(txt, cls) {
-  const el = document.getElementById("fwMsg");
-  if (!el) return;
-  el.textContent = txt || "";
-  el.style.color = cls === "err" ? "var(--red)"
-                 : cls === "ok" ? "var(--green)" : "";
+  // Deux emplacements : la carte Firmware, et la ligne de retour de
+  // l'assistant de mise en route (#mrMsg) quand il est ouvert.
+  ["fwMsg", "mrMsg"].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = txt || "";
+    el.style.color = cls === "err" ? "var(--red)"
+                   : cls === "ok" ? "var(--green)" : "";
+  });
 }
 async function fwImportCapture() {
   _fwMsg(t("firmware.msg.selection_capture"));
@@ -57,6 +61,7 @@ function majFirmware(fw, cap) {
   const btnExport = document.getElementById("fwExportBtn");
   const banner = document.getElementById("firmwareBanner");
   const configure = !!(fw && fw.configure);
+  _fwConfigure = configure;
   if (banner) banner.style.display = configure ? "none" : "";
   if (btnExport) btnExport.style.display = configure ? "" : "none";
   if (etat) {
@@ -93,17 +98,14 @@ async function fwCaptureContinuer() {
   if (confirm_) confirm_.style.display = "none";
   const resultat = document.getElementById("fwCaptureResultat");
   if (resultat) { resultat.style.display = "none"; resultat.textContent = ""; }
-  const suite = document.getElementById("fwCaptureSuite");
-  if (suite) suite.style.display = "none";
-  // Repartir propre : masquer un aiguillage d'un run précédent, réarmer Annuler.
-  const aig = document.getElementById("fwCaptureAiguillage");
-  if (aig) aig.style.display = "none";
+  // Repartir propre : réarmer Annuler.
   _fwAnnulDemande = false;
   _fwSuivantMsgFige = false;
   const annMsg = document.getElementById("fwCaptureAnnulerMsg");
   if (annMsg) annMsg.textContent = "";
   const suivMsg = document.getElementById("fwCaptureSuivantMsg");
   if (suivMsg) suivMsg.textContent = "";
+  _fwResultatFin = null;    // nouvelle capture : plus de message de fin à suivre
   let r;
   try { r = await api("/api/firmware/capture", {}); }
   catch (e) { _fwCaptureResultat(t("ui.param.echec_requete"), "err"); return; }
@@ -113,6 +115,7 @@ async function fwCaptureContinuer() {
 }
 async function fwRetirerComposant() {
   const btn = document.getElementById("fwRemoveCaptureBtn");
+  _fwResultatFin = null;    // ce message-ci remplace celui de la fin de capture
   if (btn) btn.disabled = true;
   let r;
   try { r = await api("/api/firmware/remove_capture_component", {}); }
@@ -158,23 +161,65 @@ function fwSuivantActif(cap) {
 // à venir — ou « sauté » (fait sans l'avoir été : l'assistant a été interrompu
 // à `interrompu_au` et a filé au retrait d'USBPcap). Pure, testée dans node.
 function fwEtatCarton(i, cap) {
+  // Capture TERMINÉE avec SUCCÈS (actif=false, ok=true) : tout est fait, y
+  // compris le dernier carton (phase 7), qui restait sinon « en cours ».
+  if (cap && !cap.actif && cap.ok === true) return "fait";
   const phase = (cap && cap.phase) || 0;
   if (i === phase) return "en_cours";
   if (i > phase) return "a_venir";
   return (cap && cap.interrompu_au && i > cap.interrompu_au) ? "saute" : "fait";
 }
 
+// Carton courant VERT qui attend seulement le clic « Suivant » : la détection
+// est verte (suivant_possible), l'étape est faite. Pure, testée dans node.
+function fwCartonVertAttente(cap) {
+  return !!(cap && cap.actif && cap.attente_utilisateur && cap.suivant_possible);
+}
+
+// État AFFICHÉ (libellé, bordure, couleur) : comme fwEtatCarton, sauf que le
+// carton courant dont la détection est verte et qui attend le clic montre
+// « fait » (03/12/2026 : il disait « en cours » à côté d'une pastille verte).
+// L'état de fwEtatCarton, lui, reste « en_cours » : c'est dans ce carton que
+// vivent les pastilles et les boutons. Le carton suivant ne passe « en cours »
+// qu'après le clic (le serveur change alors `phase`). Pure.
+function fwEtatCartonAffiche(i, cap) {
+  const st = fwEtatCarton(i, cap);
+  return (st === "en_cours" && fwCartonVertAttente(cap)) ? "fait" : st;
+}
+
+// La consigne du serveur (cap.etape) contient des interdictions (« laisse-la
+// branchée », « ne rebranche pas encore »…) devenues hors de propos une fois le
+// carton vert : on affiche alors une consigne neutre. Pure.
+function fwConsigneNeutre(i, cap) {
+  return fwEtatCarton(i, cap) === "en_cours" && fwCartonVertAttente(cap);
+}
+
+// Partie AUTOMATIQUE d'un carton (l'app travaille : installation / retrait
+// d'USBPcap, attente) : carton en cours, capture active, et aucun clic attendu.
+// Alors l'utilisateur voit une icône d'attente ; au vert (en attente du clic),
+// au rouge (échec, actif=false) ou une fois fini, elle disparaît. Pure.
+function fwSpinnerCarton(i, cap) {
+  return !!(cap && cap.actif && !cap.attente_utilisateur
+            && fwEtatCarton(i, cap) === "en_cours");
+}
+
 // Décision PURE de l'affichage de l'assistant (chantier F, 16/11/2026), exécutée
 // telle quelle dans node par le contrôle 49. cap = s.capture (null hors Windows
-// x64). `manuelDeplie` : le lien « Repli manuel » a été cliqué.
+// x64).
+//  - bloc     : #fwCaptureBloc (confirmation, cartons, résultat) n'existe que là
+//    où la capture intégrée existe ;
 //  - modal    : panneau modal « étape N/7 » PENDANT la capture seulement ;
 //  - progress : cartons visibles pendant la capture, et APRÈS un ÉCHEC (pastille
 //    rouge + « Réessayer ») — mais plus après un succès ni une annulation
 //    (avant : le panneau et son « Annuler » restaient jusqu'à F5) ;
 //  - capturer : le bouton « Capturer… » disparaît pendant la capture ;
-//  - manuel   : l'import .pcapng/.bin n'est masqué QUE là où la capture
-//    intégrée existe (cap non null) — ailleurs c'est le seul chemin.
-function fwAffichageCapture(cap, manuelDeplie) {
+//  (les imports .pcapng/.bin n'ont plus de décision d'affichage : ils sont
+//  toujours là, dans le <details> « Repli manuel », dernier de la carte.)
+//  - principal : « Capturer… » n'est un bouton PRINCIPAL (jaune) que tant que le
+//    firmware est ABSENT ; une fois en place, « Mise en route » est le seul
+//    bouton principal de la carte et « Capturer » passe en secondaire (on peut
+//    encore refaire une capture, mais ce n'est plus l'action attendue) ;
+function fwAffichageCapture(cap, configure) {
   const actif = !!(cap && cap.actif);
   const echec = !!(cap && !cap.actif && cap.phase && cap.ok === false && !cap.annule);
   return {
@@ -182,23 +227,26 @@ function fwAffichageCapture(cap, manuelDeplie) {
     modal: actif,
     progress: actif || echec,
     capturer: !!cap && !actif,
-    manuel: !cap || !!manuelDeplie,
-    lienManuel: !!cap,
+    principal: !!cap && !actif && !configure,
   };
 }
-let _fwManuelDeplie = false;
 let _fwCaptureDernier = null;
-function fwManuelBasculer() {
-  _fwManuelDeplie = !_fwManuelDeplie;
-  _fwAppliquerManuel(_fwCaptureDernier);
-}
-function _fwAppliquerManuel(cap) {
-  const a = fwAffichageCapture(cap, _fwManuelDeplie);
-  document.querySelectorAll(".fwManuel").forEach(function (el) {
-    el.style.display = a.manuel ? "" : "none";
-  });
-  const lien = document.getElementById("fwManuelLien");
-  if (lien) lien.style.display = a.lienManuel ? "" : "none";
+let _fwResultatFin = null;   // dernier message de fin de capture réussie affiché par majCapture()
+let _fwConfigure = false;   // firmware en place ? posé par majFirmware(), lu par majCapture()
+
+// Composants de cartons PARTAGÉS entre l'assistant de capture (ci-dessous) et
+// l'assistant de mise en route (assistantMiseEnRoute, plus bas) : mêmes
+// couleurs de pastille, même ligne « ● texte ». Une seule version.
+const CARTON_COULEUR_PASTILLE = { vert: "var(--green)", rouge: "var(--red)", orange: "var(--accent)" };
+function cartonLignePastille(etat, texte) {
+  const row = document.createElement("div");
+  const dot = document.createElement("span");
+  dot.textContent = "●";
+  dot.style.color = CARTON_COULEUR_PASTILLE[etat] || "var(--border)";
+  dot.style.marginRight = "6px";
+  row.appendChild(dot);
+  row.appendChild(document.createTextNode(texte || ""));
+  return row;
 }
 
 // Rend les 7 cartons : bordure/opacité selon l'état, pastilles et consigne
@@ -208,7 +256,6 @@ function _fwAppliquerManuel(cap) {
 // chaque poll (bon marché : 7 <li>, quelques <div>).
 function _fwCaptureCartons(cap) {
   const total = cap.phase_total || 7;
-  const couleurPastille = { vert: "var(--green)", rouge: "var(--red)", orange: "var(--accent)" };
   const libelle = {
     fait: t("ui.param.fw.carton.fait"),
     en_cours: t("ui.param.fw.carton.en_cours"),
@@ -221,34 +268,35 @@ function _fwCaptureCartons(cap) {
     const li = document.getElementById("fwCarton" + i);
     if (!li) continue;
     const st = fwEtatCarton(i, cap);
+    const stAff = fwEtatCartonAffiche(i, cap);   // « fait » si vert et en attente du clic
     li.style.opacity = st === "a_venir" ? "0.5" : "1";
-    li.style.borderColor = bordure[st];
+    li.style.borderColor = bordure[stAff];
     const etat = document.getElementById("fwCartonEtat" + i);
     if (etat) {
-      etat.textContent = libelle[st];
-      etat.style.color = st === "fait" ? "var(--green)" : st === "en_cours" ? "var(--accent)" : "";
+      etat.textContent = libelle[stAff];
+      if (fwSpinnerCarton(i, cap)) {
+        const roue = document.createElement("span");
+        roue.className = "fwSpinner";
+        roue.setAttribute("aria-hidden", "true");
+        etat.insertBefore(roue, etat.firstChild);
+      }
+      etat.style.color = stAff === "fait" ? "var(--green)" : stAff === "en_cours" ? "var(--accent)" : "";
     }
     const past = document.getElementById("fwCartonPastilles" + i);
     if (past) {
       past.textContent = "";
       if (st === "en_cours") {
         (cap.pastilles || []).forEach(function (pst) {
-          const row = document.createElement("div");
-          const dot = document.createElement("span");
-          dot.textContent = "●";
-          dot.style.color = couleurPastille[pst.etat] || "var(--border)";
-          dot.style.marginRight = "6px";
-          row.appendChild(dot);
-          row.appendChild(document.createTextNode(pst.texte || ""));
-          past.appendChild(row);
+          past.appendChild(cartonLignePastille(pst.etat, pst.texte));
         });
       }
     }
     const cons = document.getElementById("fwCartonConsigne" + i);
     if (cons) {
-      const montrer = st === "en_cours" && !!cap.etape;
+      const neutre = fwConsigneNeutre(i, cap);
+      const montrer = st === "en_cours" && (neutre || !!cap.etape);
       cons.style.display = montrer ? "" : "none";
-      cons.textContent = montrer ? cap.etape : "";
+      cons.textContent = !montrer ? "" : neutre ? t("ui.param.fw.carton.consigne_prete") : cap.etape;
     }
     const slot = document.getElementById("fwCartonActions" + i);
     if (slot && actions && st === "en_cours" && actions.parentNode !== slot) slot.appendChild(actions);
@@ -298,34 +346,477 @@ async function fwCaptureSuivant() {
     _fwSuivantMsgFige = true;
   }
 }
-// Pastilles A–E de la phase de mise en route (post-firmware) — voir le
-// commentaire du balisage (#mercWizStepbar) pour pourquoi des LETTRES et pas
-// des chiffres. `states` : {A:'done'|'current'|'pending'|'warn', B:…, …}.
-// 'warn' : cas révélé le 18/09/2026 — une étape déjà marquée « done » sur la
-// foi d'un signal PARTIEL (reachable === "ok") s'avère fausse une fois la
-// preuve complète disponible (_oscConfigOk, seulement possible sonde active).
-// Une pastille verte qui ment coûte plus cher qu'une pastille orange — voir
-// #finalBloqueOsc. Recalculée à chaque poll, jamais mémorisée.
-function _mercWizStepbar(states) {
-  const ids = { A: "mercPillA", B: "mercPillB", C: "mercPillC", D: "mercPillD", E: "mercPillE" };
-  const couleur = { done: "var(--green)", current: "var(--accent)", warn: "var(--red)", pending: "var(--border)" };
-  const couleurTxt = { done: "var(--green)", current: "var(--accent)", warn: "var(--red)", pending: "var(--muted)" };
-  for (const k in ids) {
-    const el = document.getElementById(ids[k]);
-    if (!el) continue;
-    const st = states[k] || "pending";
-    el.style.opacity = st === "pending" ? "0.45" : "1";
-    el.style.borderColor = couleur[st];
-    el.style.color = couleurTxt[st];
+// ── Assistant de mise en route UNIQUE (chantier 3a, passage 1) ───────────────
+// Même gabarit que l'assistant de capture : fenêtre modale floue, cartons,
+// pastilles vert / rouge / orange, « Suivant » actif seulement quand le carton
+// courant est en place. Chaque étape s'affiche TOUJOURS : verte « déjà en
+// place » si c'est fait, rouge avec l'action pour la faire sinon — jamais
+// sautée en silence. Cartons : Firmware, OSC, Plugin, Vérification (passage 1),
+// puis Raccourcis clavier et Sauvegarde / Démarrage (passage 2a). Elle a
+// remplacé l'ancien fil en 5 étapes A à E (retiré au passage 2b).
+//
+// Tout le calcul est dans des fonctions PURES (detectionsMiseEnRoute,
+// plateformeMiseEnRoute, cartonsMiseEnRoute, mrSuivantActif), exécutées telles
+// quelles dans node par le contrôle 49. Le reste ne fait que les afficher.
+
+// Détections (une seule définition de « OSC prêt », « sonde posée / active »).
+//  - oscPret   : OSC joignable (signal partiel) OU confirmé par la sonde ;
+//  - oscOkFull : la preuve complète (la sonde voit la bonne ligne OSC) ;
+//  - ma3La     : grandMA3 écoute (ok ou muet) ;
+//  - present   : fichiers du plugin posés ; active : la sonde répond.
+function detectionsMiseEnRoute(s) {
+  s = s || {};
+  const r = s.osc ? s.osc.reachable : null;
+  const oscReady = r === "ok";
+  const oscOkFull = _oscConfigOk(s.osc && s.osc.ma3) === true;
+  return {
+    oscReady: oscReady,
+    oscOkFull: oscOkFull,
+    oscPret: oscReady || oscOkFull,
+    ma3La: (r === "ok" || r === "muet"),
+    present: !!(s.sonde && s.sonde.present),
+    active: !!(s.sonde && s.sonde.actif),
+  };
+}
+
+// Windows x64 avec capture intégrée ⇔ s.capture n'est pas null (voir
+// wing_statut) ; sinon Mac / Linux, où le firmware s'apporte.
+function plateformeMiseEnRoute(s) {
+  return (s && s.capture != null) ? "windows" : "autre";
+}
+
+// Les cartons, dans l'ordre. `local` = ce que seul le navigateur sait :
+// { verifFaite, verifPassee }. Texte et libellés sont des CLÉS i18n.
+// Chaque carton : { id, pastille: vert|rouge|orange, texte, actions: [{id, cle}],
+// suivantPossible }. Aucun carton n'est jamais retiré de la liste.
+function cartonsMiseEnRoute(s, plateforme, local) {
+  s = s || {};
+  local = local || {};
+  const d = detectionsMiseEnRoute(s);
+  const fwOk = !!(s.firmware && s.firmware.configure);
+  const windows = plateforme === "windows";
+  const carton = function (id, pastille, texte, actions, suivantPossible) {
+    return { id: id, pastille: pastille, texte: texte, actions: actions || [],
+             suivantPossible: !!suivantPossible };
+  };
+
+  let fw;
+  if (fwOk) {
+    fw = carton("firmware", "vert", "ui.mr.fw.vert",
+      windows ? [{ id: "exporter", cle: "ui.mr.fw.exporter" }] : [], true);
+  } else if (windows) {
+    fw = carton("firmware", "rouge", "ui.mr.fw.rouge_windows",
+      [{ id: "capturer", cle: "ui.mr.fw.capturer" }], false);
+  } else {
+    fw = carton("firmware", "rouge", "ui.mr.fw.rouge_autre",
+      [{ id: "import_bin", cle: "ui.mr.fw.import_bin" },
+       { id: "import_capture", cle: "ui.mr.fw.import_capture" }], false);
+  }
+
+  const osc = d.oscPret
+    ? carton("osc", "vert", "ui.mr.osc.vert", [], true)
+    : carton("osc", "rouge", d.ma3La ? "ui.mr.osc.rouge" : "ui.mr.osc.rouge_sans_ma3",
+        [{ id: "aide_osc", cle: "ui.mr.osc.aide" }], false);
+
+  let plugin;
+  if (d.active) {
+    plugin = carton("plugin", "vert", "ui.mr.plugin.vert", [], true);
+  } else if (!d.oscPret) {
+    plugin = carton("plugin", "rouge", "ui.mr.plugin.rouge_sans_osc", [], false);
+  } else if (!d.ma3La) {
+    plugin = carton("plugin", "rouge", "ui.mr.plugin.rouge_sans_ma3", [], false);
+  } else if (!d.present) {
+    plugin = carton("plugin", "rouge", "ui.mr.plugin.rouge_absent",
+      [{ id: "installer_plugin", cle: "ui.mr.plugin.installer" }], false);
+    // Champ de l'emplacement (pool Plugins) AVANT le bouton, avec l'avertissement
+    // Overwrite / Merge / Cancel : l'app ne peut pas savoir si la case est prise.
+    plugin.champ = "plugin_slot";
+    plugin.note = "ui.mr.plugin.slot_avert";
+    plugin.aide = "pluginSlot";
+  } else {
+    // Fichiers posés sur ce PC mais sonde muette : soit le plugin est arrêté
+    // (→ Relancer), soit sa case n'existe pas dans le pool du show chargé
+    // (autre show) et « Plugin "WingLoader" » ne trouve rien (→ Réinstaller).
+    // L'app ne peut pas distinguer les deux : elle propose les deux.
+    plugin = carton("plugin", "rouge", "ui.mr.plugin.rouge_arrete",
+      [{ id: "relancer_plugin", cle: "ui.mr.plugin.relancer" },
+       { id: "installer_plugin", cle: "ui.mr.plugin.reinstaller" }], false);
+    plugin.champ = "plugin_slot";
+    plugin.note = "ui.mr.plugin.slot_avert";
+    plugin.aide = "pluginSlot";
+  }
+
+  // Vérification : rien ne la détecte, et l'auteur la veut facultative —
+  // « Passer » la met en orange et ne bloque jamais.
+  let verif;
+  if (local.verifFaite) {
+    verif = carton("verification", "vert", "ui.mr.verif.vert", [], true);
+  } else if (local.verifPassee) {
+    verif = carton("verification", "orange", "ui.mr.verif.orange",
+      [{ id: "config_guidee", cle: "ui.mr.verif.lancer" }], true);
+  } else {
+    verif = carton("verification", "rouge", "ui.mr.verif.rouge",
+      [{ id: "config_guidee", cle: "ui.mr.verif.lancer" },
+       { id: "passer", cle: "ui.mr.verif.passer" }], false);
+  }
+
+  // Raccourcis clavier : détection par
+  // shcuts_horodate (dernier envoi RÉUSSI, persisté sur disque) et
+  // l'Accessibilité de Wing Keyboard (console.trusted ; sous Windows,
+  // console.windows la rend sans objet). ShCuts actif dans grandMA3 n'est PAS
+  // détecté par l'app : la note le dit, rien n'est affirmé.
+  const cons = s.console || {};
+  const accesOk = !!(cons.windows || cons.trusted);
+  let rac;
+  if (!s.shcuts_horodate) {
+    rac = carton("raccourcis", "rouge", "ui.mr.rac.rouge_envoi",
+      [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], false);
+    rac.aideSujet = "raccourcis";
+  } else if (!cons.windows && !cons.enabled) {
+    rac = carton("raccourcis", "rouge", "ui.mr.rac.rouge_clavier",
+      [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], false);
+    rac.aideSujet = "accessibilite";
+  } else if (!accesOk) {
+    rac = carton("raccourcis", "rouge", "ui.mr.rac.rouge_acces",
+      [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], false);
+    rac.aideSujet = "accessibilite";
+  } else {
+    rac = carton("raccourcis", "vert", "ui.mr.rac.vert",
+      [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], true);
+    rac.aideSujet = "raccourcis";
+  }
+  rac.note = "ui.mr.rac.shcuts";
+
+  // Sauvegarde / Démarrage : le bridge tourne-t-il
+  // (s.mode === "bridge", comme majParametresGma3) ? La sauvegarde, elle, ne
+  // se détecte pas : le bouton est proposé, jamais exigé.
+  const demarre = s.mode === "bridge";
+  // Deux cartons distincts, une action chacun : d'abord enregistrer, ensuite
+  // démarrer. Détection réelle : s.dirty (« modifié depuis le dernier
+  // enregistrement », le même point que dans l'en-tête). Vert = rien à
+  // enregistrer ; orange = des modifications non enregistrées (conseillé).
+  const sauv = s.dirty === false
+    ? carton("sauvegarde", "vert", "ui.mr.sauvegarde.vert",
+        [{ id: "sauvegarder", cle: "ui.mr.sauvegarde.sauvegarder" }], true)
+    : carton("sauvegarde", "orange", "ui.mr.sauvegarde.orange",
+        [{ id: "sauvegarder", cle: "ui.mr.sauvegarde.sauvegarder" }], true);
+  const dem = demarre
+    ? carton("demarrage", "vert", "ui.mr.demarrage.vert", [], true)
+    : carton("demarrage", "rouge", "ui.mr.demarrage.rouge",
+        [{ id: "demarrer", cle: "ui.mr.demarrage.demarrer" }], false);
+  // Dernier carton : félicitations. Toujours vert, sans action ; on n'y arrive
+  // qu'en passant « Suivant » sur le carton Démarrage, lui-même verrouillé tant
+  // que le bridge ne tourne pas.
+  const fin = carton("fin", "vert", "ui.mr.fin.vert", [], true);
+  return [fw, osc, plugin, verif, rac, sauv, dem, fin];
+}
+
+// « Suivant » : actif seulement si le carton est en place (vert), ou orange
+// (vérification remise à plus tard). Jamais au rouge.
+function mrSuivantActif(carton) {
+  return !!(carton && carton.suivantPossible
+            && (carton.pastille === "vert" || carton.pastille === "orange"));
+}
+
+// Le texte « Suivant s'active quand l'étape est en place. » n'a de sens que
+// tant qu'il reste un « Suivant » : sur le DERNIER carton le bouton s'appelle
+// « Terminer » et le texte ne le décrit plus.
+function mrAideSuivantVisible(i, total) {
+  return i < total - 1;
+}
+
+// ── Affichage (aucune décision ici : tout vient des fonctions pures) ────────
+let _mr = { ouvert: false, i: 0, signature: "", apresCapture: false };
+let _mrStatut = null;                // dernier /api/status vu par le poll
+let _mrVerifPassee = false;          // « Passer cette étape » cliqué
+let _mrVerifFaite = false;           // configuration guidée allée jusqu'au bout
+let _mrRouvrirApresGuide = false;    // la configuration guidée a été lancée d'ici
+
+function _mrCartons() {
+  return cartonsMiseEnRoute(_mrStatut, plateformeMiseEnRoute(_mrStatut),
+    { verifFaite: _mrVerifFaite, verifPassee: _mrVerifPassee });
+}
+
+// Carton de DÉPART. Ouverte par le bouton « Mise en route » : le premier. Ouverte
+// JUSTE APRÈS une capture réussie : le premier carton NON vert (le firmware vient
+// d'être mis en place, on ne repart pas dessus — 03/12/2026, l'auteur avait eu
+// l'impression de recommencer), sinon le dernier. Pure, testée dans node.
+function mrIndexDepart(cartons, apresCapture) {
+  if (!apresCapture || !cartons || !cartons.length) return 0;
+  for (let k = 0; k < cartons.length; k++) {
+    if (cartons[k].pastille !== "vert") return k;
+  }
+  return cartons.length - 1;
+}
+
+function assistantMiseEnRouteOuvrir(i, apresCapture) {
+  _mr.ouvert = true;
+  _mr.apresCapture = !!apresCapture;
+  _mr.i = i || 0;
+  if (apresCapture && _mrStatut) _mr.i = mrIndexDepart(_mrCartons(), true);
+  _mr.signature = "";
+  const fond = document.getElementById("mrFond");
+  const modal = document.getElementById("mrModal");
+  if (fond) fond.classList.add("ouvert");
+  if (modal) modal.classList.add("ouvert");
+  _mrMsgVider();
+  assistantMiseEnRouteRendre();
+}
+
+// Fermer ne fait rien d'irréversible : aucune action n'est lancée, l'état
+// (verte / rouge) se recalcule à la réouverture.
+function assistantMiseEnRouteFermer() {
+  _mr.ouvert = false;
+  _mr.apresCapture = false;     // le bandeau de transition disparaît avec la fenêtre
+  const bandeau = document.getElementById("mrBandeau");
+  if (bandeau) bandeau.style.display = "none";
+  const fond = document.getElementById("mrFond");
+  const modal = document.getElementById("mrModal");
+  if (fond) fond.classList.remove("ouvert");
+  if (modal) modal.classList.remove("ouvert");
+}
+
+function _mrMsgVider() {
+  const el = document.getElementById("mrMsg");
+  if (el) el.textContent = "";
+  const sh = document.getElementById("mrShcutsEtat");
+  if (sh) sh.textContent = "";
+}
+
+// Appelée par poll() via majParametresGma3 : mémorise l'état et réaffiche si
+// l'assistant est ouvert et que quelque chose a changé.
+function majMiseEnRoute(s) {
+  _mrStatut = s;
+  if (_mr.ouvert) assistantMiseEnRouteRendre();
+}
+
+function assistantMiseEnRouteRendre() {
+  const liste = document.getElementById("mrCartons");
+  if (!liste || !_mrStatut) return;
+  const bandeau = document.getElementById("mrBandeau");
+  if (bandeau) bandeau.style.display = (_mr.ouvert && _mr.apresCapture) ? "" : "none";
+  const cartons = _mrCartons();
+  if (_mr.i >= cartons.length) _mr.i = cartons.length - 1;
+  const sig = JSON.stringify([cartons, _mr.i]);
+  if (sig === _mr.signature) return;      // rien de changé : on ne reconstruit pas
+  _mr.signature = sig;
+
+  const titre = document.getElementById("mrTitre");
+  if (titre) titre.textContent = t("ui.mr.etape", { n: _mr.i + 1, total: cartons.length });
+  const libelle = { fait: t("ui.param.fw.carton.fait"), en_cours: t("ui.param.fw.carton.en_cours"),
+                    a_venir: t("ui.param.fw.carton.a_venir") };
+  const bordure = { fait: "var(--green)", en_cours: "var(--accent)", a_venir: "var(--border)" };
+  liste.textContent = "";
+  cartons.forEach(function (c, idx) {
+    const st = idx < _mr.i ? "fait" : (idx === _mr.i ? "en_cours" : "a_venir");
+    const li = document.createElement("li");
+    li.style.cssText = "padding:8px 10px;border:1px solid " + bordure[st]
+      + ";border-radius:8px;background:var(--card2);opacity:" + (st === "a_venir" ? "0.5" : "1");
+    const tete = document.createElement("div");
+    tete.style.cssText = "display:flex;justify-content:space-between;gap:8px;align-items:baseline";
+    const b = document.createElement("b");
+    const num = document.createElement("span");
+    num.textContent = (idx + 1) + " · ";
+    const nom = document.createElement("span");
+    nom.textContent = t("ui.mr." + c.id + ".titre");
+    b.appendChild(num);
+    b.appendChild(nom);
+    const etat = document.createElement("span");
+    etat.className = "muted";
+    etat.style.cssText = "font-size:11.5px;white-space:nowrap";
+    etat.textContent = libelle[st];
+    if (st === "fait") etat.style.color = "var(--green)";
+    tete.appendChild(b);
+    tete.appendChild(etat);
+    li.appendChild(tete);
+    // Les cartons déjà passés gardent leur pastille : on voit ce qui est vert.
+    if (st !== "a_venir") {
+      const past = document.createElement("div");
+      past.style.cssText = "margin-top:4px;line-height:1.7";
+      past.appendChild(cartonLignePastille(c.pastille, t(c.texte)));
+      li.appendChild(past);
+    }
+    if (st === "en_cours") {
+      if (c.id === "firmware" && c.pastille === "rouge" && c.actions[0] && c.actions[0].id === "import_bin") {
+        const note = document.createElement("div");
+        note.className = "muted";
+        note.style.cssText = "margin-top:4px;font-size:12.5px";
+        note.textContent = t("ui.mr.fw.note_autre");
+        li.appendChild(note);
+      }
+      if (c.champ === "plugin_slot") {
+        // Même réglage et même route (/api/plugin_slot, savePluginSlot) que le
+        // champ de la carte grandMA3 : rien n'est dupliqué, seulement affiché.
+        const ligne = document.createElement("div");
+        ligne.className = "toolbar";
+        ligne.style.marginTop = "8px";
+        const lib = document.createElement("span");
+        lib.className = "muted";
+        lib.textContent = t("ui.mr.plugin.slot_label");
+        const champ = document.createElement("input");
+        champ.type = "number";
+        champ.id = "mrSlotInput";
+        champ.min = "1";
+        champ.max = "9999";
+        champ.style.cssText = "width:70px;text-align:center";
+        champ.value = (_mrStatut && _mrStatut.plugin_slot != null) ? _mrStatut.plugin_slot : "";
+        champ.onchange = function () { savePluginSlot(champ.value, "mrMsg"); };
+        const aideBtn = document.createElement("button");
+        aideBtn.className = "aide";
+        aideBtn.textContent = "?";
+        aideBtn.title = t("ui.commun.en_savoir_plus");
+        aideBtn.onclick = function () { aide(c.aide); };
+        ligne.appendChild(lib);
+        ligne.appendChild(champ);
+        ligne.appendChild(aideBtn);
+        li.appendChild(ligne);
+        const avert = document.createElement("div");
+        avert.className = "muted";
+        avert.style.cssText = "margin-top:4px;font-size:12.5px";
+        avert.textContent = t(c.note);
+        li.appendChild(avert);
+      }
+      if (c.id === "raccourcis") {
+        const avert = document.createElement("div");
+        avert.className = "muted";
+        avert.style.cssText = "margin-top:4px;font-size:12.5px";
+        avert.textContent = t(c.note);
+        li.appendChild(avert);
+      }
+      if (c.actions.length) {
+        const bar = document.createElement("div");
+        bar.className = "toolbar";
+        bar.style.marginTop = "8px";
+        c.actions.forEach(function (a) {
+          const btn = document.createElement("button");
+          btn.className = "btn";
+          btn.textContent = t(a.cle);
+          btn.onclick = function () { _mrAction(a.id); };
+          bar.appendChild(btn);
+        });
+        if (c.aideSujet) {
+          const aideBtn = document.createElement("button");
+          aideBtn.className = "aide";
+          aideBtn.textContent = "?";
+          aideBtn.title = t("ui.commun.en_savoir_plus");
+          aideBtn.onclick = function () { aide(c.aideSujet); };
+          bar.appendChild(aideBtn);
+        }
+        li.appendChild(bar);
+      }
+    }
+    liste.appendChild(li);
+  });
+
+  const cour = cartons[_mr.i];
+  const suiv = document.getElementById("mrSuivantBtn");
+  if (suiv) {
+    suiv.disabled = !mrSuivantActif(cour);
+    suiv.textContent = _mr.i === cartons.length - 1 ? t("ui.mr.terminer") : t("ui.mr.suivant");
+  }
+  const aideSuiv = document.getElementById("mrAideSuivant");
+  if (aideSuiv) aideSuiv.style.display = mrAideSuivantVisible(_mr.i, cartons.length) ? "" : "none";
+  const prec = document.getElementById("mrPrecedentBtn");
+  if (prec) prec.style.display = _mr.i > 0 ? "" : "none";
+}
+
+function assistantMiseEnRouteSuivant() {
+  const cartons = _mrCartons();
+  if (!mrSuivantActif(cartons[_mr.i])) return;   // garde-fou : jamais au rouge
+  _mrMsgVider();
+  if (_mr.i >= cartons.length - 1) {
+    // « Terminer » : on referme la fenêtre et on emmène l'utilisateur sur
+    // l'onglet Bridge (le bridge tourne déjà : le carton Démarrage était vert).
+    assistantMiseEnRouteFermer();
+    const b = document.querySelector('nav button[data-tab="bridge"]');
+    if (b) b.click();
+    return;
+  }
+  _mr.i++;
+  _mr.signature = "";
+  assistantMiseEnRouteRendre();
+}
+
+function assistantMiseEnRoutePrecedent() {
+  if (_mr.i > 0) _mr.i--;
+  _mr.signature = "";
+  _mrMsgVider();
+  assistantMiseEnRouteRendre();
+}
+
+// Enregistre d'abord le numéro saisi (le « change » du champ ne part qu'à la
+// perte du focus), puis lance l'installation avec CE numéro.
+async function _mrInstallerPlugin() {
+  const champ = document.querySelector("#mrSlotInput");
+  if (champ) await savePluginSlot(champ.value, "mrMsg");
+  return pluginInstaller("mrMsg");
+}
+
+// Envoi des raccourcis : MÊME appel que le bouton de l'onglet Touches
+// (shcutsEnvoyer, ui/touches.js, qui attend la preuve de la
+// sonde avant d'annoncer quoi que ce soit). Le message vit dans #mrShcutsEtat,
+// fixe (la liste de cartons est reconstruite à chaque poll) ; #mrShcutsBtn
+// est un bouton caché, fixe lui aussi, que shcutsEnvoyer() grise pendant
+// l'envoi (le bouton visible du carton, reconstruit, est gardé par
+// _mrEnvoiEnCours).
+let _mrEnvoiEnCours = false;
+async function _mrEnvoyerRaccourcis() {
+  if (_mrEnvoiEnCours) return;
+  _mrEnvoiEnCours = true;
+  try { await shcutsEnvoyer("mrShcutsBtn", "mrShcutsEtat"); }
+  finally { _mrEnvoiEnCours = false; }
+}
+
+// Démarre le bridge SANS quitter la fenêtre (pas de bascule d'onglet) : le
+// retour visuel est la pastille du carton Démarrage, pilotée par s.mode.
+async function _mrDemarrer() {
+  const msg = document.getElementById("mrMsg");
+  if (msg) { msg.textContent = t("ui.mr.demarrage.en_cours"); msg.style.color = ""; }
+  try { if (currentMode !== "bridge") await toggleBridge(); }
+  catch (e) {
+    if (msg) { msg.textContent = t("ui.param.echec_requete"); msg.style.color = "var(--red)"; }
+  }
+}
+
+// Les actions REPRENNENT les fonctions existantes, rien n'est réécrit ici.
+function _mrAction(id) {
+  if (id === "capturer") {
+    // L'assistant de capture a sa propre fenêtre modale : on referme celle-ci,
+    // majCapture() rouvre l'assistant à la fin d'une capture réussie.
+    assistantMiseEnRouteFermer();
+    fwCaptureAmorcer();
+    allerOnglet("parametres");
+    const bloc = document.getElementById("fwCaptureConfirm");
+    if (bloc) bloc.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else if (id === "import_bin") fwImportBin();
+  else if (id === "import_capture") fwImportCapture();
+  else if (id === "exporter") fwExport();
+  else if (id === "aide_osc") aide("demarrage");
+  else if (id === "installer_plugin") _mrInstallerPlugin();
+  else if (id === "relancer_plugin") _relancerPlugin("mrMsg", null);
+  else if (id === "envoyer_raccourcis") _mrEnvoyerRaccourcis();
+  else if (id === "sauvegarder") sauvegarderConfigWizard("mrMsg");
+  else if (id === "demarrer") {
+    // On reste dans la fenêtre : le bridge est démarré sur place et le carton
+    // passe au vert tout seul quand l'état serveur le confirme (poll).
+    _mrDemarrer();
+  }
+  else if (id === "config_guidee") {
+    assistantMiseEnRouteFermer();
+    _mrRouvrirApresGuide = true;
+    configGuideeDemarrer();
+  } else if (id === "passer") {
+    _mrVerifPassee = true;
+    _mr.signature = "";
+    assistantMiseEnRouteRendre();
   }
 }
 
 function majCapture(cap) {
   _fwCaptureDernier = cap || null;
-  const aff = fwAffichageCapture(cap, _fwManuelDeplie);
+  const aff = fwAffichageCapture(cap, _fwConfigure);
   const bloc = document.getElementById("fwCaptureBloc");
   if (bloc) bloc.style.display = aff.bloc ? "" : "none";
-  _fwAppliquerManuel(cap);
   if (!cap) {
     const fond0 = document.getElementById("fwCaptureFond");
     if (fond0) fond0.classList.remove("ouvert");
@@ -336,10 +827,11 @@ function majCapture(cap) {
   const progress = document.getElementById("fwCaptureProgress");
   const removeBtn = document.getElementById("fwRemoveCaptureBtn");
 
-  if (btn) { btn.disabled = !!cap.actif; btn.style.display = aff.capturer ? "" : "none"; }
   // Les cartons restent visibles APRÈS la fin (succès, échec, annulation) :
   // c'est là que vivent la pastille rouge qui dit pourquoi et « Réessayer ».
   // Masqués seulement tant qu'aucune capture n'a commencé (phase 0).
+  if (btn) { btn.disabled = !!cap.actif; btn.style.display = aff.capturer ? "" : "none";
+              btn.classList.toggle("primary", aff.principal); }
   if (progress) {
     progress.style.display = aff.progress ? "" : "none";
     progress.classList.toggle("fwModal", aff.modal);
@@ -371,22 +863,14 @@ function majCapture(cap) {
     if (cap.ok === true) {
       // cap.etape porte déjà « Firmware récupéré ✓ — … o, empreinte
       // confirmée. Fichier : … » à ce stade — on le garde tel quel.
-      const base = (cap.etape || t("firmware.msg.configure")) + (cap.note || "");
+      const base = _fwTexteFinCapture(cap);
       _fwCaptureResultat(base, cap.note ? "warn" : "ok");
-      // Aiguillage « où sera utilisé Wing Bridge ? » — il PRÉCÈDE l'invitation
-      // « vérifie ta wing » (#fwCaptureSuite). Branche « ici » → ferme juste
-      // l'aiguillage, le fil standard A→E prend le relais (fwAiguillage()) ;
-      // branche « Mac » → exporter le .bin (fwAiguillageFini() révèle la suite).
-      const aig = document.getElementById("fwCaptureAiguillage");
-      if (aig) {
-        aig.style.display = "";
-        const mac = document.getElementById("fwAiguillageMac");
-        if (mac) mac.style.display = "none";
-      } else {
-        // Repli : pas d'aiguillage dans le balisage → invitation directe.
-        const suite = document.getElementById("fwCaptureSuite");
-        if (suite) suite.style.display = "";
-      }
+      _fwResultatFin = base;
+      // L'assistant de mise en route s'ouvre ici, firmware en vert. Son
+      // action « Exporter le firmware » couvre le cas « autre ordinateur ».
+      // Ouverte APRÈS une capture réussie : bandeau de transition, et départ
+      // au premier carton non vert (pas de retour sur « Firmware »).
+      assistantMiseEnRouteOuvrir(0, true);
     } else if (cap.annule) {
       // Annulation demandée par l'utilisateur : message NEUTRE, pas la
       // bannière rouge, et PAS d'aiguillage. Un résidu USBPcap est repris tel
@@ -402,7 +886,29 @@ function majCapture(cap) {
     }
     _fwAnnulDemande = false;   // le thread est fini : on réarme le bouton
   }
+  // Fin « wing pas reprise » promue en fin normale par le serveur (la wing s'est
+  // connectée APRÈS la fin de l'assistant) : le message écrit à la transition
+  // doit suivre, sinon l'avertissement reste à l'écran alors que tout est vert.
+  // _fwResultatFin = null dès qu'un autre message prend la place (nouvelle
+  // capture, retrait du composant) : on n'écrase jamais celui-là.
+  if (!cap.actif && cap.ok === true && _fwResultatFin !== null) {
+    const nb = _fwTexteFinCapture(cap);
+    if (nb !== _fwResultatFin) {
+      _fwCaptureResultat(nb, cap.note ? "warn" : "ok");
+      _fwResultatFin = nb;
+    }
+  }
   _fwCaptureActifPrec = !!cap.actif;
+}
+
+// Texte du message de fin d'une capture réussie. La note (avertissement) est
+// déjà DANS l'étape quand la fin est « wing pas reprise » (firmware.phase.fin.
+// etape_partiel porte {residu}) : ne l'ajouter que si elle n'y est pas déjà,
+// sinon l'avertissement s'affichait deux fois.
+function _fwTexteFinCapture(cap) {
+  const etape = cap.etape || t("firmware.msg.configure");
+  const note = cap.note || "";
+  return note && etape.indexOf(note) >= 0 ? etape : etape + note;
 }
 
 // Bouton « ⏹ Annuler la démarche » — dispo pendant toute la capture. Le serveur
@@ -429,36 +935,6 @@ async function fwCaptureAnnulerDemarche() {
   }
 }
 
-// ── Aiguillage de fin de wizard : « où utiliseras-tu Wing Bridge ? » ──────
-// Affiché par majCapture() à la bascule succès (cap.ok===true), AVANT
-// l'invitation « vérifie ta wing » (#fwCaptureSuite). Deux branches :
-//   « ici » (ce PC Windows) → ferme juste l'aiguillage. Le fil standard A→E
-//                             (#oscEtape / #pluginEtape, majParametresGma3())
-//                             prend le relais tout seul au poll suivant —
-//                             voir le 🐛 du 19/09/2026 au balisage
-//                             (#fwCaptureAiguillage, wing_ui.html) : ça
-//                             évite un second chemin d'installation dupliqué
-//                             qui ne respectait pas l'attente de l'étape A.
-//   « mac » (sur un Mac)    → exporter le .bin, l'installer depuis le Mac.
-// Le choix « mac » traité, fwAiguillageFini() révèle #fwCaptureSuite.
-function fwAiguillage(cible) {
-  if (cible === "ici") {
-    const aig = document.getElementById("fwCaptureAiguillage");
-    if (aig) aig.style.display = "none";
-    return;
-  }
-  const mac = document.getElementById("fwAiguillageMac");
-  if (mac) mac.style.display = "";
-}
-
-// Choix « Mac » traité (export lancé, ou rien à faire ici) → passer à la suite.
-function fwAiguillageFini() {
-  const aig = document.getElementById("fwCaptureAiguillage");
-  if (aig) aig.style.display = "none";
-  const suite = document.getElementById("fwCaptureSuite");
-  if (suite) suite.style.display = "";
-}
-
 // Sauter vers un onglet par son data-tab (invitation de fin de capture).
 function allerOnglet(nom) {
   const b = document.querySelector('nav button[data-tab="' + nom + '"]');
@@ -483,62 +959,26 @@ function _designer(el, delaiMs) {
   if (delaiMs) setTimeout(go, delaiMs); else go();
 }
 
-// Depuis le bandeau du Bridge : ouvrir Paramètres et pointer la carte firmware.
+// Depuis le bandeau du Bridge : ouvrir Paramètres et pointer la carte firmware
+// (où se trouve le bouton « Mise en route »).
 function allerConfigurerFirmware() {
   const b = document.querySelector('nav button[data-tab="parametres"]');
   if (b) b.click();
   _designer(document.getElementById("firmwareCard"));
 }
 
-// Étape D du wizard : bouton « ⌨ Envoyer les raccourcis vers MA3 », un
-// SECOND vrai bouton d'envoi (retour auteur, 18/09/2026 : un lien de
-// navigation vers le bouton de l'onglet Touches restait confus, redondant
-// avec les boutons d'onglet de l'étape C). Mince emballage autour de
-// shcutsEnvoyer() (ui/touches.js) — MÊME appel serveur, aucune logique
-// dupliquée.
-//
-// 🐛 Vécu en test réel Windows (19/09/2026) : avant, cet appel se faisait
-// SANS arguments — shcutsEnvoyer() écrivait alors dans #btnShcuts/#shcutsEtat
-// (onglet Touches, en dur), invisibles depuis Paramètres. Le clic envoyait
-// bien la commande à MA3, mais rien ne le disait à côté du bouton du
-// wizard : « envoi… », succès, collision ou échec partaient tous dans un
-// élément caché. shcutsEnvoyer()/shcutsRafraichir() sont désormais
-// paramétrées (ui/touches.js) — on leur passe ICI les ids du wizard.
-//
-// 🐛 2e round (même jour) : un premier correctif protégeait #shcutsEtapeEtat
-// du poll (400 ms) tant que #btnShcutsWizard restait `disabled` — mais CE
-// wrapper le réactive juste après l'attente, donc la garde retombait
-// AUSSITÔT et le poll suivant effaçait le message (« échec, aucun fichier… »
-// vu puis disparu instantanément, constaté en test réel). `disabled` sert à
-// bloquer le double-clic, pas à protéger le message : les deux ne doivent
-// pas partager le même signal. `_shcutsWizardEnvoiJusqua` protège le message
-// pendant une fenêtre fixe, indépendante de l'état du bouton — voir son
-// usage dans majMiseEnRouteSuite() ci-dessous.
-let _shcutsWizardEnvoiJusqua = 0;
-async function shcutsEnvoyerWizard() {
-  const btn = document.getElementById("btnShcutsWizard");
-  if (btn) btn.disabled = true;
-  // Couvre l'appel initial + les ~5 s d'attente de confirmation par la sonde
-  // (shcutsEnvoyer(), ui/touches.js) avec une marge.
-  _shcutsWizardEnvoiJusqua = Date.now() + 7000;
-  await shcutsEnvoyer("btnShcutsWizard", "shcutsEtapeEtat");
-  if (btn) btn.disabled = false;
-}
-
 // Bouton « ← Retour aux Paramètres » de la carte Raccourcis (onglet Touches) :
 // utile depuis la configuration guidée (étape 1/3, qui atterrit ici via
 // assistantDemarrer()) — sans lui, aucun chemin de retour (signalé par
-// l'auteur, 18/09/2026). Cible #fwCaptureSuite (le conteneur), PAS
-// #etapeDRaccourcis : depuis que C/D/E sont des étapes SÉPARÉES (18/09/2026),
-// D peut très bien être déjà masquée (passée) au moment du retour — désigner
-// un élément display:none ne ferait rien.
+// l'auteur, 18/09/2026). Désigne la carte Firmware, où se trouve le bouton
+// « Mise en route ».
 function retourParametresRaccourcis() {
   const b = document.querySelector('nav button[data-tab="parametres"]');
   if (b) b.click();
-  _designer(document.getElementById("fwCaptureSuite"));
+  _designer(document.getElementById("firmwareCard"));
 }
 
-// ── Configuration guidée (Étape C du wizard) ──────────────────────────────
+// ── Configuration guidée (carton « Vérification » de la Mise en route) ──────────────────────────────
 // Décision auteur (18/09/2026) : plutôt qu'une popup qui DUPLIQUERAIT la
 // grille de faders et les groupes d'encodeurs (deux formulaires pour la même
 // donnée = risque de divergence — le projet s'est déjà fait avoir), une
@@ -598,13 +1038,9 @@ function _guideAfficherEtape() {
 // fin envoyer vers MA3 »). N'envoie PAS à l'aveugle aux étapes 2→3 et 3→fin :
 // rien à envoyer côté faders/encodeurs, ils s'appliquent déjà au onchange.
 // 🔁 Envoyait les raccourcis ICI (fin de l'étape Touches) — RETIRÉ (18/09/2026,
-// retour auteur) : « ça a encore sauté jusqu'à E quand je fais la
-// programmation de l'étape C ». Cause : si OSC + plugin actif étaient déjà
-// bons, envoyer les raccourcis dès la fin de la configuration guidée rendait
-// D immédiatement « déjà faite » — elle ne s'affichait jamais, avec elle le
-// rappel ShCuts. L'envoi reste désormais UNIQUEMENT dans l'étape D
-// (#btnShcutsWizard) : c'est la seule façon de garantir que D est
-// réellement vue avant que E ne devienne possible.
+// retour auteur) : l'envoi se fait désormais UNIQUEMENT depuis le carton
+// « Raccourcis clavier » de la Mise en route (_mrEnvoyerRaccourcis), pour que
+// le rappel ShCuts soit réellement vu avant l'envoi.
 function configGuideeSuivant() {
   _guideEtat++;
   _guideAfficherEtape();
@@ -612,29 +1048,30 @@ function configGuideeSuivant() {
 
 function configGuideeQuitter() {
   _guideEtat = 0;
+  _mrRouvrirApresGuide = false;
   const banniere = document.getElementById("guideBanniere");
   if (banniere) banniere.style.display = "none";
 }
 
 // Fin des 3 étapes : referme la bannière et reprend le fil normal du wizard.
-// Marque aussi l'étape C comme passée (etapeCSuivante() plus haut) : être
-// allé au bout de la configuration guidée EST la vérification de la wing que
-// C demande — sans ce drapeau, revenir sur Paramètres réafficherait C après
-// l'avoir déjà faite via la bannière.
+// Marque aussi la vérification comme faite (_mrVerifFaite) : être allé au
+// bout de la configuration guidée EST la vérification de la wing que le
+// carton « Vérification » de la Mise en route demande.
 function configGuideeTerminer() {
+  const reprendre = _mrRouvrirApresGuide;   // lancée depuis l'assistant de mise en route
   configGuideeQuitter();
-  etapeCSuivante();
+  _mrVerifFaite = true;
   retourParametresRaccourcis();
+  if (reprendre) assistantMiseEnRouteOuvrir(3);
 }
 
-// Étape E du wizard : bouton « 💾 Sauvegarder la configuration », juste avant
-// « Démarrer le bridge » (demande auteur, 18/09/2026) — mince emballage
-// autour de saveActiveProfile() (ui/profils.js, MÊME code que le bouton
-// « 💾 Enregistrer » de l'en-tête, aucune logique dupliquée), avec un retour
-// affiché sur place plutôt que de faire remonter l'utilisateur voir le point
-// « modifié » de l'en-tête.
-async function sauvegarderConfigWizard() {
-  const msg = document.getElementById("sauvegardeWizardMsg");
+// Carton « Sauvegarde » de la Mise en route : mince emballage autour de
+// saveActiveProfile() (ui/profils.js, MÊME code que le bouton « 💾 Enregistrer »
+// de l'en-tête, aucune logique dupliquée), avec un retour affiché sur place
+// (#mrMsg, passé en argument) plutôt que de faire remonter l'utilisateur voir
+// le point « modifié » de l'en-tête.
+async function sauvegarderConfigWizard(msgId) {
+  const msg = msgId ? document.getElementById(msgId) : null;
   if (msg) { msg.textContent = t("ui.param.guide.sauvegarde_en_cours"); msg.style.color = ""; }
   try {
     await saveActiveProfile();
@@ -645,26 +1082,7 @@ async function sauvegarderConfigWizard() {
   if (msg) { msg.textContent = t("ui.param.guide.sauvegarde_ok"); msg.style.color = "var(--green)"; }
 }
 
-// Étape E du wizard : bouton « ▶ Démarrer le bridge ». Décision assumée
-// (session du 18/09/2026) : contrairement à l'ancien comportement (juste
-// rediriger vers l'onglet Bridge, laisser l'utilisateur cliquer lui-même),
-// ce bouton démarre RÉELLEMENT le bridge — le même geste que #bridgeBtn
-// (toggleBridge(), ui/bridge.js) — puis bascule sur l'onglet Bridge, puis
-// referme les <details> « pourquoi » du wizard (elles ne portent pas d'id,
-// donc pas de mémorisation localStorage — sans ce nettoyage explicite, elles
-// resteraient dépliées en mémoire DOM jusqu'au prochain rechargement complet).
-// Ne toggle PAS à l'aveugle : si le bridge tournait déjà, on ne veut pas
-// l'arrêter par erreur.
-async function allerDemarrerBridge() {
-  if (currentMode !== "bridge") await toggleBridge();
-  const b = document.querySelector('nav button[data-tab="bridge"]');
-  if (b) b.click();
-  document.querySelectorAll(
-    "#oscEtape details.help, #pluginEtape details.help, #fwCaptureSuite details.help"
-  ).forEach(d => { d.open = false; });
-}
-
-// ── Étape assistant : OSC est-il VRAIMENT activé dans grandMA3 ? ──────────
+// ── OSC : est-il VRAIMENT activé dans grandMA3 ? ──────────
 // installer_plugin() (wing_ma3.py) accepte ma3_reachable() in ("ok","muet") —
 // donc tente l'import même si MA3 n'écoute pas — mais un import qui n'arrive
 // jamais ne peut pas faire avancer la sonde : sans OSC actif, l'installation
@@ -684,203 +1102,6 @@ function _oscConfigOk(ma3) {
   if (!ma3.entree) return false;
   return (ma3.configs || []).some(c =>
     Number(c.port) === Number(ma3.port_attendu) && c.recoit && c.rec_cmd);
-}
-
-// Repli honnête tant que la sonde n'est pas active : ma3_reachable() dit déjà
-// si MA3 écoute sur le port OSC attendu (osc.reachable === "ok"), ce qui est
-// un signe fort (mais PARTIEL : ça ne prouve pas Receive Command) que l'OSC
-// est bien configuré. On le dit comme tel, jamais comme une preuve complète.
-function majOscEtape(s, montrer) {
-  const bloc = document.getElementById("oscEtape");
-  if (!bloc) return;
-  bloc.style.display = montrer ? "" : "none";
-  if (!montrer) return;
-  const etat = document.getElementById("oscEtapeEtat");
-  if (!etat) return;
-  const ok = _oscConfigOk(s.osc && s.osc.ma3);
-  if (ok === true) {
-    etat.textContent = t("ui.param.fw.osc_etape_ok");
-    etat.style.color = "var(--green)";
-  } else if (ok === false) {
-    etat.textContent = t("ui.param.fw.osc_etape_ko");
-    etat.style.color = "var(--red)";
-  } else {
-    const r = s.osc ? s.osc.reachable : null;
-    if (r === "ok") {
-      etat.textContent = t("ui.param.fw.osc_etape_partiel_ok");
-      etat.style.color = "var(--accent)";
-    } else if (r === "muet") {
-      // Texte retiré (retour auteur, 18/09/2026) : redondant avec le
-      // diagnostic déjà visible ailleurs, et source de confusion pendant les
-      // tests. Rien à afficher tant qu'on n'a que ce signal partiel.
-      etat.textContent = "";
-    } else {
-      etat.textContent = t("ui.param.fw.osc_etape_lance_ma3");
-      etat.style.color = "";
-    }
-  }
-}
-
-// ── Suite de la mise en route : #fwCaptureSuite (vérifie ta wing → envoie
-// les raccourcis → démarre le bridge). Poll-driven comme le reste de cette
-// carte : revenir sur l'assistant après avoir déjà tout fait doit montrer
-// directement les bonnes coches, jamais repartir de zéro. ──────────────────
-// Étape C : rien ne permet de DÉTECTER que l'utilisateur a vérifié sa wing
-// (contrairement à A→B, gaté sur oscReady/oscOkFull) — bouton manuel, posé
-// une fois pour la session (retour auteur, 18/09/2026 : « C/D/E séparées,
-// comme A et B, avec un bouton passer à l'étape suivante si besoin »).
-let _etapeCPasseeManuel = false;
-function etapeCSuivante() { _etapeCPasseeManuel = true; }
-
-// 🔁 Un bouton « ✅ ShCuts activé dans MA3 » a existé ici brièvement (même
-// session, 18/09/2026) pour gater le passage D→E — RETIRÉ aussitôt, retour
-// auteur : « ça n'a aucun sens, ça n'active pas le bouton dans MA3, et ça
-// laisse croire que c'est fait alors que non ». Un bouton qui affirme sans
-// vérifier est pire qu'une absence de bouton (GUIDE_PROJET.md). ShCuts reste donc
-// une information affichée dans D (jamais prétendue confirmée) — voir le
-// commentaire du balisage, #etapeDRaccourcis.
-//
-// 🐛 D→E est ensuite RESTÉ gaté sur shcuts_horodate (+ oscOk/active/Accessibilité)
-// — signal réel, mais PERSISTÉ SUR DISQUE (wing_reglages.py charge
-// SETTINGS["shcuts_horodate"] depuis le fichier de config) : une fois envoyé
-// UNE fois, il reste vrai pour toujours, même après relancer l'app ou
-// reprendre C depuis zéro. Conséquence vécue 3 fois de suite (18/09/2026,
-// avec l'auteur) : dès que C (re)passait vrai — via la configuration guidée
-// ou le bouton manuel — D se retrouvait déjà « remplie » par un envoi d'un
-// test précédent et sautait direct à E, sans jamais être vue. Même les 4
-// conditions réelles réunies ne prouvent pas que CETTE traversée du wizard a
-// vu D. Repli sur le MÊME motif que C : un bouton manuel, neutre, qui ne
-// prétend rien vérifier (juste « je passe à la suite »).
-let _etapeDPasseeManuel = false;
-function etapeDSuivante() { _etapeDPasseeManuel = true; }
-
-// « ← Étape précédente » (D revient à C, E revient à D).
-function etapePrecedente(vers) {
-  if (vers === "C") _etapeCPasseeManuel = false;
-  else if (vers === "D") _etapeDPasseeManuel = false;
-}
-
-function majMiseEnRouteSuite(s, present, active, bridgeActif) {
-  const suite = document.getElementById("fwCaptureSuite");
-  if (!suite) return;
-  // Pas pendant une capture Windows en cours (repartir propre) : voir
-  // fwCaptureContinuer(), qui masque cet encart au lancement d'une nouvelle
-  // tentative — sans cette garde, ce calcul le referait apparaître au poll
-  // suivant (400 ms) si un plugin d'une INSTALLATION PRÉCÉDENTE est déjà là.
-  // Pas non plus une fois le bridge RÉELLEMENT démarré : #miseEnRouteTerminee
-  // (majParametresGma3) prend le relais avec un résumé — retour auteur
-  // (18/09/2026) : cliquer « Démarrer le bridge » laissait tout le fil C/D/E
-  // affiché à l'identique au lieu de disparaître.
-  const capActive = !!(s.capture && s.capture.actif);
-  const montrer = present && !capActive && !bridgeActif;
-  suite.style.display = montrer ? "" : "none";
-  if (!montrer) return;
-
-  // 🐛 Vécu en test réel (18/09/2026, avec l'auteur) : « j'ai cliqué sur
-  // relancer le plugin, ça m'a encore renvoyé en E ». La sonde tombée puis
-  // relancée avec succès reconstituait TOUTES les conditions réelles
-  // (present, active, oscOk, shcuts_horodate déjà envoyés plus tôt) — donc E
-  // redevenait légitimement prête, mais _etapeCPasseeManuel restait posé
-  // depuis un passage antérieur de C, sans que l'auteur ait rien revérifié
-  // cette fois. Une sonde tombée = quelque chose s'est cassé = redemander la
-  // vérification depuis C plutôt que de sauter dessus en silence. Même
-  // principe pour D : une sonde retombée corrèle souvent avec un
-  // redémarrage de MA3 (qui remet ShCuts à son état par défaut).
-  if (!active) { _etapeCPasseeManuel = false; _etapeDPasseeManuel = false; }
-
-  // Ligne d'état du plugin (sonde), à l'étape C SEULEMENT — voir
-  // _pluginStatutLigne() plus bas. La sonde qui tombe se dit en silence (MA3
-  // ne le signale nulle part) : le wizard recule à C (ligne ci-dessus), et
-  // c'est là que l'avertissement + « Relancer » s'affichent. Pas à D ni E :
-  // ils y seraient inatteignables (le recul les masque avant tout affichage).
-  _pluginStatutLigne("pluginStatutTxtC", "wizRelancerBtn", s, active);
-
-  // Pas pendant (ni juste après) un envoi : shcutsEnvoyer() écrit ICI MÊME du
-  // texte vivant (« envoi… », collision, ⛔ non appliqué, échec…) — un poll
-  // (400 ms) qui écraserait ça par le seul horodate reviendrait au bug du
-  // 19/09/2026 (feedback invisible), sous une autre forme. Fenêtre fixe
-  // (_shcutsWizardEnvoiJusqua, posée par shcutsEnvoyerWizard() ci-dessus),
-  // PAS l'état `disabled` du bouton : ce dernier est réactivé dès la fin de
-  // l'envoi, avant même que ce poll-ci ne repasse — s'y fier effaçait le
-  // message aussitôt affiché (constaté en test réel).
-  const etapeEtat = document.getElementById("shcutsEtapeEtat");
-  if (etapeEtat && Date.now() >= _shcutsWizardEnvoiJusqua) {
-    const h = s.shcuts_horodate;
-    etapeEtat.textContent = formatHorodateRelatif(h);
-    etapeEtat.style.color = h ? "" : "var(--accent)";
-  }
-
-  // Sous-étape D : Accessibilité macOS pour Wing Keyboard — voir le
-  // commentaire du balisage (#accessEtapeMac). ABSENTE sous Windows
-  // (console.windows), pas juste verte : rien à vérifier ni à faire là-bas.
-  const cons = s.console || {};
-  // 🐛 Vécu en test réel (18/09/2026) : « ça passe à l'étape E, sauf que ça
-  // ignore que l'accessibilité n'est pas autorisée pour le clavier ». Sans
-  // Accessibilité accordée, macOS refuse en silence l'injection des frappes
-  // (CGEvent) — les raccourcis envoyés n'ont AUCUNE chance d'arriver à MA3,
-  // même une fois « prêt » par ailleurs. Sur Windows, `cons.windows` rend
-  // `cons.trusted` toujours vrai (SendInput ne demande aucune permission,
-  // voir #accessEtapeMac) : cette condition ne bloque donc jamais là-bas.
-  const accessOk = !!(cons.windows || cons.trusted);
-  const accessBloc = document.getElementById("accessEtapeMac");
-  if (accessBloc) {
-    accessBloc.style.display = cons.windows ? "none" : "";
-    if (!cons.windows) {
-      const accessEtat = document.getElementById("accessEtapeEtat");
-      if (accessEtat) {
-        if (!cons.enabled) {
-          accessEtat.textContent = t("ui.param.fw.access_etape_absent");
-          accessEtat.style.color = "";
-        } else if (cons.trusted) {
-          accessEtat.textContent = t("ui.param.fw.access_etape_ok");
-          accessEtat.style.color = "var(--green)";
-        } else {
-          accessEtat.textContent = t("ui.param.fw.access_etape_ko");
-          accessEtat.style.color = "var(--red)";
-        }
-      }
-    }
-  }
-
-  // oscOk/active/shcuts_horodate/accessOk restent un diagnostic AFFICHÉ
-  // (#finalBloqueOsc) tant que D est visible — ils NE GATENT PLUS D→E depuis
-  // le 🐛 au-dessus de _etapeDPasseeManuel : shcuts_horodate survit à un
-  // rechargement complet de l'app, donc « prêt » ne veut pas dire « vu à
-  // CETTE traversée du wizard ».
-  const oscOk = _oscConfigOk(s.osc && s.osc.ma3) === true;
-
-  // C passée : UNIQUEMENT le bouton manuel (etapeCSuivante() ci-dessus, ou
-  // configGuideeTerminer() plus bas, qui le pose aussi à la fin de la
-  // configuration guidée). 🐛 Vécu en test réel (18/09/2026, avec l'auteur) :
-  // `!!s.shcuts_horodate` servait AUSSI de bascule implicite pour gérer le
-  // retour sur une config déjà faite — mais shcuts_horodate est un
-  // horodatage qui survit à une RÉINSTALLATION du plugin (B relancé pendant
-  // un test), donc ça sautait direct à E dès que B repassait actif, sans
-  // jamais laisser voir C ni D. `_etapeCPasseeManuel` seul se réinitialise à
-  // chaque rechargement de page — page acceptable : le résumé
-  // #miseEnRouteTerminee prend de toute façon le relais dès que le bridge
-  // est réellement démarré (voir majParametresGma3()).
-  const cPassee = _etapeCPasseeManuel;
-  // D passée : UNIQUEMENT le bouton manuel (etapeDSuivante(), voir le 🐛
-  // au-dessus de sa déclaration) — jamais déduit de pretReel.
-  const dPassee = _etapeDPasseeManuel;
-
-  const blocC = document.getElementById("etapeCBloc");
-  if (blocC) blocC.style.display = cPassee ? "none" : "";
-
-  const blocD = document.getElementById("etapeDRaccourcis");
-  if (blocD) blocD.style.display = (cPassee && !dPassee) ? "" : "none";
-
-  // Diagnostic honnête, purement informatif tant que D est affichée : tout
-  // est fait (plugin actif, raccourcis envoyés) SAUF la confirmation OSC
-  // complète — sans ce message, rien ne dit pourquoi (voir le commentaire du
-  // balisage, #finalBloqueOsc). Ne bloque plus le passage (D→E est manuel
-  // désormais) : c'est un avertissement, pas un verrou.
-  const bloque = document.getElementById("finalBloqueOsc");
-  if (bloque) bloque.style.display = (cPassee && !dPassee && !oscOk && active && !!s.shcuts_horodate) ? "" : "none";
-
-  const finale = document.getElementById("miseEnRouteFinale");
-  if (finale) finale.style.display = (cPassee && dPassee) ? "" : "none";
 }
 
 // ── grandMA3 : cible OSC + plugin (sonde Lua) ─────────────────────────
@@ -906,7 +1127,7 @@ let _pluginSlotAffiche = null;   // dernière valeur rendue dans la procédure m
 // Ne pas écraser une saisie en cours (même principe que oscFieldsBusy, voir ui/core.js).
 function _pluginSlotFieldsBusy() {
   const a = document.activeElement;
-  return a && a.id === "pluginSlotInput";
+  return a && (a.id === "pluginSlotInput" || a.id === "mrSlotInput");
 }
 
 // Rend la procédure manuelle (<details> de la carte grandMA3) avec le slot
@@ -925,6 +1146,8 @@ function majPluginProcedureManuelle(slot) {
 function _majPluginSlotUI(slot) {
   const a = document.getElementById("pluginSlotInput");
   if (a && document.activeElement !== a) a.value = slot;
+  const m = document.querySelector("#mrSlotInput");   // champ de l'assistant de mise en route
+  if (m && document.activeElement !== m) m.value = slot;
   if (slot !== _pluginSlotAffiche) majPluginProcedureManuelle(slot);
 }
 
@@ -949,17 +1172,29 @@ async function savePluginSlot(valeur, msgElId) {
   }
 }
 
+// Bouton « Installer / réinstaller » de la carte grandMA3 : un clic = enregistre
+// l'emplacement saisi PUIS installe (copie + import OSC + vérif sonde).
+async function pluginSlotInstaller() {
+  const champ = document.getElementById("pluginSlotInput");
+  const bouton = document.getElementById("pluginSlotInstallBtn");
+  if (bouton) bouton.disabled = true;
+  try {
+    if (champ) await savePluginSlot(champ.value, "pluginSlotMsg");
+    await pluginInstaller("pluginSlotMsg");
+  } finally { if (bouton) bouton.disabled = false; }
+}
+
 function majParametresGma3(s) {
   if (!s) return;
+  majMiseEnRoute(s);   // assistant de mise en route (chantier 3a)
+  // Sonde active : un « ✗ … la sonde ne répond pas » resté affiché est périmé.
+  if (s.sonde && s.sonde.actif) {
+    ["pluginSlotMsg", "mrMsg"].forEach(function (id) {
+      const m = document.getElementById(id);
+      if (m && m.textContent.trim().indexOf("✗") === 0) m.textContent = "";
+    });
+  }
   if (!_pluginSlotFieldsBusy()) _majPluginSlotUI(s.plugin_slot);
-  // Bridge RÉELLEMENT démarré (pas juste « l'utilisateur a cliqué une fois ») :
-  // remplace tout le fil post-firmware par un résumé (voir #miseEnRouteTerminee
-  // et majMiseEnRouteSuite ci-dessous). Dérivé de l'état serveur, pas d'un
-  // indicateur côté client — redevient vrai tout seul si le bridge s'arrête,
-  // et reste vrai après un relancement de l'app si le bridge repart seul
-  // (want_connected), sans qu'on ait besoin de mémoriser « configuration
-  // faite une fois » séparément.
-  const bridgeActif = s.mode === "bridge";
   const r = s.osc ? s.osc.reachable : null;
 
   // Cible OSC : pastille ● connecté / ○ absent
@@ -1017,123 +1252,13 @@ function majParametresGma3(s) {
   // grandMA3 joignable — c'est le seul cas où « relancer » a du sens.
   const relZone = document.getElementById("gma3RelancerZone");
   if (relZone) relZone.style.display = (!active && present && ma3La) ? "" : "none";
-
-  // Encart « installer le plugin » de la carte Firmware : mise en route —
-  // firmware configuré ET fichiers PAS encore posés sur le disque MA3.
-  //
-  // 🐛 Avant, la condition portait aussi `!active` : elle échouait dès qu'une
-  // sonde tournait ENCORE dans la mémoire de grandMA3 (sa boucle Lua + `_G`
-  // survivent à la suppression des .lua/.xml — `present` passe à false, mais
-  // `actif` reste true tant que MA3 réécrit wingbridge_state.json ; idem
-  // pendant les ~5 s de grâce `_MA3_ALIVE_DEPUIS` après un (re)démarrage de
-  // MA3). L'encart d'installation restait alors masqué alors que le plugin
-  // n'est PAS installé sur le disque. On ne teste donc plus que `!present` :
-  // dès que les fichiers sont là, c'est le bouton « Relancer » de la carte
-  // grandMA3 qui distingue « tourne » de « arrêté ».
-  //
-  // Masqué aussi tant que l'aiguillage de fin de wizard est à l'écran : il
-  // propose déjà l'installation, inutile de doubler.
-  const aig = document.getElementById("fwCaptureAiguillage");
-  const aigVisible = !!(aig && aig.style.display !== "none");
-
-  // Étape A (OSC) → étape B (plugin) : désormais SÉQUENTIELLES, pas montrées
-  // ensemble. Deux signaux, on prend le meilleur des deux :
-  //   oscReady    (osc.reachable === "ok") : le seul dispo AVANT que le
-  //               plugin tourne (poule-et-œuf, voir _oscConfigOk ci-dessus).
-  //   oscOkFull   (_oscConfigOk === true) : la PREUVE complète, dispo dès que
-  //               la sonde est active — y compris une sonde ORPHELINE
-  //               (actif=true, present=false : le script Lua tourne encore
-  //               en mémoire dans MA3 alors que ses fichiers ont disparu du
-  //               disque, cf. le commentaire plus bas sur `present`).
-  // 🐛 Vécu en test réel (18/09/2026, avec l'auteur) : reachable coincé sur
-  // "muet" (heuristique socket, lsof) alors que la sonde — orpheline — avait
-  // DÉJÀ confirmé la config OSC correcte (oscOkFull true). Ne gater que sur
-  // oscReady bloquait A→B indéfiniment malgré une preuve plus forte
-  // disponible. D'où le OU : dès que l'UN des deux signaux est bon, B prend
-  // le relais — jamais A et B en même temps.
-  const oscReady = r === "ok";
-  const oscOkFull = _oscConfigOk(s.osc && s.osc.ma3) === true;
-  const oscPret = oscReady || oscOkFull;
-  // 🐛 Vécu en test réel Windows (19/09/2026) : l'étape A apparaissait DÈS
-  // que le firmware était sauvegardé sur disque (wing_init.enregistrer_firmware,
-  // capturer_firmware() l'appelle en tout début de ses phases 5-7 : fermer
-  // grandMA2 onPC, débrancher/rebrancher la wing, retirer USBPcap — s.firmware.
-  // configure passe donc à true LONGTEMPS avant que capture.actif ne retombe
-  // et que l'aiguillage ne s'affiche), pendant que la barre de progression de
-  // capture était ENCORE à l'écran (phase 5/7, 6/7…) : les deux se chevauchaient.
-  // `!capActive` referme ce trou, même motif que majMiseEnRouteSuite() plus haut.
-  const capActive = !!(s.capture && s.capture.actif);
-  const enPhaseMiseEnRoute = !!(s.firmware && s.firmware.configure) && !present && !capActive && !aigVisible;
-  majOscEtape(s, enPhaseMiseEnRoute && !oscPret);
-
-  const etape = document.getElementById("pluginEtape");
-  if (etape) {
-    const montrer = enPhaseMiseEnRoute && oscPret;
-    etape.style.display = montrer ? "" : "none";
-    if (montrer) {
-      const bInstall = document.getElementById("pluginInstallBtn");
-      const manuel = document.getElementById("pluginEtapeManuel");
-      if (bInstall) bInstall.style.display = ma3La ? "" : "none";
-      if (manuel) manuel.textContent = ma3La
-        ? t("ui.param.plugin.manuel_ma3")
-        : t("ui.param.plugin.manuel_no_ma3");
-    }
-  }
-
-  // Suite (vérifie ta wing → envoie les raccourcis → démarre le bridge) :
-  // dès que le plugin est POSÉ, quelle que soit la plateforme ou le chemin
-  // d'installation emprunté (aiguillage Windows ou #pluginEtape général).
-  majMiseEnRouteSuite(s, present, active, bridgeActif);
-
-  // Résumé « configuration terminée » (#miseEnRouteTerminee) : seulement une
-  // fois le plugin déjà posé UNE fois (`present`) ET le bridge réellement
-  // actif — pas avant, sinon un bridge démarré par ailleurs sans être passé
-  // par ce wizard afficherait un résumé qui n'a rien résumé.
-  const termine = document.getElementById("miseEnRouteTerminee");
-  if (termine) termine.style.display = (present && bridgeActif) ? "" : "none";
-
-  // Repère de progression A → E (voir le commentaire du balisage,
-  // #mercWizStepbar) : masqué hors de cette phase (firmware pas encore
-  // configuré, aiguillage de fin de capture Windows à l'écran, OU bridge déjà
-  // démarré — voir #miseEnRouteTerminee juste au-dessus, qui prend le relais).
-  const wizBar = document.getElementById("mercWizStepbar");
-  if (wizBar) {
-    // Même garde-fou que ci-dessus (capActive) : la barre de progression A-E
-    // ne doit pas apparaître pendant qu'une capture de firmware est encore en
-    // cours (phases 5-7, firmware déjà configuré mais capture pas terminée).
-    const dansLaPhase = !!(s.firmware && s.firmware.configure) && !capActive && !aigVisible && !bridgeActif;
-    wizBar.style.display = dansLaPhase ? "" : "none";
-    if (dansLaPhase) {
-      const stepCDVisible = present && !capActive;
-      // Même calcul que dans majMiseEnRouteSuite() (voir son commentaire sur
-      // le 🐛 du 18/09/2026) — UNIQUEMENT les boutons manuels, jamais déduit
-      // de shcuts_horodate (persisté sur disque, donc pas fiable pour savoir
-      // si CETTE traversée du wizard a vu C et D). _etapeCPasseeManuel et
-      // _etapeDPasseeManuel sont déclarées juste au-dessus de
-      // majMiseEnRouteSuite() dans ce fichier (portée globale).
-      const cPassee = _etapeCPasseeManuel;
-      const stepEVisible = stepCDVisible && cPassee && _etapeDPasseeManuel;
-      // Étape A rétroactivement fausse : marquée « done » sur la foi du seul
-      // oscReady (partiel), mais une fois la sonde active la preuve complète
-      // (_oscConfigOk) dit non — voir #finalBloqueOsc.
-      const oscBloque = present && active && !oscOkFull;
-      _mercWizStepbar({
-        A: oscBloque ? "warn" : (!present && !oscPret ? "current" : "done"),
-        B: !present && oscPret ? "current" : (present ? "done" : "pending"),
-        C: !stepCDVisible ? "pending" : (cPassee ? "done" : "current"),
-        D: !stepCDVisible ? "pending" : (stepEVisible ? "done" : (cPassee ? "current" : "pending")),
-        E: stepEVisible ? "current" : (oscBloque ? "warn" : "pending"),
-      });
-    }
-  }
 }
 
 // Relance l'amorce PAR SON NOM en OSC (`Plugin "WingLoader"` — pas de numéro
 // de slot), ~2 s côté serveur. Factorisé pour avoir DEUX boutons (carte
-// grandMA3, et l'étape C du wizard — voir _pluginStatutLigne() ci-dessous)
-// qui appellent EXACTEMENT le même code : des copies auraient
-// fini par diverger (déjà arrivé ailleurs dans ce projet — GUIDE_PROJET.md, boutons
-// d'executor).
+// grandMA3, et carton « Plugin » de la Mise en route) qui appellent
+// EXACTEMENT le même code : des copies auraient fini par diverger (déjà
+// arrivé ailleurs dans ce projet — GUIDE_PROJET.md, boutons d'executor).
 async function _relancerPlugin(msgElId, btnElId) {
   const btn = btnElId ? document.getElementById(btnElId) : null;
   const msg = msgElId ? document.getElementById(msgElId) : null;
@@ -1157,61 +1282,26 @@ async function _relancerPlugin(msgElId, btnElId) {
 }
 // Bouton « 🔁 Relancer le plugin dans grandMA3 » (carte grandMA3, sous la pastille).
 function pluginRelancer() { return _relancerPlugin("gma3RelancerMsg", "gma3RelancerBtn"); }
-// Même bouton, DEPUIS l'étape C du wizard (voir _pluginStatutLigne()
-// ci-dessous), sans jamais dupliquer le CODE
-// de relance. Feedback affiché sur place, pas besoin d'aller chercher la
-// carte grandMA3 plus haut dans l'onglet.
-function relancerPluginWizard() {
-  return _relancerPlugin("wizRelancerMsg", "wizRelancerBtn");
-}
-
-// Ligne d'état compacte du plugin (sonde) — voir le commentaire du balisage
-// (#pluginStatutTxtC). Visible EN CONTINU à l'étape C, pas seulement à
-// l'échec : l'utilisateur doit voir que tout va bien aussi, pas juste être
-// averti quand ça casse. Appelée par majMiseEnRouteSuite().
-function _pluginStatutLigne(txtElId, btnElId, s, active) {
-  const txt = document.getElementById(txtElId);
-  if (txt) {
-    if (active) {
-      // Pas de "✓ " concaténé en dur : la couleur verte porte déjà le sens
-      // (même motif que la pastille de la carte grandMA3, jamais de coche
-      // ajoutée devant plural() — smoke test (e), pas d'assemblage de phrase).
-      txt.textContent = plural("ui.sante.sonde.actif", (s.sonde && s.sonde.executors) || 0)
-        + ((s.sonde && s.sonde.page) ? t("ui.sante.sonde.page", { page: s.sonde.page }) : "");
-      txt.style.color = "var(--green)";
-    } else {
-      txt.textContent = t("ui.param.fw.plugin_arrete_court");
-      txt.style.color = "var(--accent)";
-    }
-  }
-  const btn = document.getElementById(btnElId);
-  if (btn) btn.style.display = active ? "none" : "";
-}
-
-// Bouton « 🧩 Installer automatiquement » (carte Firmware). Copie + import OSC
-// + vérif sonde côté serveur (~3,5 s). Échec → message actionnable + on
-// déplie la procédure manuelle de la carte grandMA3.
-async function pluginInstaller() {
-  const btn = document.getElementById("pluginInstallBtn");
-  const msg = document.getElementById("pluginEtapeMsg");
-  if (btn) btn.disabled = true;
+// Installation du plugin (carton « Plugin » de la Mise en route, et bouton de
+// la carte grandMA3). Copie + import OSC + vérif sonde côté serveur (~3,5 s).
+// Échec → message actionnable + on déplie la procédure manuelle de la carte
+// grandMA3. `msgElId` : l'élément où écrire le retour (#mrMsg, #pluginSlotMsg).
+async function pluginInstaller(msgElId) {
+  const msg = msgElId ? document.getElementById(msgElId) : null;
   if (msg) { msg.textContent = t("ui.param.plugin.install_en_cours"); msg.style.color = ""; }
   let r;
   try { r = await api("/api/plugin/install", {}); }
   catch (e) {
     if (msg) { msg.textContent = t("ui.param.echec_requete"); msg.style.color = "var(--red)"; }
-    if (btn) btn.disabled = false;
     return;
   }
   if (r && r.ok) {
     if (msg) { msg.textContent = "✓ " + (r.message || t("err.ma3.plugin_installe")); msg.style.color = "var(--green)"; }
-    // majParametresGma3 masquera l'étape au prochain tick (sonde active).
   } else {
     if (msg) { msg.textContent = "✗ " + ((r && r.raison) || t("firmware.msg.echec")); msg.style.color = "var(--red)"; }
     const det = document.getElementById("gma3PluginDetails");
     if (det) det.open = true;
   }
-  if (btn) btn.disabled = false;
 }
 
 // ── DMX ───────────────────────────────────────────────────────────────

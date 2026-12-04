@@ -318,17 +318,149 @@ mesuré de faire arriver une frappe en ShCuts ON.
 ### AZERTY — chiffres en position US
 
 Sur AZERTY, `VkKeyScanW('8')` réclame **Shift** ; or en ShCuts, « Shift = touche
-MA », donc MA3 lit « MA+8 ». MA3 lit la **position** de touche, pas le caractère
-produit — même règle « position US » que le projet applique déjà aux raccourcis à
+MA », donc MA3 lit « MA+8 ». MA3 lit ici la **position** de touche, pas le caractère
+produit (pour les chiffres, non revérifié le 03/12/2026) — même règle « position US » que le projet applique déjà aux raccourcis à
 modificateur (`KEYBOARD_MAPPING.md`). `type_char` envoie donc les chiffres en
 position US nue (`0x30`–`0x39`). Les lettres partagent leur VK AZERTY/QWERTY
-(`s` → `0x53`), `VkKeyScan` suffit.
+(`s` → `0x53`), `VkKeyScan` suffit. Un passage des lettres et chiffres par
+scancode US (commit 6cb8e1f) a été **annulé le 03/12/2026** pour les LETTRES
+(mesure contraire, voir la section suivante) ; les chiffres sont revenus à ce
+VK de la rangée du haut, sans Maj.
+
+### Ponctuation : scancode de position US ; lettres et chiffres : disposition
+
+🐛 Vu sur Windows 11, AZERTY fr-FR, grandMA3 2.5.1.0 (ShCuts actif) : la table
+est envoyée et relue par la sonde, le journal note
+« ⬇ « minus » maintenue / ✓ 1 frappe(s) → MA3 », mais le bouton « - » (frappe
+« minus ») ne fait rien ; « Move » réglé sur « semicolon » non plus. Les lettres
+(« s » → Store) marchent.
+
+**Mesure 1** (`MapVirtualKeyW(vk, 0)`, disposition fr-FR AZERTY) : `minus`
+VK 0xBD → scancode **0x00** (aucun) ; `semicolon` 0xBA → 0x1B (position US de
+« ] ») ; `equal` 0xBB → 0x0D ; `period` 0xBE → 0x33 ; `comma` 0xBC → 0x32. Un VK
+OEM suit la disposition active ; l'événement de « minus » partait donc avec
+`wVk=0xBD, wScan=0`.
+
+**Correctif pour la ponctuation** (`src/wing_keyboard_windows.py`) : injection par
+SCANCODE de la position physique US, avec `KEYEVENTF_SCANCODE` (0x0008) et
+`wVk=0` — triplets `(0, scancode, SCANCODE)` à l'appui,
+`(0, scancode, SCANCODE | KEYUP)` au relâchement. Table `NAMED_SCAN_US` :
+minus 0x0C, equal 0x0D, leftbracket 0x1A, rightbracket 0x1B, semicolon 0x27,
+apostrophe/quote 0x28, grave 0x29, backslash 0x2B, comma 0x33, period 0x34,
+slash 0x35.
+
+**Mesure 2 (03/12/2026, Windows 11, AZERTY, grandMA3 2.5.1.0, ShCuts actif ;
+`POST /api/console/test`, lecture visuelle de la ligne de commande de MA3)** :
+- « minus » par scancode US 0x0C → « - » apparaît : **la ponctuation par
+  scancode US fonctionne** ;
+- pageup / pagedown (touches nommées, par VK) → fonctionnent (changement de page
+  lu par la sonde) ;
+- « s » → « Store » (même VK et même position sur AZERTY et QWERTY) ;
+- « a » envoyé par scancode US 0x1E (VK 'A') → **rien d'utile** ; avant le
+  commit 6cb8e1f, le bouton « At » faisait « At » ;
+- « q » (VK 'Q', scancode US 0x10) → « At » : sur AZERTY le scancode US 0x10 est
+  la touche étiquetée A, et grandMA3 la lit comme la LETTRE A.
+
+**Conclusion tirée de la mesure** : pour les **lettres**, grandMA3 lit la touche
+telle que la disposition de l'utilisateur la produit, PAS la position physique.
+Le passage des lettres et chiffres par scancode US (commit 6cb8e1f) était donc
+une erreur pour les lettres ; il est **annulé le 03/12/2026** (tables
+`SCAN_US_LETTRES` / `SCAN_US_CHIFFRES` supprimées). Lettres, chiffres, touches
+nommées non OEM (Enter, Esc, F1–F12, flèches, pages…) et modificateurs sont
+envoyés par VK avec le scancode de la disposition (`evenement_touche`
+renvoie `(vk, scancode de la disposition, 0[|KEYUP])`) :
+- lettre : `type_char` → `VkKeyScanW` (Maj si majuscule) ;
+- chiffre : VK de la rangée du haut (`0x30`–`0x39`) SANS Maj (envoi « validé par
+  l'auteur » avant 6cb8e1f, rétabli) ;
+- « + » : touche `equal` (VK 0xBB → scancode US 0x0D) sans Maj, inchangé (e09e4d2) ;
+- combo (au moins un modificateur) : voir la section suivante — la base part par
+  scancode US, pas par VK.
+
+### Base d'un combo (Ctrl/Alt/Maj + lettre ou chiffre) : position US
+
+**Mesure 3 (03/12/2026, même machine)** : le bouton Move réglé sur « Ctrl+M »
+(table MA3 : `KeyCode="MOVE" Shortcut="Ctrl+M"` dans les deux fichiers) ne faisait
+**rien** avec le build 775f21d, dont le journal disait « combo « Ctrl+M » → VK
+0x4d (position US) » : VK 'M' + scancode de la DISPOSITION (0x27 sur AZERTY, la
+position US de « ; »), donc MA3 recevait « Ctrl+Semicolon ». Avec les builds
+6cb8e1f/e09e4d2 (base du combo par scancode US 0x32, `KEYEVENTF_SCANCODE`,
+modificateurs en VK), Move avec Ctrl+M **marchait**.
+
+**Règle mesurée** : *avec* modificateur, grandMA3 lit la POSITION US de la touche
+de base ; *sans* modificateur, la lettre produite par la disposition. En code :
+`evenement_base_combo(vk, mods, relache)` (fonction pure) renvoie, pour une base
+lettre a–z ou chiffre 0–9 avec au moins un modificateur,
+`(0, scancode US, SCANCODE[|KEYUP])` (table `_SCAN_US_LETTRES_CHIFFRES` : Q 0x10…
+P 0x19, A 0x1E… L 0x26, Z 0x2C… M 0x32, 1…9 = 0x02…0x0A, 0 = 0x0B) ; sinon elle
+rend exactement `evenement_touche`. Les modificateurs restent envoyés par VK.
+Un caractère SEUL (`type_char`, majuscule et son Maj comprise) n'y passe jamais.
+
+Chemin d'une frappe : `type_spec` / `key_down` / `key_up` → `resolve_spec` →
+modificateurs par `_ev_down` / `_ev_up` → **`evenement_touche`** ; **base** :
+`type_spec` → `_tap(..., combo=True)` (appui puis relâchement), `key_down`
+(appui long : appui), `key_up` (relâchement avec les modificateurs mémorisés) →
+tous par **`evenement_base_combo`**, qui retombe sur `evenement_touche` pour la
+ponctuation et les touches nommées (seule fonction à construire un triplet) →
+`_send_events` → `SendInput`. Journal : « « minus » → scancode US 0x0c (position
+physique) » pour la ponctuation, « combo « Ctrl+M » → scancode US 0x32 (position
+physique) » pour une base lettre/chiffre avec modificateur.
+
+**Mesure 4 (03/12/2026, même machine, build 698591d)** — résultats lus par l'auteur
+dans grandMA3 (ShCuts actif) :
+- *injection par `POST /api/console/test`, une touche à la fois* : « a » → « At »
+  (après le retour des lettres à la disposition) ; « s » → « Store » ; « q » →
+  « At » (avant ce retour) ; « 1 » → « 1 » (grandMA3 ajoute « Fixture » tout seul) ;
+  `equal` → « + » ; `comma` → « xkeys » ; `period` → « . » ; `slash` → « / » ;
+  `minus` → « - » ; `semicolon` → rien (aucune entrée « Semicolon » dans
+  `KeyboardShortCuts.xml` de MA3, ce n'est pas un défaut) ; pageup/pagedown →
+  changement de page lu par la sonde ;
+- *vrai clavier AZERTY de l'auteur, même fenêtre* : la touche étiquetée « ; » (position
+  US de la virgule) affiche « xkeys » ; la touche « = » affiche « + » ; la touche
+  étiquetée W (position US de Z) avec Ctrl déclenche Oops ; la touche M seule ne
+  fait rien (aucune fonction simple liée à M). Donc **la ponctuation et la base
+  d'un combo sont lues par POSITION US ; les lettres seules, par la lettre que la
+  disposition produit** ;
+- *boutons de la wing* : « + » → « + » ; Move (Ctrl+M) → fonctionne ; l'auteur
+  rapporte ensuite que **toutes les touches de la wing fonctionnent** (sans
+  détail touche par touche : seuls Delete et Move apparaissent dans les journaux
+  de l'assistant clavier pour la période du test de combos).
+
+**⚠️ Ce qui n'est PAS vérifié**
+- les **chiffres** autres que « 1 » (rangée du haut sans Maj), jamais mesurés un à
+  un ;
+- les autres combos (Ctrl+Z, Ctrl+G, Alt+S, Ctrl+Alt+V, Ctrl+1…) **par la wing**,
+  un à un : la règle « base de combo = position US » est confirmée sur le clavier
+  de l'auteur (Ctrl+W → Oops, Ctrl+C/D/G/P/S, Ctrl+Alt+V, Alt+S/C) et sur la wing pour
+  Move, pas pour chaque bouton ;
+- les combos au clavier non AZERTY, les claviers QWERTZ ou autres ;
+- les **majuscules** (VK de la lettre avec Maj) : en ShCuts, Maj est la touche
+  MA — comportement non vérifié ;
+- macOS : non traité (même problème probable via la table `LAYOUT`).
 
 ### Limites connues, non résolues
 
 - **Appui long (hold)** : le focus est rendu **entre** `hold_down` et `hold_up`.
   Le maintien natif MA3 (Clear maintenu = ClearAll…) n'est pas fiable par ce
-  chemin.
+  chemin. **Historique, mesuré le 03/12/2026** : le maintien de **Oops** (Ctrl+Z,
+  un combo) fonctionnait, celui de **Store** (la lettre « s ») NON. Cause lue
+  dans le code : `key_down` ne maintenait que ce que `resolve_spec` résolvait en
+  touche (touches nommées et combos) ; une lettre seule, un chiffre seul ou « + »
+  repartaient par `type_char` en un simple tap, et le journal disait « appui long
+  impossible pour « s » (pas de vrai VK) — tap normal ».
+  **Corrigé (code, non mesuré sur machine)** : `vk_caractere_seul_maintenable`
+  rend maintenables la lettre **minuscule** seule (VK de la lettre majuscule, sans
+  Maj), le chiffre seul (VK 0x30 + chiffre, sans Maj) et « + » (touche « equal »,
+  VK 0xBB, scancode US 0x0D, sans Maj). `resolve_spec` renvoie alors `(vk, [], None)`,
+  `key_down` envoie l'appui (`evenement_base_combo` → `evenement_touche`, sans
+  modificateur) et `key_up` le relâchement ; le journal dit « ⬇ « s » maintenue » /
+  « ⬆ « s » relâchée ». Le **tap** n'a pas changé : `type_spec` passe toujours par
+  `type_char` pour ces trois cas. Une majuscule seule garde son Maj et reste un tap.
+  **Mesuré le 03/12/2026 sur l'Asus (build 0ac894d), rapport de l'auteur : Store
+  maintenu fonctionne sur la wing.** **NON vérifié** : le comportement de la
+  répétition automatique de Windows pendant un maintien (non observé) ; les
+  claviers non AZERTY ; macOS (non touché). Le VK du maintien est celui de la
+  lettre majuscule, alors que le tap d'une lettre passe par `VkKeyScanW` : les deux
+  coïncident pour une minuscule sur AZERTY, pas démontré pour d'autres dispositions.
 - **Caractères accentués / symboles** au-delà des chiffres : repli
   `KEYEVENTF_UNICODE`, qui ne déclenche pas les raccourcis ShCuts. Rare pour la
   wing (mots-clés en minuscules), assumé.
@@ -506,9 +638,17 @@ dans le paragraphe précédent.
 - le **service** reste `RUNNING` avec `DeleteFlag=1` au registre ;
 - `USBPcap.sys` reste **chargé** jusqu'au prochain redémarrage de Windows.
 
-C'est le comportement standard d'un pilote-filtre actif sur un root hub. Donc
-`usbpcap_present()` ne regarde **que** le dossier `USBPcapCMD.exe` (ce qu'on peut
-effectivement exécuter), jamais `sc query`. Et les messages d'échec ne renvoient
+C'est le comportement standard d'un pilote-filtre actif sur un root hub.
+⚠️ **Mise à jour 03/12/2026** : ce constat est antérieur au détachement du filtre
+de classe (`Remove-UsbpcapClassFilter`) qui précède maintenant `Un_A.exe`. Sur
+l'Asus, avec ce détachement, une capture réelle a laissé **aucun service** (`sc
+query USBPcap` → 1060), aucun `USBPcap.sys` ni dossier, et `uninstall_ok=True`.
+Le service compte donc comme résidu dans le verdict ; **cas non testé** : si le
+détachement échouait, le bouton « Retirer le composant » pourrait afficher un
+échec alors que seul le service attend un redémarrage. Donc
+`usbpcap_present()` ne regarde **que** `USBPcapCMD.exe` (ce qu'on peut
+effectivement exécuter ; Program Files, x86 ou dossier de l'entrée Uninstall —
+voir la section suivante), jamais `sc query` seul. Et les messages d'échec ne renvoient
 **pas** vers « Panneau de configuration → Programmes » (USBPcap n'y apparaît pas,
 ce n'est pas un « Programme »).
 
@@ -518,6 +658,50 @@ NSIS bloquante** (« Reboot is required before installation »), que `/S` et
 `Test-DesinstallationEnAttente` lit `DeleteFlag` avant l'installeur et refuse
 proprement ; `Start-ProcessAvecTimeout` (30 s) enveloppe tous les
 install/désinstall et tue le process si la boîte apparaît.
+
+### Un USBPcap qui n'est pas le nôtre : jamais écrasé, jamais retiré
+
+Règle de l'auteur : l'app ne touche pas à un USBPcap qu'elle n'a pas posé. Avant le
+03/12/2026, « déjà présent » = `USBPcapCMD.exe` sous `Program Files\USBPcap` ou
+`Program Files (x86)\USBPcap`, et rien d'autre : un USBPcap posé ailleurs
+(installeur Wireshark, dossier personnalisé) ou dont l'exe manquait alors que le
+service existait passait pour « absent » → l'installeur `/S` repassait par-dessus,
+puis NOTRE désinstallation le retirait.
+
+`wing_firmware_capture.calculer_etat_usbpcap()` (fonction pure, sources
+injectées — tests dans `smoke_firmware.py`, `_controle_usbpcap_ambigu`) rend :
+
+| État | Critère | Effet |
+|---|---|---|
+| **présent** | `USBPcapCMD.exe` trouvé : Program Files, x86, ou dossier de l'entrée `HKLM\…\Uninstall\USBPcap` (`InstallLocation`, sinon dossier de `UninstallString`, vue 64 et `Wow6432Node`) | utilisé tel quel, `DejaPresent=1`, jamais désinstallé par nous |
+| **ambigu** | aucun exe MAIS un indice : clé de service `Services\USBPcap`, `System32\drivers\USBPcap.sys`, `USBPcap` dans `UpperFilters` de la classe `{36FC9E60-…}`, entrée Uninstall | la capture **refuse** (clé `firmware.echec.usbpcap_ambigu`), sans élévation ni installeur : « USBPcap semble déjà installé ou à moitié retiré… Redémarre Windows ; s'il reste, retire-le toi-même, puis réessaie » |
+| **absent** | rien de tout cela | installation normale |
+
+Exception : **service ambigu + `DeleteFlag=1`** = NOTRE désinstallation qui attend
+un redémarrage. Python laisse passer, et le script élevé garde son message dédié
+(`Test-DesinstallationEnAttente`, testé AVANT le refus « ambigu »).
+`usbpcap_present()` reste vrai **seulement** pour « présent ».
+
+Défense en profondeur : `wing_firmware_capture_eleve.ps1` ne fait pas confiance à
+`DejaPresent='0'`. Avant l'installeur il refuse si un exe est trouvé malgré tout, ou
+si `Get-UsbpcapIndicesAmbigus` rend un indice. `Find-UsbpcapDir` (capture ET retrait)
+cherche aussi dans le dossier de l'entrée Uninstall. La logique de désinstallation
+de fin (`$installedByUs`) n'a PAS changé.
+
+⚠️ **Limites, honnêtement**
+- **Rien de tout cela n'a été exécuté sous Windows ni PowerShell** : la table d'états
+  est testée sur des sources factices (macOS), les scripts `.ps1` sont relus et
+  contrôlés en texte (ordre des blocs). À valider sur une vraie machine : USBPcap
+  Wireshark installé ailleurs ; service seul après retrait raté.
+- Le drapeau « installé par nous » (`usbpcap_installe_par_nous`) **ne distingue pas**
+  notre USBPcap d'un USBPcap que l'utilisateur a réinstallé au même endroit après un
+  retrait raté : dans ce cas le bouton de secours pourrait le retirer.
+- Le script de retrait étant élargi à l'entrée Uninstall, un exe hors Program Files,
+  si le drapeau est vrai, serait désinstallé par lui — comportement non vu en réel.
+- Comportement de l'installeur NSIS lancé **par-dessus** une installation existante :
+  **NON établi** (c'est justement pourquoi on refuse au lieu d'essayer).
+- Un indice « ambigu » résiduel inattendu (ex. entrée Uninstall orpheline) bloque la
+  capture jusqu'à un redémarrage ou un nettoyage manuel : refus voulu, par prudence.
 
 ### Attache À CHAUD du filtre — pas de redémarrage au 1ᵉʳ install
 
@@ -574,6 +758,42 @@ chaînes vides du `REG_MULTI_SZ` (hypothèse jamais vérifiée), les paires
 devenait un renommage vers un mauvais chemin. Ne pas le remettre sans l'avoir
 mesuré sur une vraie machine Windows.
 
+**03/12/2026 : `uninstall_ok=False` à tort, verdict calculé AVANT la fin du
+nettoyage.** *Constat* : deux captures réussies sur le même Asus Windows 11
+(build adbf106) ont journalisé « elevated script finished (uninstall_ok=False) »
+puis, côté Python, « USBPcap not removed » + « USBPcapCMD.exe absent → warning
+ignored » (compensation de `_garder_flag_verifie`), alors que l'état final
+mesuré sur la machine était propre (aucun pilote, `sc query USBPcap` → 1060,
+dossiers et `USBPcap.sys` absents, aucune entrée Uninstall, aucun
+`UpperFilters`). *Cause, établie par LECTURE du code (pas par exécution)* : dans
+le `finally`, `$uninstallOk = -not (Test-Path $CmdExe)` était évalué 1 s après
+`Uninstall.exe /S`, donc avant l'attente de `Un_A.exe` (qui finit de vider le
+dossier après le retour de `Uninstall.exe`) et avant le balayage final ; si
+`USBPcapCMD.exe` existait encore à cet instant, le verdict était faux alors que
+le balayage nettoyait juste après. Le script de secours
+(`wing_firmware_retirer_eleve.ps1`) avait exactement le même ordre. Non
+mesuré : que `USBPcapCMD.exe` soit réellement encore présent à l'instant du
+test sur l'Asus (aucun journal ne l'établit) — l'ordre fautif est prouvé par le
+code, son déclenchement effectif reste l'hypothèse la plus cohérente avec les
+observations. Autres causes possibles lues dans le code et écartées sans
+preuve réelle : code de sortie de `Uninstall.exe` (il n'entrait pas dans le
+verdict, seulement dans le message), `$u` nul (donnerait le message « ne s'est
+pas terminé en 30 s », pas observé), exception avalée par le `try` interne du
+balayage (n'affectait pas `$uninstallOk`). *Correction* : dans les deux scripts,
+le verdict est désormais rendu APRÈS l'attente de `Un_A.exe` et le balayage, par
+`Get-UsbpcapResidus` qui mesure l'état réel : `USBPcapCMD.exe`, dossier
+`Program Files\USBPcap` (et x86), `USBPcap.sys`, service `USBPcap`. Vrai
+seulement si rien ne reste ; sinon faux, avec `uninstall_error` qui nomme
+précisément ce qui reste. Inchangés : « Uninstall.exe introuvable » et le délai
+de 30 s (restent faux), `PendingFileRenameOperations` (intouché),
+`installedByUs`, `needsReboot`. Le filet Python est conservé ; quand le script
+dit vrai, `_doit_garder_flag_installe` rend faux AVANT le message
+« avertissement ignoré », qui n'est donc plus journalisé. Gardé par le contrôle
+71 (ordre des offsets, quatre critères, absence de l'ancien calcul, réinjection
+des deux défauts). **À VÉRIFIER en réel** (PowerShell non exécutable lors de ce
+correctif ; syntaxe du .ps1 non testée sous Windows) : la prochaine capture sur
+l'Asus doit journaliser `uninstall_ok=True`, sans ligne « USBPcap not removed ».
+
 ### Nettoyage différé
 
 Si le flag persistant `usbpcap_installe_par_nous` était vrai **avant** un run
@@ -619,7 +839,7 @@ Réessayer / Annuler dans le carton en cours — plus de barre `1/7 … 7/7`.
 **Chantier F (16/11/2026, retours du test réel Asus) — NON testé sur Windows,
 seulement par le contrôle 49 (5a-5e, node + réinjections).** L'assistant s'ouvre
 en **panneau modal « Étape N/7 »** sur fond flou (`.fwFond`, `#fwCaptureProgress.fwModal`,
-décision pure `fwAffichageCapture`) ; il se **ferme** après succès/annulation (reste, non modal, après un échec : pastille rouge + « Réessayer »), le bouton « Capturer » est masqué pendant, et l'import manuel (.pcapng/.bin) est replié derrière « Repli manuel » **seulement si `s.capture` non null** (jamais retiré : seul chemin sur Mac/Linux).
+décision pure `fwAffichageCapture`) ; il se **ferme** après succès/annulation (reste, non modal, après un échec : pastille rouge + « Réessayer »), le bouton « Capturer » est masqué pendant, et l'import manuel (.pcapng/.bin) vit dans UN bloc repliable « Repli manuel » (`<details id="hFirmware">`), fermé par défaut et placé tout à la fin de la carte Firmware, sur tous les systèmes (plus de lien ni de logique d'affichage : le bouton « Capturer » reste, lui, dans `#fwCaptureBloc`).
 Règle `button.btn:disabled` générale ; annulation voulue journalisée `journal.fw.capture_annulee_utilisateur` ; messages « firmware non configuré » → « Capturer » sur Windows x64 (`clesFirmwareManquant`, variantes `_capture`). Les journaux d'init (`journal.init.fw_non_configure`, `wing_init.py`) parlent encore d'import : hors périmètre.
 
 | # | Carton | Pastilles (🟢 quand…) | Ce que le clic « Suivant » déclenche |
@@ -960,3 +1180,131 @@ recrée `LOG_FILE.parent` par `mkdir` juste après et laisse une coquille vide.
 **Résidu manuel** (`_desinstall_residu`) : retrait du pilote WinUSB via le
 Gestionnaire de périphériques + corbeille de `dist-windows\`, plus le retrait du
 plugin du pool grandMA3.
+
+## Retours du 03/12/2026 : carte Firmware, assistant de capture, journal
+
+### Carte « Firmware de la wing » (groupe 1)
+
+- **Bouton « Capturer »** : `fwAffichageCapture(cap, configure)` renvoie en plus
+  `principal` (vrai seulement si la capture est possible ET que le firmware est
+  absent). `majFirmware()` pose `_fwConfigure`, `majCapture()` le lit et bascule
+  la classe `primary` de `#fwCaptureBtn`. Firmware en place : le bouton reste
+  visible mais secondaire, « Mise en route » est le seul bouton principal.
+  Firmware absent : inchangé (« Capturer » principal sous Windows x64).
+  Contrôle : (5c) de `smoke_firmware.py`, exécuté dans node sur 4 cas
+  (firmware présent/absent, capture active, `s.capture` nul).
+- **Paragraphe d'en-tête** (`ui.param.fw.txt`) ramené à deux phrases ; le détail
+  (pourquoi, capture directe Windows x64, import sur Mac, cache) est dans la
+  rubrique d'aide `firmware` (`aide.firmware.titre/.court/.html`, classée sous
+  `ui.nav.parametres` dans `ui/aides.js`) derrière un « ? ». Le texte d'état
+  « ✓ Firmware en place (…) » (`#firmwareEtat`) reste visible à côté.
+
+### Assistant « Mise en route » : texte d'aide du dernier carton (groupe 2)
+
+Sous les boutons, `#mrAideSuivant` (« Suivant s'active quand l'étape est en
+place. ») est masqué sur le DERNIER carton, où le bouton s'appelle
+« Terminer ». `assistantMiseEnRouteRendre()` le pilote avec la fonction pure
+`mrAideSuivantVisible(i, total)` (visible sauf sur le dernier). Contrôle (6h),
+dans `_controle_mise_en_route` de `smoke_firmware.py`, exécuté dans node.
+
+### Assistant de capture : icône d'attente (groupe 3)
+
+`fwSpinnerCarton(i, cap)` (pure, `ui/parametres.js`) est vraie pour le carton
+EN COURS quand la capture est active (`cap.actif`) et qu'aucun clic n'est
+attendu (`!cap.attente_utilisateur`), c'est-à-dire pendant une partie
+automatique : installation ou retrait d'USBPcap, attente. `_fwCaptureCartons()`
+pose alors un `<span class="fwSpinner">` devant le texte d'état du carton ; il
+est reconstruit à chaque poll, donc il disparaît tout seul au vert (attente du
+clic), au rouge (`actif` faux) et à la fin. Le CSS (`.fwSpinner`, `wing_ui.html`)
+n'utilise que les variables du thème et coupe l'animation sous
+`prefers-reduced-motion: reduce`. Contrôle : (4) de `smoke_firmware.py`
+(décision exécutée dans node + audit de source du CSS).
+
+**Constat sur la numérotation** : la demande parlait du « carton 3 » pour
+l'autorisation Windows et l'installation d'USBPcap ; dans l'assistant ce titre
+est le carton **2** (le 3 est « Branche ta wing »). La roue suit la phase, pas un
+numéro : elle s'applique aux cartons 2 et 6 quand ils travaillent seuls.
+
+**Note sur l'invite de grandMA2 onPC (non ajoutée)** : on a envisagé une note
+« tu peux refuser la confirmation de grandMA2 onPC si elle apparaît ». Ni
+`docs/WINDOWS.md`, ni `docs/HARDWARE.md`, ni le code, ni les textes du
+catalogue n'établissent que grandMA2 onPC affiche une confirmation pendant la
+capture, encore moins qu'on puisse la refuser sans conséquence. Rien n'a donc
+été ajouté. À reprendre quand un constat sur machine Windows l'établira.
+
+#### 03/12/2026 : capture réelle sur l'Asus, build adbf106 : RÉUSSIE
+
+Première vraie capture du firmware avec l'assistant 7 cartons, sur un Asus
+Windows. **Côté serveur, elle a réussi** : durée d'environ 5 minutes (de 14:16:43
+à 14:21:22 d'après le journal), les 7 cartons passés, firmware capturé et
+enregistré (empreinte `86a19dfc…4454` et taille identiques à la référence),
+USBPcap retiré (plus aucun pilote ni dossier), wing reconnectée. `/api/status`
+final : `capture.actif=False, ok=True, phase=7, phase_total=7,
+phase_titre="Wing connectée", attente_utilisateur=False, suivant_possible=False`.
+Le relevé du serveur toutes les 3 s n'a enregistré aucun retour à la phase 1.
+Le script élevé a rapporté `uninstall_ok=False`, mais `USBPcapCMD.exe` était
+absent : le code ignore cet avertissement et USBPcap était bien parti. La wing a
+repassé par le bootloader puis démarré seule au carton 7 (« Late auto-start »),
+comme à chaque connexion sur cette machine.
+
+Trois défauts **d'affichage** ont été constatés dans l'interface :
+
+1. **Carton vert, libellé « en cours ».** Un carton dont la détection est verte
+   et qui attend seulement le clic « Suivant » disait encore « en cours ».
+   Corrigé : `fwEtatCartonAffiche` (pure) donne « fait ✓ » (libellé, bordure et
+   couleur vertes) dès que `actif`, `attente_utilisateur` et `suivant_possible`
+   sont vrais ; « en cours » seulement tant que la détection n'est pas verte ou
+   que l'app travaille seule. Le carton suivant ne passe « en cours » qu'après le
+   clic (le serveur change alors `phase`). `fwEtatCarton` reste inchangée pour
+   le placement des pastilles et des boutons.
+2. **Consigne périmée sur un carton vert.** `cap.etape` garde les interdictions
+   du moment (carton 3 « LAISSE-LA BRANCHÉE, ne touche à rien », carton 5 « NE
+   REBRANCHE PAS encore », carton 2 « ne branche rien pendant ce temps »).
+   Corrigé : sur un carton vert qui attend le clic (`fwConsigneNeutre`), le
+   carton affiche la clé `ui.param.fw.carton.consigne_prete` (« ✓ Étape faite —
+   clique « Suivant » pour continuer. », fr + en) ; la consigne détaillée du
+   serveur n'est montrée que tant que le carton n'est pas vert. Le serveur
+   (`wing_firmware_capture.py`) n'est pas modifié. **Non établi** : laquelle de
+   ces consignes l'auteur a lue comme « NE DÉBRANCHE PAS ». La bannière fixe en haut
+   de la fenêtre (`ui.param.fw.progress.avertissement`, « Ne branche / débranche
+   la wing QUE quand le carton en cours te le demande ») reste toujours visible ;
+   elle est volontairement conservée, elle n'interdit que hors demande.
+3. **Retour apparent au « carton 1 » à la fin.** Cause **établie par l'auteur** et
+   confirmée par la lecture du code : à la fin d'une capture réussie,
+   `majCapture` appelait `assistantMiseEnRouteOuvrir()` sans argument, donc
+   l'assistant « Mise en route » (8 cartons) s'ouvrait sur son carton 1
+   (Firmware, vert « déjà en place »). Ce n'était pas un retour de la capture
+   mais une autre étape, mal présentée. L'ouverture est voulue et conservée ;
+   corrigé : ouverte juste après une capture réussie, la fenêtre affiche un
+   bandeau de transition (`ui.mr.bandeau_apres_capture`, « ✓ Firmware capturé et
+   en place. Maintenant, on paramètre la wing dans grandMA3 : OSC, plugin,
+   raccourcis. ») et démarre au premier carton non vert (`mrIndexDepart`, pure ;
+   le dernier si tout est vert). Ouverte par le bouton « Mise en route », elle
+   démarre toujours au carton 1. Le bandeau disparaît à la fermeture.
+   Défaut annexe corrigé : `fwEtatCarton` renvoyait « en cours » pour le carton 7
+   une fois la capture terminée avec succès (`actif` faux, `ok` vrai, `phase` 7) ;
+   elle renvoie désormais « fait » pour tous les cartons.
+   **Non vérifié** : si `s.firmware.configure` est déjà vrai dans le même tick
+   que la fin de capture. Sinon le carton Firmware serait encore rouge et la
+   fenêtre s'ouvrirait dessus (cas sans gravité : il passe au vert au tick suivant).
+
+Contrôles : (4) (cas carton vert, carton non vert, capture réussie, échec) et
+(6i) (carton de départ, bandeau, clés) de `smoke_firmware.py`, chacun vu rouge
+par réinjection puis vert.
+
+### Journal : « firmware non configuré » (groupe 4)
+
+`journal.init.fw_non_configure` (émise par `wing_init.full_init` quand
+`wing_firmware.resoudre_firmware()` ne trouve rien) renvoie désormais vers
+« Paramètres → Mise en route », le chemin principal ; la capture depuis
+grandMA2 onPC (Windows) et l'import d'une capture .pcapng ou d'un .bin n'y
+figurent que comme repli. Le libellé cité est celui du bouton réel
+(`ui.mr.ouvrir`). Aucun placeholder ; seul usage : `wing_init.py`. Contrôle :
+(5e) de `smoke_firmware.py` (cite « Mise en route », import après, plus
+l'ancien libellé « Configurer le firmware »).
+
+**Restes du même vocabulaire, volontairement non touchés** (hors de la demande) :
+`journal.init.bootloader_fw_absent` (fr + en) renvoie encore vers « Configurer
+le firmware », comme le bouton du bandeau `ui.bridge.fw_banniere.bouton`, des
+commentaires de `wing_firmware.py` / `wing_init.py` et `docs/HARDWARE.md`
+(l. 274, 316).

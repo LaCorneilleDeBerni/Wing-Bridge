@@ -127,9 +127,9 @@ info → Run anyway**. One time only.
    **Closing the window shuts Wing Bridge down** (no server left running in the
    background); the wing then goes back to its bootloader, exactly as with the
    **⏻ Quit** button.
-5. **Configure the firmware.** Without firmware, the **Bridge** tab shows a
-   “Firmware not configured” banner; the button points to **Settings → 🧩 Wing
-   firmware** (see below).
+5. **Set up the firmware.** Without firmware, the **Bridge** tab shows a
+   “Firmware not configured” banner; its **Setup** button points to **Settings →
+   🧩 Wing firmware**, where the **Setup** assistant is (see below).
 6. **Configure grandMA3.** The full instructions are in the **Bridge** tab
    (“Check the configuration” button): `Menu → In & Out → OSC`, port 8000,
    `Enable Input` on, `Receive` and `Receive Command` = `Yes`, and
@@ -142,8 +142,8 @@ info → Run anyway**. One time only.
 7. **Install the MA3 plugin.** A mandatory step, on the same footing as the
    firmware: without it, Wing Bridge sends OSC **blind** — no executor LED
    feedback, no fader pickup, no page awareness. With grandMA3 running, the
-   **“🧩 Install automatically”** button (Settings → 🧩 Wing firmware) does
-   everything; otherwise, the manual procedure is in **Settings → 🎛️ grandMA3**
+   **“Setup”** assistant (Settings → 🧩 Wing firmware, “Plugin in grandMA3”
+   card, “Install the plugin”) does everything; otherwise, the manual procedure is in **Settings → 🎛️ grandMA3**
    (and [“MA3 plugin”](#ma3-plugin--the-consoles-state-feedback) below).
 8. **Open grandMA3 onPC**, then the **Bridge → Start** tab.
 
@@ -197,26 +197,26 @@ reachable and the console doesn't see the plugin, the activity bar at the top of
 the interface scrolls **“grandMA3 plugin not installed”**.
 
 **The simplest way**: with grandMA3 running, go to **Settings → 🧩 Wing firmware
-→ “🧩 Install automatically”**. The app copies the files into MA3's pool, sends
+→ “Setup”**, then on the **“Plugin in grandMA3”** card click **“Install the plugin”**. The app copies the files into MA3's pool, sends
 the import + `SaveShow`, and checks that the probe answers. On failure, it falls
 back to the manual procedure.
 
 **By hand** (`src/plugin_ma3/installer.sh` on macOS copies the files into MA3's
-plugin pool), then in MA3's command line (`3` is the plugin's **location**
-in MA3's Plugins pool — **configurable**, Settings → 🎛️ grandMA3, default `3`;
+plugin pool), then in MA3's command line (`1` is the plugin's **location**
+in MA3's Plugins pool — **configurable**, Settings → 🎛️ grandMA3, default `1`;
 change it if that slot is already taken by another plugin on your machine):
 
 ```
-Import Plugin Library "wingloader.xml" At 3
-Set Plugin 3.1 Property "Installed" "Yes"
-Plugin 3
+Import Plugin Library "wingloader.xml" At 1
+Set Plugin 1.1 Property "Installed" "Yes"
+Plugin 1
 ```
 
 …and **save the show**. These commands also work over OSC. The full procedure
 (Windows included) is in **Settings → 🎛️ grandMA3** and in the **Help → Install
 the MA3 plugin** tab.
 
-> 🔁 **`Plugin 3` must be re-typed in MA3 after EVERY launch of grandMA3.**
+> 🔁 **`Plugin 1` must be re-typed in MA3 after EVERY launch of grandMA3.**
 > The probe does not survive an MA3 restart, and MA3 has no automatic plugin
 > startup. Until it's done, the “MA3 probe” indicator on the Bridge tab flags
 > it.
@@ -278,6 +278,10 @@ hardware you use alongside Wing Bridge.
 - **Intel Mac: never validated on real hardware.** The app is built universal
   (Intel + Apple Silicon, macOS 11+) and the x86_64 code has been checked under
   Rosetta, but no Intel machine could be tested, wing included.
+- **Keyboard layouts: AZERTY only has been verified** (Windows and macOS, with
+  grandMA3's shortcuts on). Letters follow your layout, punctuation follows the
+  physical US position; other layouts (QWERTZ…) follow the same rules in code
+  but were never seen on screen. `;` has no grandMA3 shortcut to react to.
 - **Firmware capture: Windows x64 only.** Elsewhere, import a `.pcapng` capture
   made on a Windows PC, or a `.bin`.
 - **Known issue — integrated firmware capture can hang on some PCs.** On one
@@ -288,7 +292,7 @@ hardware you use alongside Wing Bridge.
   back). If this happens to you: close grandMA2 onPC, restart Windows once,
   and use the manual fallback — capture with Wireshark (which bundles
   USBPcap) while grandMA2 onPC pushes the firmware, then *Settings →
-  Configure the firmware → Import a capture*. See `docs/WINDOWS.md`.
+  Wing firmware → Import a capture*. See `docs/WINDOWS.md`.
 - **All dots grey (“…”) and an empty log on a Windows PC that has been “shut
   down” but not restarted for weeks.** Windows can stop recycling closed
   connections on the local port 8765 until nothing can listen there any more

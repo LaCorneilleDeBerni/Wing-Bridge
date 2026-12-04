@@ -160,6 +160,28 @@ def _shcut_norme(spec: str) -> str:
     return "+".join(p.strip().lower() for p in str(spec or "").split("+") if p.strip())
 
 
+def _shcuts_vocab_depuis_ma3(texte: str) -> dict:
+    """Vocabulaire des noms de touches, appris du fichier D'ORIGINE de MA3.
+
+    🐛 Vécu sur l'Asus (17/11/2026) : le vocabulaire était appris de
+    `WingBridge.xml`, le fichier que l'app ÉCRIT. Une première écriture de « - »
+    à la place de « Minus » (n°136) a fait DISPARAÎTRE « Minus » de ce fichier ;
+    le vocabulaire ne le connaissait plus, a laissé « minus » tel quel, et MA3 a
+    répondu « Illegal value … "minus" ». Un vocabulaire qui apprend de ce qu'on a
+    soi-même écrit recopie ses propres erreurs (même piège que « n » plus haut).
+    On l'apprend donc de `KeyboardShortCuts.xml`, que MA3 exporte et que l'app
+    ne modifie jamais ; à défaut seulement, du texte courant.
+    """
+    import wing_ui as core
+    p = core.MA3_SHCUTS_DIR / f"{MA3_SHCUTS_ORIGINE}.xml"
+    if p.is_file():
+        try:
+            return _shcuts_vocabulaire(p.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return _shcuts_vocabulaire(texte)
+
+
 def _shcuts_vocabulaire(texte: str) -> dict:
     """Orthographe exacte de MA3 pour chaque touche : {forme normalisée: mot}.
 
@@ -178,6 +200,15 @@ def _shcuts_vocabulaire(texte: str) -> dict:
             if p:
                 vocab.setdefault(p.lower(), p)
     return vocab
+
+
+# Caractère seul → nom MA3, UNIQUEMENT les noms vus dans KeyboardShortCuts.xml
+# (Minus, Period, Slash, Comma, Equal, LeftBracket, RightBracket). Semicolon,
+# Apostrophe et Grave n'y figurent pas : on n'invente rien pour eux.
+_MA3_NOMS_PONCTUATION = {
+    "-": "Minus", ".": "Period", "/": "Slash", ",": "Comma", "=": "Equal",
+    "[": "LeftBracket", "]": "RightBracket",
+}
 
 
 def _shcut_style_ma3(spec: str, vocab: dict) -> str:
@@ -201,6 +232,19 @@ def _shcut_style_ma3(spec: str, vocab: dict) -> str:
     s'applique sans discuter : MAJUSCULE (son fichier d'origine n'a que
     S, U, E, B, H, L, O, Q, C, F, G, P, T, I, A).
     """
+    # 🐛 Un caractère de ponctuation SEUL part sous le NOM de touche que MA3
+    # écrit. Écrit tel quel (« - »), MA3 répond « Illegal value » à la commande
+    # Set KeyboardShortcut (vu sur Windows AZERTY, grandMA3 2.5.1.0) : la touche
+    # restait sur kpSubtract. Noms relevés dans KeyboardShortCuts.xml.
+    nu = str(spec).strip()
+    if nu in _MA3_NOMS_PONCTUATION:
+        return _MA3_NOMS_PONCTUATION[nu]
+    # Défense : « + » seul, découpé sur « + », ne donne que des morceaux vides
+    # donc une frappe VIDE. Dans le flux réel « + » n'arrive pas ici (token
+    # « + » absent de TOKEN_VERS_KEYCODE, jamais envoyé) ; on ne le traduit pas
+    # mais on ne le rend jamais vide.
+    if nu == "+":
+        return "+"
     morceaux = []
     for part in str(spec).split("+"):
         p = part.strip()
@@ -273,7 +317,7 @@ def _shcuts_ma3_reel(texte: str):
     if not liste:
         return None, (e.get("raccourcis_note")
                       or "la sonde ne remonte pas les raccourcis "
-                         "(plugin MA3 à relancer : Plugin 3 deux fois)")
+                         "(plugin MA3 à relancer : deux fois de suite)")
     entrees = _shcuts_entrees(texte, executors=True)
     if len(entrees) != len(liste):
         return None, (f"désaccord de structure : {len(liste)} raccourcis dans "
@@ -318,7 +362,7 @@ def shcuts_etat() -> dict:
         return base
 
     actuel = _shcuts_par_touche(texte)
-    vocab = _shcuts_vocabulaire(texte)
+    vocab = _shcuts_vocab_depuis_ma3(texte)
     ecarts, collisions = [], []
     for kc, spec in sorted(voulu.items()):
         if kc not in actuel:
@@ -446,7 +490,7 @@ def shcuts_envoyer(force: bool = False) -> dict:
     texte, _ = _shcuts_gabarit()
     voulu, _ecartes = _shcuts_du_profil()
     actuel = _shcuts_par_touche(texte)
-    vocab = _shcuts_vocabulaire(texte)
+    vocab = _shcuts_vocab_depuis_ma3(texte)
     faits = []
 
     # Touches à corriger : celles dont l'orthographe EXACTE de MA3 n'est pas
@@ -495,7 +539,7 @@ def shcuts_envoyer(force: bool = False) -> dict:
         # filtré au chargement et à la saisie (wm.raccourci_valide), mais ce
         # texte part dans le XML de MA3 ET dans une commande OSC entre
         # guillemets. Un chemin d'entrée oublié ne doit rien pouvoir y glisser.
-        if not wm.raccourci_valide(neuf):
+        if not neuf.strip() or not wm.raccourci_valide(neuf):
             core.log("journal.shcut.frappe_refusee", touche=kc, frappe=neuf[:40])
             return balise
         sc = _RE_ATTR_SC.search(balise)

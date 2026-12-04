@@ -124,6 +124,30 @@ _CARACTERES_INTERDITS = set('<>"&\\')
 RACCOURCI_LONGUEUR_MAX = 40
 
 
+# Caractère de ponctuation SEUL → NOM de touche (celui de la table par défaut
+# et de NAMED_VK / NAMED_KEYS). « - » devient « minus » : c'est la touche
+# nommée, en position US, que l'assistant clavier tape pour la frappe par
+# défaut — et le nom que MA3 écrit (« Minus »). « + » n'y figure PAS : le « + »
+# du pavé numérique n'est volontairement pas poussé vers MA3 (voir
+# docs/KEYBOARD_MAPPING.md, « Pourquoi « + » n'est pas dans TOKEN_VERS_KEYCODE »).
+PONCTUATION_VERS_NOM = {
+    "-": "minus", ".": "period", "/": "slash", ",": "comma", ";": "semicolon",
+    "=": "equal", "'": "apostrophe", "[": "leftbracket", "]": "rightbracket",
+    "`": "grave",
+}
+
+
+def nommer_ponctuation(spec):
+    """« - » → « minus », « . » → « period »… ; tout le reste inchangé.
+
+    Seul un caractère de ponctuation ISOLÉ est traduit : « Ctrl+- » et les
+    touches déjà nommées ne bougent pas.
+    """
+    if isinstance(spec, str):
+        return PONCTUATION_VERS_NOM.get(spec.strip(), spec)
+    return spec
+
+
 def raccourci_valide(spec) -> bool:
     """La frappe `spec` est-elle sûre ET tapable ? "" (désassignée) l'est."""
     if not isinstance(spec, str):
@@ -146,6 +170,48 @@ def raccourci_valide(spec) -> bool:
         return True
     return len(base) == 1 and base.isprintable() and not base.isspace() \
         and base not in _CARACTERES_INTERDITS
+
+
+# Alias de modificateurs qui désignent la MÊME touche : « ctrl », « control » et
+# « ctl » ne sont pas trois frappes différentes pour l'assistant clavier.
+_ALIAS_MODIFICATEURS = {"control": "ctrl", "ctl": "ctrl", "command": "cmd",
+                        "option": "alt", "opt": "alt"}
+
+
+def normaliser_frappe(spec) -> str:
+    """Forme canonique d'une frappe, POUR LA COMPARER (jamais pour l'envoyer).
+
+    Minuscules, espaces retirés, alias de modificateurs unifiés (ctrl/control/
+    ctl, cmd/command, alt/option/opt), ordre des modificateurs sans importance.
+    "" (désassignée) ou non-chaîne -> "" : jamais en conflit.
+    """
+    if not isinstance(spec, str):
+        return ""
+    s = spec.strip().lower()
+    if s == "":
+        return ""
+    if len(s) == 1:                    # « + » seul : pas un séparateur
+        return PONCTUATION_VERS_NOM.get(s, s)    # « - » et « minus » : même frappe
+    parts = [p.strip() for p in s.split("+")]
+    *mods, base = parts
+    mods = sorted({_ALIAS_MODIFICATEURS.get(m, m) for m in mods if m})
+    return "+".join(mods + [base])
+
+
+def conflit_raccourci(console_keys, token, cle):
+    """Le token qui porte DÉJÀ la frappe `cle` (autre que `token`), sinon None.
+
+    Deux tokens sur la même frappe : MA3 ne saurait pas lequel déclencher.
+    Une frappe vide n'est jamais en conflit ; le même token qui reprend sa
+    propre frappe non plus.
+    """
+    cible = normaliser_frappe(cle)
+    if not cible or not isinstance(console_keys, dict):
+        return None
+    for autre, spec in console_keys.items():
+        if autre != token and normaliser_frappe(spec) == cible:
+            return autre
+    return None
 
 
 def keycode_de(token: str) -> str:

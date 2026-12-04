@@ -98,8 +98,8 @@ SCRIPT_RETIRER = os.path.join(_DIR, "wing_firmware_retirer_eleve.ps1")
 # (`_amorce_verifiee`) sur la COPIE qu'elle exécute. ⚠️ À mettre à jour à
 # chaque modification d'un .ps1 : le contrôle test_amorce_elevee_verifiee
 # (smoke_securite.py) échoue tant qu'elles ne correspondent pas aux fichiers.
-SCRIPT_CAPTURE_SHA256 = "7cbf50865043c809ab93e925d30d912e41ade3870904d1287c0d8cf4af39b0cb"
-SCRIPT_RETIRER_SHA256 = "101453a274f155e55096902244ee129ed97f9335844e86dc44c2cf4b559d684a"
+SCRIPT_CAPTURE_SHA256 = "749acde02f15cb8772533904c25aef04cfd7e47a4686bbba4bd887247464a4e1"
+SCRIPT_RETIRER_SHA256 = "824ec4f944aadee21b3c776aef6ea18b80c25bf7dd5c397434f326a85503a322"
 
 # ── État de progression, lu par /api/status à CHAQUE poll (400 ms, voir
 # ui/init.js) — c'est ce qui permet à l'interface d'afficher l'assistant pas à
@@ -144,7 +144,7 @@ CAPTURE_STATE = {"actif": False, "etape": "", "ok": None, "raison": None,
                  "chemin": None, "usb_exclusif": False,
                  "attente_utilisateur": False, "pastilles": [],
                  "suivant_possible": False, "suivant_cle": None,
-                 "interrompu_au": None}
+                 "interrompu_au": None, "fin_wing_pas_reprise": None}
 
 # ── Annulation « à tout moment » ─────────────────────────────────────────────
 # Bouton « Annuler la démarche » de l'assistant (dispo tout du long). On NE TUE
@@ -250,7 +250,7 @@ def _reset_state():
                           "usb_exclusif": False,
                           "attente_utilisateur": False, "pastilles": [],
                           "suivant_possible": False, "suivant_cle": None,
-                          "interrompu_au": None})
+                          "interrompu_au": None, "fin_wing_pas_reprise": None})
     _phase_horodate[0] = 0.0   # une 2e capture dans le même process repart propre
     _phase_min[0] = _PHASE_MIN_S
     _ANNULER.clear()           # une annulation ne déborde pas sur la capture suivante
@@ -578,27 +578,134 @@ def wing_sur_bus() -> bool:
         return False
 
 # ══ DÉTECTION ════════════════════════════════════════════════════════════
+# Indices « USBPcap est (ou était) là » autres que l'exe. Mêmes critères que
+# `Get-UsbpcapIndicesAmbigus` dans wing_firmware_capture_eleve.ps1.
+_CLE_SERVICE = r"SYSTEM\CurrentControlSet\Services\USBPcap"
+_CLE_CLASSE_USB = (r"SYSTEM\CurrentControlSet\Control\Class"
+                   r"\{36FC9E60-C465-11CF-8056-444553540000}")
+_CLES_UNINSTALL = (
+    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap",
+    r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\USBPcap",
+)
+
+
+def _dossier_depuis_uninstall(install_location, uninstall_string):
+    """Dossier d'installation déclaré par une entrée Uninstall (ou None).
+
+    InstallLocation d'abord ; sinon le dossier de UninstallString (avec ou
+    sans guillemets, éventuels arguments après `.exe` ignorés). Fonction pure.
+    """
+    import ntpath
+    import re
+    if isinstance(install_location, str) and install_location.strip().strip('"'):
+        return install_location.strip().strip('"')
+    if isinstance(uninstall_string, str):
+        m = re.match(r'\s*"([^"]+)"', uninstall_string) or \
+            re.match(r'\s*(.+?\.exe)', uninstall_string, re.IGNORECASE)
+        if m:
+            d = ntpath.dirname(m.group(1).strip())
+            if d:
+                return d
+    return None
+
+
+def calculer_etat_usbpcap(program_files, lire_registre, existe, system_root):
+    """ÉTAT d'USBPcap sur cette machine — fonction PURE, sources injectées.
+
+    • program_files : liste de dossiers « Program Files » (None/"" ignorés) ;
+    • lire_registre(cle, valeur) : valeur lue sous HKLM, ou None si absente ;
+      avec valeur=None, rend True si la CLÉ existe, sinon None ;
+    • existe(chemin) : existence d'un fichier ;
+    • system_root : %SystemRoot%.
+
+    Rend {"etat", "dossier", "indices", "suppression_en_attente"} :
+      "present" — USBPcapCMD.exe trouvé (Program Files, x86, ou dossier de
+                  l'entrée Uninstall) ; "dossier" = où ;
+      "ambigu"  — pas d'exe MAIS au moins un indice (clé de service, pilote
+                  USBPcap.sys, `USBPcap` dans UpperFilters de la classe USB,
+                  entrée Uninstall) : installé AILLEURS que prévu, ou à
+                  moitié retiré. On n'y touche pas ;
+      "absent"  — rien de tout cela.
+    `suppression_en_attente` : DeleteFlag=1 sur le service (NOTRE propre
+    désinstallation qui attend un redémarrage — cas géré à part).
+    """
+    import ntpath
+    exe = "USBPcapCMD.exe"
+    dossiers_uninstall = []
+    entree_uninstall = False
+    for cle in _CLES_UNINSTALL:
+        if lire_registre(cle, None):
+            entree_uninstall = True
+        d = _dossier_depuis_uninstall(lire_registre(cle, "InstallLocation"),
+                                      lire_registre(cle, "UninstallString"))
+        if d:
+            dossiers_uninstall.append(d)
+    candidats = [ntpath.join(b, "USBPcap") for b in program_files if b]
+    candidats += dossiers_uninstall
+    for d in candidats:
+        if existe(ntpath.join(d, exe)):
+            return {"etat": "present", "dossier": d, "indices": [],
+                    "suppression_en_attente": False}
+
+    indices = []
+    if lire_registre(_CLE_SERVICE, None):
+        indices.append("service")
+    sys_path = ntpath.join(system_root or "", "System32", "drivers", "USBPcap.sys")
+    if system_root and existe(sys_path):
+        indices.append("pilote")
+    filtres = lire_registre(_CLE_CLASSE_USB, "UpperFilters")
+    if isinstance(filtres, str):
+        filtres = [filtres]
+    if any(str(f).strip().lower() == "usbpcap" for f in (filtres or [])):
+        indices.append("UpperFilters")
+    if entree_uninstall:
+        indices.append("Uninstall")
+    attente = lire_registre(_CLE_SERVICE, "DeleteFlag") == 1
+    return {"etat": "ambigu" if indices else "absent", "dossier": None,
+            "indices": indices, "suppression_en_attente": bool(attente)}
+
+
+def _lire_registre_hklm(cle, valeur):
+    """Lecteur réel (winreg, vue 64 bits). None si absent/illisible."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, cle, 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            if valeur is None:
+                return True
+            return winreg.QueryValueEx(k, valeur)[0]
+    except Exception:
+        return None
+
+
+def etat_usbpcap() -> dict:
+    """État réel d'USBPcap (voir calculer_etat_usbpcap). Neutre hors Windows."""
+    if not sys.platform.startswith("win"):
+        return {"etat": "absent", "dossier": None, "indices": [],
+                "suppression_en_attente": False}
+    return calculer_etat_usbpcap(
+        [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")],
+        _lire_registre_hklm, os.path.exists,
+        os.environ.get("SystemRoot") or os.environ.get("windir"))
+
+
 def usbpcap_present() -> bool:
     """USBPcapCMD.exe est-il utilisable MAINTENANT (avant qu'on y touche) ?
 
-    ⚠️ Vérifie la présence du DOSSIER d'installation (USBPcapCMD.exe), pas le
-    service (`sc query`). Testé en réel : après une
+    ⚠️ Vrai SEULEMENT si l'état est « présent » (exe trouvé) ; le cas
+    « ambigu » (service/pilote sans exe) rend FAUX ici — la capture le traite
+    à part et refuse d'installer par-dessus (voir etat_usbpcap()).
+
+    ⚠️ La présence de l'EXE décide, pas `sc query`. Testé en réel : après une
     désinstallation (même « réussie », code 0), le service USBPcap reste
     visible dans `sc query` — RUNNING — jusqu'au prochain redémarrage
     (Windows ne peut pas décharger à chaud un pilote-filtre de root hub
     activement en service ; il pose juste `DeleteFlag=1` dans le registre et
     finit au reboot). Se fier à `sc query` ferait donc croire « déjà présent »
     juste après notre propre désinstallation, alors que USBPcapCMD.exe —
-    ce dont on a RÉELLEMENT besoin — a bien disparu. Le dossier est le seul
-    signal qui reflète ce qu'on peut effectivement exécuter.
+    ce dont on a RÉELLEMENT besoin — a bien disparu.
     """
-    if not sys.platform.startswith("win"):
-        return False
-    for base in (os.environ.get("ProgramFiles"),
-                os.environ.get("ProgramFiles(x86)")):
-        if base and os.path.exists(os.path.join(base, "USBPcap", "USBPcapCMD.exe")):
-            return True
-    return False
+    return etat_usbpcap()["etat"] == "present"
 
 
 # ══ FLAG PERSISTANT « installé par nous » ═══════════════════════════════
@@ -905,7 +1012,8 @@ def _attendre_termine(status_file: Path, handle, timeout_s: float = 120.0):
             st = nouveau
             if st.get("termine"):
                 _log("journal.fw.capture_script_termine",
-                     uninstall_ok=st.get('uninstall_ok'))
+                     uninstall_ok=("n/a" if st.get('uninstall_ok') is None
+                                   else st.get('uninstall_ok')))
                 return st
         if _process_vivant(handle):
             mort_depuis = None
@@ -1027,7 +1135,17 @@ def capturer_firmware(timeout_s: float = 150.0) -> dict:
                 return _annule_resultat()
             return _echec(_L("firmware.echec.clic_expire", n=1, min=minutes_clic))
 
-        deja_present = usbpcap_present()
+        etat_pcap = etat_usbpcap()
+        deja_present = etat_pcap["etat"] == "present"
+        # USBPcap « à moitié là » (service/pilote sans exe) : on N'INSTALLE PAS
+        # par-dessus et on n'élève pas — ce n'est pas le nôtre. Exception :
+        # DeleteFlag=1 = NOTRE désinstallation qui attend un redémarrage, le
+        # script élevé a son message dédié (Test-DesinstallationEnAttente).
+        if etat_pcap["etat"] == "ambigu" and not etat_pcap["suppression_en_attente"]:
+            _log("journal.fw.capture_usbpcap_ambigu",
+                 indices=", ".join(etat_pcap["indices"]))
+            return _echec(_L("firmware.echec.usbpcap_ambigu",
+                             indices=", ".join(etat_pcap["indices"])))
         # Lu AVANT que ce run ne réécrive le flag : si une tentative PRÉCÉDENTE
         # a laissé USBPcap en place exprès (cas « redémarrage requis », voir
         # wing_firmware_capture_eleve.ps1), ce run le trouvera « déjà présent »
@@ -1518,6 +1636,12 @@ def capturer_firmware(timeout_s: float = 150.0) -> dict:
         _publier_pastilles(pastilles_fin, attente=False)   # _phase() les avait vidées
         CAPTURE_STATE["ok"] = True
         CAPTURE_STATE["note"] = note_finale or None
+        if not ok_complet and not interrompu:
+            # Fin « wing pas reprise » : si la wing finit par se connecter APRÈS
+            # (rebranchement manuel), le statut doit le dire — voir
+            # promouvoir_fin_wing_reprise(), appliquée à chaque /api/status.
+            CAPTURE_STATE["fin_wing_pas_reprise"] = {
+                "o": res["longueur"], "chemin": chemin, "note": residu or None}
         return {"ok": True, "longueur": res["longueur"], "residu": note_finale,
                 "chemin": chemin}
     finally:
@@ -1532,6 +1656,45 @@ def capturer_firmware(timeout_s: float = 150.0) -> dict:
                     pass
             shutil.rmtree(run_dir, ignore_errors=True)
         CAPTURE_STATE["actif"] = False
+
+
+def promouvoir_fin_wing_reprise(d: dict, wing_connectee: bool) -> dict:
+    """Fonction PURE : une capture terminée en « wing pas reprise » (avertissement
+    + pastilles rouges) redevient une fin normale dès que la wing est connectée.
+
+    Sans ça, l'assistant (qui n'est plus mis à jour une fois fini) gardait à
+    l'écran « L'app n'a pas repris la main… » et deux pastilles rouges alors que
+    la wing était connectée depuis un moment (constaté sur l'Asus, 03/12/2026).
+    Ne touche à rien tant que la capture est active, interrompue ou échouée.
+    """
+    info = d.get("fin_wing_pas_reprise")
+    if (not info or d.get("actif") or not wing_connectee
+            or d.get("ok") is not True or d.get("annule")):
+        return d
+    import wing_i18n
+    d = dict(d)
+    d["phase"] = PHASES_TOTAL
+    d["phase_titre"] = wing_i18n.L("firmware.phase.fin.titre_ok")
+    d["etape"] = wing_i18n.L("firmware.phase.fin.etape_ok",
+                             o=info["o"], chemin=info["chemin"])
+    d["note"] = info.get("note")
+    d["pastilles"] = [
+        _pastille("rebranche", "vert", "firmware.pastille.rebranche_ok"),
+        _pastille("connectee", "vert", "firmware.pastille.connectee_ok")]
+    d["fin_wing_pas_reprise"] = None
+    return d
+
+
+def appliquer_promotion_fin_wing_reprise(state: dict, wing_connectee: bool) -> dict:
+    """Comme `promouvoir_fin_wing_reprise`, mais DURABLE : une fois la fin
+    promue (la wing s'est connectée), on l'écrit dans `state`. Sinon, la wing se
+    débranchant de nouveau (constaté sur l'Asus, 04/12/2026), le statut
+    retombait sur « L'app n'a pas repris la main… » alors que le firmware est
+    en place et que tout s'était bien terminé. Rend une COPIE pour l'appelant."""
+    promu = promouvoir_fin_wing_reprise(dict(state), wing_connectee)
+    if state.get("fin_wing_pas_reprise") and not promu.get("fin_wing_pas_reprise"):
+        state.update(promu)
+    return dict(state)
 
 
 def _cle_aucun_transfert(enregistrement_ouvert: bool, wing_deja_la,

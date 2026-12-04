@@ -590,6 +590,57 @@ def test_ma3_etat_transitoire(wm3):
 
         ok("raté transitoire → dernier bon état (stale) ; panne durable → état "
            "vide ; réinjection (grâce = 0) rouvre bien le bug")
+
+        # 5) LED d'un executor VIDE (chantier 2) : éteinte, mais SEULEMENT si la
+        #    sonde prouve le vide. Cas (a) sonde vivante qui balaie et ne liste
+        #    pas le numéro → 0 ; (b) pas de sonde / sans page / liste vide
+        #    (lecture échouée) → veilleuse comme avant ; (c) listé sans objet
+        #    mais nommé → pas vide (LED_MID) ; listé et tournant → plein feu.
+        import wing_ui as core
+        ref_orig = dict(etat.E.PROFILE.get("executor_ref", {}))
+        led_orig = etat.E.LED["ma3"]
+        etat_fn_orig = core.ma3_etat
+        try:
+            etat.E.LED["ma3"] = True
+            etat.E.PROFILE.setdefault("executor_ref", {})["0x7c"] = "Executor 105"
+            listee = [{"no": 101, "nom": "Spots", "objet": "Spots",
+                       "tourne": True},
+                      {"no": 201, "nom": "Wash", "actif": True}]
+            cas = {
+                "a vide prouvé": ({"actif": True, "page": {"no": 1},
+                                   "executors": listee}, 0x0000),
+                "b sans sonde": ({"actif": False, "page": None,
+                                  "executors": [], "erreur": "x"}, core.LED_GLOW),
+                "b sonde sans page": ({"actif": True, "page": None,
+                                       "executors": listee}, core.LED_GLOW),
+                "b liste vide": ({"actif": True, "page": {"no": 1},
+                                  "executors": []}, core.LED_GLOW),
+            }
+            for nom, (st, attendu) in cas.items():
+                core.ma3_etat = lambda st=st: st
+                got = core.niveau_led_ma3("0x7c")
+                if got != attendu:
+                    echec(f"LED executor absent, cas « {nom} » : "
+                          f"{got:#06x} au lieu de {attendu:#06x}", repr(st))
+                    return
+            for ex, attendu in (({"no": 105, "nom": "Spots"}, 0x0200),
+                                ({"no": 105, "nom": "S", "objet": "S",
+                                  "tourne": True}, core.LED_FULL)):
+                core.ma3_etat = lambda ex=ex: {"actif": True, "page": {"no": 1},
+                                               "executors": [ex]}
+                got = core.niveau_led_ma3("0x7c")
+                if got != attendu:
+                    echec(f"LED executor listé {ex} : {got:#06x} au lieu de "
+                          f"{attendu:#06x}")
+                    return
+            ok("LED executor : absent de la liste d'une sonde qui a balayé → 0 ; "
+               "sans sonde / sans page / liste vide → veilleuse ; listé → "
+               "inchangé")
+        finally:
+            core.ma3_etat = etat_fn_orig
+            etat.E.LED["ma3"] = led_orig
+            etat.E.PROFILE["executor_ref"].clear()
+            etat.E.PROFILE["executor_ref"].update(ref_orig)
     finally:
         wm3.MA3_ETAT_FICHIER = fichier_orig
         wm3.MA3_ETAT_GRACE_S = grace_orig
@@ -832,63 +883,65 @@ def test_plugin_install(wm3):
     finally:
         (wm3.ma3_reachable, wm3._plugin_source_dir, wm3._ma3_base, etat.E.OSC) = sauve
 
-    # ── Fin de wizard de capture : aiguillage « où sera utilisé Wing Bridge » ──
-    # Après la phase 7, l'assistant demande la plateforme AVANT l'invitation
-    # « vérifie ta wing » :
-    #   • « ici »  → ferme juste l'aiguillage, le fil standard A→E (#oscEtape /
-    #                #pluginEtape) prend le relais tout seul au poll suivant.
-    #   • « mac »  → propose l'export du .bin, PAS d'install de plugin ici.
-    # 🐛 Avant (19/09/2026, test réel) : la branche « ici » ouvrait son PROPRE
-    # panneau d'installation (#fwAiguillageIci, fwAiguillageInstaller()) —
-    # dupliqué de l'Étape B, hors barre A→E, et sans attendre l'étape A (OSC).
-    # Retiré : un seul chemin d'installation (#pluginEtape / pluginInstaller()).
-    # Réinjection : réintroduire un second panneau/appel /api/plugin/install
-    # fait retomber ce contrôle.
+    # ── Ancien fil A–E et aiguillage de fin de capture : RETIRÉS (passage 2b) ──
+    # L'assistant unique « Mise en route » (7 cartons) a remplacé le fil en cinq
+    # étapes A à E (OSC, Plugin, Vérifier, Raccourcis, Terminé) et l'aiguillage
+    # « où sera utilisé Wing Bridge ? ». Ce contrôle garantit que ce second
+    # chemin ne REVIENT pas : un seul chemin d'installation du plugin
+    # (pluginInstaller(), appelé par le carton « Plugin ») et aucun id / aucune
+    # fonction de l'ancien fil dans le balisage ni dans le JavaScript.
+    # 🐛 Historique : le 19/09/2026 un panneau d'installation DUPLIQUÉ (hors
+    # fil, sans attendre l'OSC) avait déjà existé : c'est ce qu'on surveille.
+    # Réinjection : remettre un de ces ids ou fonctions fait retomber ce contrôle.
     html = core.HTML
     js = _js_de(html)
     manques = []
-    if 'id="fwCaptureAiguillage"' not in html:
-        manques.append("encart #fwCaptureAiguillage absent du balisage")
-    if "fwAiguillage('ici')" not in html or "fwAiguillage('mac')" not in html:
-        manques.append("les deux branches (ici / mac) ne sont pas toutes deux câblées")
-    if 'id="fwAiguillageMac"' not in html or "fwExport()" not in html:
-        manques.append("branche « mac » sans bouton d'export du firmware")
-    if 'id="fwAiguillageIci"' in html or "fwAiguillageInstaller" in js:
-        manques.append("le panneau dupliqué « ici » (#fwAiguillageIci / "
-                        "fwAiguillageInstaller()) est revenu — l'Étape B "
-                        "(#pluginEtape) doit rester le seul chemin d'install")
-    # « ici » : un seul geste, fermer l'aiguillage — pas un second appel serveur.
-    fa = re.search(r"function fwAiguillage\(cible\)\s*\{.*?\n\}", js, re.S)
-    if not fa:
-        manques.append("fwAiguillage(cible) non définie")
-    elif "/api/plugin/install" in fa.group(0):
-        manques.append("fwAiguillage() appelle encore /api/plugin/install "
-                        "(devrait revenir à #pluginEtape)")
-    # L'avertissement SaveShow doit survivre au retrait du panneau — déplacé
-    # dans la vraie Étape B (#pluginEtape) pour ne pas perdre l'info.
-    if "enregistrera ton show" not in html:
-        manques.append("avertissement « enregistrera ton show » disparu "
-                        "(devrait être dans #pluginEtape)")
-    pe = re.search(r'id="pluginEtape".*?id="fwCaptureSuite"', html, re.S)
-    if pe and "enregistrera ton show" not in pe.group(0):
-        manques.append("l'avertissement « enregistrera ton show » n'est pas "
-                        "dans #pluginEtape")
-    # L'aiguillage doit précéder #fwCaptureSuite dans majCapture (succès).
-    mc = re.search(r"function majCapture\b.*?\n\}", js, re.S)
-    if mc and "fwCaptureAiguillage" not in mc.group(0):
-        manques.append("majCapture() ne déclenche pas l'aiguillage sur succès")
+    interdits = (
+        # balisage
+        "mercPillA", "mercPillB", "mercPillC", "mercPillD", "mercPillE",
+        "mercWizStepbar", "oscEtape", "pluginEtape", "pluginInstallBtn",
+        "fwCaptureSuite", "fwCaptureAiguillage", "fwAiguillageMac",
+        "miseEnRouteTerminee", "miseEnRouteFinale", "etapeCBloc",
+        "etapeDRaccourcis", "finalBloqueOsc", "btnShcutsWizard",
+        "shcutsEtapeEtat", "accessEtapeMac", "sauvegardeWizardMsg",
+        "pluginStatutTxtC", "wizRelancerBtn",
+        # fonctions et drapeaux
+        "etapeCSuivante", "etapeDSuivante", "etapePrecedente",
+        "_etapeCPasseeManuel", "_etapeDPasseeManuel", "majMiseEnRouteSuite",
+        "majOscEtape", "shcutsEnvoyerWizard", "fwAiguillage",
+        "relancerPluginWizard", "_pluginStatutLigne", "_mercWizStepbar",
+    )
+    for mot in interdits:
+        if mot in html or mot in js:
+            manques.append(mot)
     if manques:
-        echec("aiguillage de fin de wizard incomplet", " ; ".join(manques))
+        echec("l'ancien fil A-E est revenu (ids / fonctions supprimés présents)",
+              ", ".join(manques))
     else:
-        ok("fin de wizard : aiguillage ici/Mac — « ici » referme et rend la "
-           "main au fil standard A→E (pas de second chemin d'install), "
-           "« Mac » exporte le .bin, avertissement SaveShow dans l'Étape B")
+        ok("ancien fil A-E et aiguillage : aucun id ni aucune fonction "
+           "n'est revenu (%d noms surveillés)" % len(interdits))
+    # Un seul chemin d'installation du plugin côté interface.
+    if js.count("/api/plugin/install") != 1:
+        echec("l'installation du plugin a plusieurs chemins côté interface",
+              "%d appels à /api/plugin/install (attendu : 1, dans pluginInstaller)"
+              % js.count("/api/plugin/install"))
+    else:
+        ok("installation du plugin : un seul chemin (pluginInstaller)")
+    # L'avertissement SaveShow vivait dans l'ancienne étape B : il doit
+    # survivre dans le carton « Plugin » de la Mise en route (fr ET en).
+    import json as _json
+    for lg, motif in (("fr", "enregistre ton show"), ("en", "saves your grandMA3 show")):
+        cat = _json.loads((HERE / "locales" / (lg + ".json")).read_text(encoding="utf-8"))
+        if motif not in cat.get("ui.mr.plugin.slot_avert", ""):
+            echec("avertissement SaveShow absent du carton Plugin (" + lg + ")")
+        else:
+            ok("avertissement SaveShow présent dans le carton Plugin (" + lg + ")")
 
 
 def test_plugin_slot(wm3):
     """Emplacement (slot) du plugin, configurable — SETTINGS["plugin_slot"].
 
-    🔑 Le slot était en dur à 3 (`_PLUGIN_OSC`). Devenu un réglage parce
+    🔑 Le slot était en dur (`_PLUGIN_OSC`). Devenu un réglage parce
     qu'OSC est à sens unique : l'app ne peut pas lire quels slots de MA3 sont
     déjà occupés avant d'importer, donc pas de détection fiable d'une
     collision — un slot déjà pris ouvre un dialogue Overwrite/Merge/Cancel qui
@@ -897,10 +950,12 @@ def test_plugin_slot(wm3):
          besoin (Import/Set/Plugin), pas dans SaveShow ;
       2. `/api/plugin_slot` est routé vers `Handler._post_plugin_slot` ;
       3. `installer_plugin()` lit `SETTINGS["plugin_slot"]` et l'utilise tel
-         quel dans la séquence OSC envoyée (pas figé à 3) ;
+         quel dans la séquence OSC envoyée (pas figé) ;
       4. un slot HORS BORNES ne fait pas planter l'installation : repli sur
-         le défaut (3), `SETTINGS["plugin_slot"]` corrigé en mémoire, aucune
-         exception.
+         le défaut (1), `SETTINGS["plugin_slot"]` corrigé en mémoire, aucune
+         exception ;
+      5. le défaut est 1 PARTOUT (constante, état initial, replis du handler
+         et du chargement des réglages) : aucun « 3 » de défaut ne subsiste.
     """
     section("54. Emplacement configurable du plugin grandMA3")
     import wing_handler
@@ -920,15 +975,42 @@ def test_plugin_slot(wm3):
         echec("_plugin_osc(7) contient encore un « 3 » — le slot n'a pas "
               "remplacé le défaut en dur", repr(seq7))
         return
-    seq3 = wm3._plugin_osc(3)
-    if seq3 != ('Import Plugin Library "wingloader.xml" At 3',
-                'Set Plugin 3.1 Property "Installed" "Yes"',
-                'Plugin 3',
+    if (wm3.PLUGIN_SLOT_MIN, wm3.PLUGIN_SLOT_MAX, wm3.PLUGIN_SLOT_DEFAUT) != (1, 9999, 1):
+        echec("bornes / défaut du slot : attendu (1, 9999, 1)",
+              repr((wm3.PLUGIN_SLOT_MIN, wm3.PLUGIN_SLOT_MAX, wm3.PLUGIN_SLOT_DEFAUT)))
+        return
+    seq1 = wm3._plugin_osc(wm3.PLUGIN_SLOT_DEFAUT)
+    if seq1 != ('Import Plugin Library "wingloader.xml" At 1',
+                'Set Plugin 1.1 Property "Installed" "Yes"',
+                'Plugin 1',
                 'SaveShow'):
-        echec("_plugin_osc(3) — le défaut — a changé de forme", repr(seq3))
+        echec("_plugin_osc(défaut) a changé de forme", repr(seq1))
         return
     ok("_plugin_osc(7) → At 7 / Plugin 7.1 / Plugin 7 (SaveShow inchangé) ; "
-       "_plugin_osc(3) toujours identique à l'ancien _PLUGIN_OSC")
+       "_plugin_osc(défaut) → slot 1, bornes 1..9999")
+    # 5. Aucun « 3 » de défaut ne subsiste dans les sources qui portent le défaut.
+    import re as _re5
+    _d = Path(__file__).resolve().parent
+    _audit = {
+        "etat.py": r'"plugin_slot"\s*:\s*3\b',
+        "wing_reglages.py": r'plugin_slot\s*=\s*3\b|else 3\)|défaut \(3\)',
+        "wing_handler.py": r'défaut \(3\)|plugin_slot\s*=\s*3\b',
+        "wing_ma3.py": r'PLUGIN_SLOT_DEFAUT\s*=\s*[^\n]*,\s*3\b',
+        "wing_ui.html": r'placeholder="3"|défaut 3\b|3 par défaut|At 3\b|Plugin 3\b',
+        "locales/fr.json": r'3 par défaut|At 3\b|Plugin 3\b',
+        "locales/en.json": r'3 by default|At 3\b|Plugin 3\b',
+        "plugin_ma3/installer.sh": r'At 3\b|Plugin 3\b',
+        "plugin_ma3/wingbridge.lua": r'At 3\b|Plugin 3\b',
+        "plugin_ma3/wingloader.lua": r'At 3\b|Plugin 3\b',
+        "ui/parametres.js": r'At 3\b|Plugin 3\b|slot 3\b',
+    }
+    restes = [f"{f} : {m.group(0)!r}" for f, motif in _audit.items()
+              for m in _re5.finditer(motif, (_d / f).read_text(encoding="utf-8"))]
+    if restes:
+        echec("un « 3 » de défaut du slot subsiste", " ; ".join(restes[:6]))
+        return
+    ok("aucun « 3 » de défaut du slot ne subsiste (constante, état, replis, "
+       "balisage, catalogues, plugin)")
 
     # ── 2. Routage /api/plugin_slot ───────────────────────────────────────────
     routes = dict(wing_handler.Handler.ROUTES_POST)
@@ -976,13 +1058,13 @@ def test_plugin_slot(wm3):
         envois.clear()
         wm3.installer_plugin()
         cmds = [a[1] for a in envois if len(a) > 1]
-        if not any("At 7" in c for c in cmds) or any("At 3" in c for c in cmds):
+        if not any("At 7" in c for c in cmds) or any("At 1" in c for c in cmds):
             echec("installer_plugin() n'utilise pas SETTINGS[\"plugin_slot\"]",
                   f"commandes envoyées : {cmds!r}")
         else:
             ok("installer_plugin() envoie bien la séquence OSC du slot réglé (7)")
 
-        # 4. Slot hors bornes (0) : repli sur le défaut (3), pas d'exception,
+        # 4. Slot hors bornes (0) : repli sur le défaut (1), pas d'exception,
         #    SETTINGS corrigé en mémoire pour que l'UI reflète ce qui a été
         #    réellement tenté (pas la valeur invalide laissée affichée).
         etat.E.SETTINGS["plugin_slot"] = 0
@@ -993,15 +1075,40 @@ def test_plugin_slot(wm3):
             echec("installer_plugin() plante sur un slot hors bornes", repr(e))
         else:
             cmds = [a[1] for a in envois if len(a) > 1]
-            if not any("At 3" in c for c in cmds):
-                echec("slot hors bornes (0) : pas de repli sur le défaut (3)",
+            if not any("At 1" in c for c in cmds):
+                echec("slot hors bornes (0) : pas de repli sur le défaut (1)",
                       f"commandes envoyées : {cmds!r}")
-            elif etat.E.SETTINGS.get("plugin_slot") != 3:
+            elif etat.E.SETTINGS.get("plugin_slot") != 1:
                 echec("slot hors bornes : SETTINGS[\"plugin_slot\"] pas corrigé "
                       "en mémoire", repr(etat.E.SETTINGS.get("plugin_slot")))
             else:
-                ok("slot hors bornes (0) : repli sur le défaut (3), réglage "
+                ok("slot hors bornes (0) : repli sur le défaut (1), réglage "
                    "corrigé en mémoire, aucune exception")
+
+        # 5. Import fait, sonde muette au 1er contrôle (« Plugin <n> » est une
+        #    bascule) : installer_plugin() doit relancer lui-même par NOM et
+        #    conclure OK dès que la sonde avance — sans renvoyer l'utilisateur
+        #    relancer à la main.
+        etat.E.SETTINGS["plugin_slot"] = 1
+        sauve_t = wm3._sonde_tours
+        appels = {"n": 0}
+
+        def _tours():            # muette tant qu'aucun « Plugin "WingLoader" » n'est parti
+            if any(a[1] == wm3._PLUGIN_RELANCE_CMD for a in envois if len(a) > 1):
+                appels["n"] += 1
+                return appels["n"]
+            return 5
+        wm3._sonde_tours = _tours
+        envois.clear()
+        try:
+            r = wm3.installer_plugin()
+        finally:
+            wm3._sonde_tours = sauve_t
+        if not r.get("ok"):
+            echec("installer_plugin() ne relance pas la sonde muette après l'import", repr(r))
+        else:
+            ok("installer_plugin() : sonde muette après import → relance par nom, "
+               "succès sans geste manuel")
     finally:
         (wm3.ma3_reachable, wm3._plugin_source_dir, wm3._ma3_base,
          etat.E.OSC, etat.E.SETTINGS["plugin_slot"], wm3.time.sleep) = sauve
