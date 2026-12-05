@@ -1207,5 +1207,9 @@
   "ui.param.raccourci.echec_requete": "Le moteur n'a pas répondu. Relance Wing Bridge et réessaie.",
   "err.raccourci.indisponible": "Le raccourci Bureau n'existe que dans l'app Windows installée (sur Mac, glisse Wing Bridge.app où tu veux).",
   "err.raccourci.programme_introuvable": "Le programme de l'app est introuvable : relance Wing Bridge depuis son dossier et réessaie.",
-  "err.raccourci.echec": "Le raccourci n'a pas pu être créé ({err}). Ton Bureau est peut-être protégé en écriture : crée le raccourci à la main (clic droit sur le programme → Envoyer vers → Bureau)."
+  "err.raccourci.echec": "Le raccourci n'a pas pu être créé ({err}). Ton Bureau est peut-être protégé en écriture : crée le raccourci à la main (clic droit sur le programme → Envoyer vers → Bureau).",
+  "ui.mr.raccourci_bureau.titre": "Raccourci sur le Bureau",
+  "ui.mr.raccourci_bureau.vert": "Un raccourci Wing Bridge est sur ton Bureau.",
+  "ui.mr.raccourci_bureau.orange": "Facultatif : place un raccourci sur ton Bureau pour lancer Wing Bridge d'un double-clic. Tu peux passer cette étape.",
+  "ui.mr.raccourci_bureau.creer": "Créer le raccourci"
 }

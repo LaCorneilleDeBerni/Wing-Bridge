@@ -965,8 +965,9 @@ for (const verif of ["rouge", "passee", "faite"])
 for (const envoye of [false, true])
 for (const acces of ["ok", "ko", "windows", "absent"])
 for (const bridge of [false, true])
-for (const dirty of [false, true]) {
-  const s = {firmware: {configure: fw}, capture: win ? {actif: false} : null,
+for (const dirty of [false, true])
+for (const rb of [null, false, true]) {
+  const s = {raccourci: rb === null ? null : {existe: rb}, firmware: {configure: fw}, capture: win ? {actif: false} : null,
              osc: {reachable: osc ? "ok" : "off", ma3: osc && plug === true ? ma3(true) : null},
              sonde: {present: !!plug, actif: plug === true},
              shcuts_horodate: envoye ? 1700000000 : null,
@@ -975,7 +976,7 @@ for (const dirty of [false, true]) {
              mode: bridge ? "bridge" : "idle", dirty: dirty};
   const c = cartonsMiseEnRoute(s, plateformeMiseEnRoute(s),
     {verifFaite: verif === "faite", verifPassee: verif === "passee"});
-  R.push({fw, win, osc, plug: plug === true, arret: plug === "arrete", verif, envoye, acces, bridge, dirty, plateforme: plateformeMiseEnRoute(s),
+  R.push({rb, fw, win, osc, plug: plug === true, arret: plug === "arrete", verif, envoye, acces, bridge, dirty, plateforme: plateformeMiseEnRoute(s),
           cartons: c, suivants: c.map(mrSuivantActif)});
 }
 process.stdout.write(JSON.stringify(R));
@@ -988,12 +989,27 @@ process.stdout.write(JSON.stringify(R));
     attendu_ids = ["firmware", "osc", "plugin", "verification", "raccourcis", "sauvegarde", "demarrage", "fin"]
     cles = set()
     for c in cas:
-        etiq = {k: c[k] for k in ("fw", "win", "osc", "plug", "verif", "envoye", "acces", "bridge")}
+        etiq = {k: c[k] for k in ("rb", "fw", "win", "osc", "plug", "verif", "envoye", "acces", "bridge")}
         ids = [x["id"] for x in c["cartons"]]
-        if ids != attendu_ids:
+        # Raccourci Bureau : carton FACULTATIF, présent seulement si s.raccourci
+        # non nul (Windows distribué), toujours juste après le firmware.
+        att = list(attendu_ids)
+        if c["rb"] is not None:
+            att.insert(1, "raccourci_bureau")
+        if ids != att:
             echec("(6a) une étape manque ou change d'ordre dans la liste", f"{etiq} → {ids}")
             return
-        fw, osc, plug, verif, rac, sauv, dem, fin = c["cartons"]
+        cartons8 = [x for x in c["cartons"] if x["id"] != "raccourci_bureau"]
+        bur = next((x for x in c["cartons"] if x["id"] == "raccourci_bureau"), None)
+        if bur is not None:
+            existe = bool(c["rb"])
+            if (bur["pastille"], [a["id"] for a in bur["actions"]], bur["suivantPossible"]) != (
+                    ("vert", [], True) if existe else ("orange", ["creer_raccourci"], True)):
+                echec("(6j) carton Raccourci Bureau : vert sans action si le raccourci existe, "
+                      "sinon orange avec « Créer » ; jamais bloquant", f"{etiq} → {bur}")
+                return
+            cles.update([bur["texte"]] + [a["cle"] for a in bur["actions"]])
+        fw, osc, plug, verif, rac, sauv, dem, fin = cartons8
         # (6g) Raccourcis : vert SEULEMENT si envoyés ET Accessibilité accordée
         # (ou Windows) ; Démarrage : vert SEULEMENT si le bridge tourne.
         rac_ok = c["envoye"] and c["acces"] in ("ok", "windows")
@@ -1057,7 +1073,7 @@ process.stdout.write(JSON.stringify(R));
             if x["pastille"] == "rouge" and not x["actions"] and x["id"] in ("firmware", "verification", "raccourcis", "demarrage"):
                 echec("(6a) carton rouge sans action pour le faire", f"{etiq} {x['id']}")
                 return
-            if x["pastille"] == "orange" and x["id"] not in ("verification", "sauvegarde"):
+            if x["pastille"] == "orange" and x["id"] not in ("verification", "sauvegarde", "raccourci_bureau"):
                 echec("(6a) orange ailleurs qu'à la vérification", f"{etiq} {x['id']}")
                 return
         if (fw["pastille"] == "vert") != c["fw"] or (osc["pastille"] == "vert") != c["osc"] \
@@ -1078,13 +1094,13 @@ process.stdout.write(JSON.stringify(R));
                       "(capture sous Windows, import ailleurs)", f"{etiq} → {acts}")
                 return
     manquantes = sorted(k for k in cles if k not in fr or k not in en)
-    manquantes += sorted(f"ui.mr.{i}.titre" for i in attendu_ids
+    manquantes += sorted(f"ui.mr.{i}.titre" for i in attendu_ids + ["raccourci_bureau"]
                          if f"ui.mr.{i}.titre" not in fr or f"ui.mr.{i}.titre" not in en)
     if manquantes:
         echec("(6d) clés de l'assistant de mise en route absentes en fr/en", ", ".join(manquantes))
         return
     ok(f"(6a) cartonsMiseEnRoute ({len(cas)} combinaisons dans node) : 8 cartons toujours "
-       "listés, pastille = détection, « Suivant » au vert (ou orange de la vérification) seulement")
+       "listés (9 avec le raccourci Bureau, Windows distribué), pastille = détection, « Suivant » au vert (ou orange de la vérification) seulement")
     ok("(6b) carton Firmware : capture sous Windows, import .bin / .pcapng ailleurs")
     ok("(6g) cartons Raccourcis (envoi + Accessibilité) et Démarrage (bridge qui tourne) : "
        "vert seulement si la détection le dit, note ShCuts « non vérifiable » et « ? » présents")
@@ -1192,13 +1208,14 @@ const R = {
   fw_rouge: mrIndexDepart([R_, V, V, V, V, V, V, V], true),
   orange: mrIndexDepart([V, V, V, V, V, O, V, V], true),
   tout_vert: mrIndexDepart([V, V, V, V, V, V, V, V], true),
+  bureau: mrIndexDepart([V, O, R_, R_, R_, R_, O, R_, V], true),
   vide: mrIndexDepart([], true)};
 process.stdout.write(JSON.stringify(R));"""], capture_output=True, text=True, timeout=20)
     if r_i.returncode != 0:
         echec("(6i) mrIndexDepart a planté dans node", r_i.stderr[:300])
         return
     R_i = json.loads(r_i.stdout)
-    if R_i != {"fw_vert": 1, "normal": 0, "fw_rouge": 0, "orange": 5, "tout_vert": 7, "vide": 0}:
+    if R_i != {"fw_vert": 1, "normal": 0, "fw_rouge": 0, "orange": 5, "tout_vert": 7, "bureau": 1, "vide": 0}:
         echec("(6i) carton de départ après capture : premier NON vert (sinon le dernier), "
               "carton 1 hors capture", repr(R_i))
         return

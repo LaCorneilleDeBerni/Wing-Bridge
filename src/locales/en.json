@@ -1207,5 +1207,9 @@
   "ui.param.raccourci.echec_requete": "The engine did not answer. Restart Wing Bridge and try again.",
   "err.raccourci.indisponible": "The Desktop shortcut only exists in the installed Windows app (on Mac, drag Wing Bridge.app wherever you like).",
   "err.raccourci.programme_introuvable": "The app's program cannot be found: restart Wing Bridge from its folder and try again.",
-  "err.raccourci.echec": "The shortcut could not be created ({err}). Your Desktop may be write-protected: create it by hand (right-click the program → Send to → Desktop)."
+  "err.raccourci.echec": "The shortcut could not be created ({err}). Your Desktop may be write-protected: create it by hand (right-click the program → Send to → Desktop).",
+  "ui.mr.raccourci_bureau.titre": "Desktop shortcut",
+  "ui.mr.raccourci_bureau.vert": "A Wing Bridge shortcut is on your Desktop.",
+  "ui.mr.raccourci_bureau.orange": "Optional: put a shortcut on your Desktop to launch Wing Bridge with a double-click. You can skip this step.",
+  "ui.mr.raccourci_bureau.creer": "Create the shortcut"
 }

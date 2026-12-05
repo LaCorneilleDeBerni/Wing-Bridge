@@ -508,7 +508,20 @@ function cartonsMiseEnRoute(s, plateforme, local) {
   // qu'en passant « Suivant » sur le carton Démarrage, lui-même verrouillé tant
   // que le bridge ne tourne pas.
   const fin = carton("fin", "vert", "ui.mr.fin.vert", [], true);
-  return [fw, osc, plugin, verif, rac, sauv, dem, fin];
+  // Raccourci Bureau — Windows, app distribuée SEULEMENT (s.raccourci non nul,
+  // voir wing_statut.raccourci_statut) : sur Mac / depuis les sources le carton
+  // n'existe pas et la liste reste à 8. Placé juste après le firmware, pour qu'à
+  // la fin d'une capture réussie (mrIndexDepart = premier carton non vert) on
+  // tombe dessus avant OSC. FACULTATIF : orange tant qu'il n'est pas créé, et
+  // « Suivant » reste possible (jamais bloquant).
+  const liste = [fw, osc, plugin, verif, rac, sauv, dem, fin];
+  if (s.raccourci) {
+    liste.splice(1, 0, s.raccourci.existe
+      ? carton("raccourci_bureau", "vert", "ui.mr.raccourci_bureau.vert", [], true)
+      : carton("raccourci_bureau", "orange", "ui.mr.raccourci_bureau.orange",
+          [{ id: "creer_raccourci", cle: "ui.mr.raccourci_bureau.creer" }], true));
+  }
+  return liste;
 }
 
 // « Suivant » : actif seulement si le carton est en place (vert), ou orange
@@ -795,6 +808,7 @@ function _mrAction(id) {
   else if (id === "installer_plugin") _mrInstallerPlugin();
   else if (id === "relancer_plugin") _relancerPlugin("mrMsg", null);
   else if (id === "envoyer_raccourcis") _mrEnvoyerRaccourcis();
+  else if (id === "creer_raccourci") raccourciCreer("mrMsg");
   else if (id === "sauvegarder") sauvegarderConfigWizard("mrMsg");
   else if (id === "demarrer") {
     // On reste dans la fenêtre : le bridge est démarré sur place et le carton
@@ -1619,12 +1633,13 @@ function majRaccourci(r) {
   if (msg && !_raccourciMsgFige)
     msg.textContent = r.existe ? t("ui.param.raccourci.present") : "";
 }
-async function raccourciCreer() {
-  const msg = document.getElementById("raccourciMsg");
+async function raccourciCreer(idMsg) {
+  // `idMsg` : où afficher le résultat (la Mise en route passe « mrMsg »).
+  const msg = document.getElementById(idMsg || "raccourciMsg");
   let r;
   try { r = await api("/api/raccourci/creer", {}); }
   catch (e) { r = null; }
-  _raccourciMsgFige = true;
+  if (!idMsg) _raccourciMsgFige = true;
   if (msg) {
     msg.textContent = (r && r.ok) ? t("ui.param.raccourci.ok")
       : "✗ " + ((r && r.raison) || t("ui.param.raccourci.echec_requete"));

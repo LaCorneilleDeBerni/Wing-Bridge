@@ -10,6 +10,7 @@ the project aims for [semantic versioning](https://semver.org/).
 ### Added
 
 - **Windows: a “Desktop shortcut” button** (*Settings*) creates a `Wing Bridge` shortcut on the Desktop (OneDrive-redirected Desktops included). Uninstalling removes it. Not shown on macOS, where `Wing Bridge.app` already launches like any app.
+- **Windows: optional “Desktop shortcut” card in the guided setup**, right after Firmware (9 cards instead of 8; macOS unchanged). It is orange until the shortcut exists, never blocks “Next”, and the setup opens on it right after a successful firmware capture.
 
 ## [1.0.3] — 2026-12-04
 
