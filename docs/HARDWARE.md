@@ -274,18 +274,29 @@ fois** sur n'importe quel PC Windows, puis rapporte le `.bin` (bouton
 **Paramètres → Mise en route** (chemin principal, dont une étape lance cette capture), ou en repli **Paramètres → carte Firmware → « 📡 Capturer depuis grandMA2 onPC »**
 — Wing Bridge fait tout : installe **temporairement** USBPcap (le composant de
 capture USB, vendoré et vérifié par sha256, voir `docs/WINDOWS.md`,
-« Capture firmware intégrée »), capture pendant que tu rebranches la wing avec
+« Capture du firmware intégrée (USBPcap) »), capture pendant que tu rebranches la wing avec
 grandMA2 onPC lancé, extrait et vérifie le firmware, puis **retire** USBPcap
-tout seul. Une seule invite Windows (élévation), un seul clic.
+tout seul. C'est un **assistant en 7 cartons** : rien d'automatique ne démarre
+avant ton clic sur **Suivant**, qui n'est actif que lorsque les pastilles de la
+carte sont vertes. Une seule invite Windows (élévation), à la carte 2.
 
-1. Clique le bouton, lis l'encart, clique **Continuer** (une invite Windows va
-   demander la permission d'installer USBPcap — normal, c'est ça qu'on
-   installe).
-2. Assure-toi que **grandMA2 onPC** est lancé, puis **débranche puis rebranche**
-   ta wing (à froid). L'upload dure ~2-3 s (les LED de la wing s'animent).
-3. Attends : le message final dit si c'est bon (« Firmware configuré ») ou
-   pourquoi ça a raté (« aucun upload détecté — grandMA2 onPC est-il lancé ? »).
-   **Réessaie** au besoin — rien n'est laissé en place entre deux essais.
+1. **Préparation** : wing **débranchée**, grandMA2 onPC lancé → **Suivant**.
+2. **Autorisation Windows et préparation d'USBPcap** : accepte l'invite (UAC).
+   USBPcap est installé s'il manque, laissé tel quel s'il est déjà là (un
+   USBPcap qui n'est pas le nôtre n'est jamais écrasé ni retiré).
+3. **Branche ta wing — puis ne la débranche plus** : grandMA2 onPC lui renvoie
+   son firmware (~2-3 s, les LED s'animent) et l'enregistrement le capte.
+4. **Ferme grandMA2 onPC entièrement** : il tient la wing tant qu'il tourne.
+5. **Débranche la wing** (5 s d'absence confirmée), puis **Suivant** lance le
+   nettoyage d'USBPcap.
+6. **Nettoyage d'USBPcap** (~20-30 s) : ne branche rien.
+7. **Rebranche la wing** : Wing Bridge la reprend automatiquement.
+
+Le message final dit si c'est bon (« Firmware configuré ») ou pourquoi ça a
+raté. **Réessaie** au besoin — rien n'est laissé en place entre deux essais.
+Si la wing n'est pas reprise à la dernière carte, débranche puis rebranche son
+câble USB une fois. Un bouton de secours « Retirer le composant de capture »
+existe en cas de blocage.
 
 ⚠️ **Ce qui « reste » n'est pas dans notre contrôle** : USBPcap installe un
 **pilote noyau**, et un pilote-filtre actif sur un root hub **ne peut pas se
@@ -293,11 +304,11 @@ décharger à chaud** — Windows le retire à 99 % (dossier, outil en ligne de
 commande) mais achève le retrait du fichier `.sys` lui-même **au prochain
 redémarrage**. C'est le comportement normal de Windows pour n'importe quel
 pilote actif, pas une fuite de notre code. Détail mesuré :
-`docs/WINDOWS.md`, « Capture firmware intégrée ».
+`docs/WINDOWS.md`, « Capture du firmware intégrée (USBPcap) ».
 
 ### 2. Capturer — repli manuel (Wireshark)
 
-> UI (17/11/2026) : ce repli est le bloc repliable « Repli manuel », dernier de la carte Firmware (Paramètres), fermé par défaut ; il contient le texte d'aide et les deux boutons d'import (.pcapng, .bin). C'est une solution de repli : le chemin principal est « Mise en route ».
+> UI (17/11/2026) : ce repli est le bloc repliable « Repli manuel », dernier de la carte Firmware (Paramètres), fermé par défaut ; il contient le texte d'aide et le bouton d'import `.pcapng` ; le `.bin` s'importe par le carton Firmware du bouton « Setup ». C'est une solution de repli : le chemin principal est « Mise en route ».
 
 Si la voie intégrée échoue, ou sur une autre plateforme que Windows pour
 **observer** une capture existante (l'extraction elle-même reste Windows x64
@@ -317,8 +328,8 @@ only, voir plus haut) :
    Wing Bridge repère la séquence d'upload, réassemble les 34 624 o et vérifie
    le sha256. **Tu sauras que c'est bon : à l'import, le sha256 matche**
    (message vert « Firmware en place, empreinte confirmée »).
-   Alternative si tu as déjà un `.bin` : **« Importer un firmware (.bin) »**
-   (même vérification d'empreinte).
+   Alternative si tu as déjà un `.bin` : le carton Firmware de **Mise en
+   route** (bouton « Setup ») l'importe (même vérification d'empreinte).
 
 Le firmware est mis en **cache** (`<dossier de données>/wing_firmware.bin`) et
 resservi à chaque branchement, quelle que soit la voie utilisée pour l'obtenir.
@@ -328,7 +339,7 @@ resservi à chaque branchement, quelle que soit la voie utilisée pour l'obtenir
 Un utilisateur Mac qui a capturé sur un PC Windows (voie intégrée ou manuelle,
 les deux produisent le même `.bin` vérifié) utilise **« Exporter le firmware »**
 (visible une fois le firmware en cache) pour l'enregistrer, le copie sur son
-Mac, puis fait **« Importer un firmware (.bin) »**. La capture n'est faite
+Mac, puis l'importe dans le carton Firmware de **Mise en route** (bouton « Setup »). La capture n'est faite
 qu'une fois, sur n'importe quel PC Windows x64 disponible.
 
 ### Ce que fait l'extracteur, en une ligne chacun

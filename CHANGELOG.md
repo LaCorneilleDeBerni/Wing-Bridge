@@ -19,7 +19,7 @@ rules** (Windows fixed, macOS confirmed), and **a firmware capture that never
 overwrites or removes an USBPcap it did not install**.
 Not verified: keyboard layouts other than AZERTY, upper-case letters as
 shortcuts. Known issue, under analysis: on some PCs the integrated firmware
-capture did not work, because of a USB problem.
+capture did not work; the cause is not established (a USB-level problem is suspected).
 
 ### Fixed
 

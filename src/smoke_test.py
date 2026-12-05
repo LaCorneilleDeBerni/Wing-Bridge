@@ -324,9 +324,9 @@ def _controle_doc_a_jour():
     # raconter le correctif. Une feuille de release est faite de phrases au
     # passé : on n'y vérifie donc QUE la ligne d'état courant.
     def _nombres(txt):
-        return {int(n) for n in _re.findall(r"(\d+) contrôles", txt)}
+        return {int(n) for n in _re.findall(r"(\d+) contrôles|(\d+)[- ]checks?", txt) for n in n if n}
 
-    for nom in ("../GUIDE_PROJET.md", "../README.md"):
+    for nom in ("../GUIDE_PROJET.md", "../README.md", "../CONTRIBUTING.md"):
         f = HERE / nom
         if f.exists():
             faux += [f"{f.name} annonce {n}"
