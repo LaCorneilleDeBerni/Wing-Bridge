@@ -12,6 +12,11 @@ the project aims for [semantic versioning](https://semver.org/).
 - **Windows: a “Desktop shortcut” button** (*Settings*) creates a `Wing Bridge` shortcut on the Desktop (OneDrive-redirected Desktops included). Uninstalling removes it. Not shown on macOS, where `Wing Bridge.app` already launches like any app.
 - **Windows: optional “Desktop shortcut” card in the guided setup**, right after Firmware (9 cards instead of 8; macOS unchanged). It is orange until the shortcut exists, never blocks “Next”, and the setup opens on it right after a successful firmware capture.
 
+### Changed
+
+- Documentation: figures and cross-references brought up to date (83 checks, 8 setup cards), `HARDWARE.md` describes the 7-card capture flow, the known firmware-capture issue now says “cause not established”.
+- Internal: three unused code items removed (no behaviour change); the local-files ignore rule now covers the whole `.claude/` folder.
+
 ## [1.0.3] — 2026-12-04
 
 Build **#270** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
