@@ -44,6 +44,365 @@ function clesFirmwareManquant(s) {
 // l'onglet de sous les doigts de quelqu'un qui navigue ensuite.
 let ongletInitialVerifie = false;
 
+// Pastille « Bridge » : cadence réelle de la boucle USB, détail des écritures refusées, thread mort.
+function majSanteBridge(s) {
+  // ── Panneau santé (état de la chaîne) ──
+  // Cadence réelle de la boucle qui lit la wing. Affichée parce qu'elle
+  // s'est révélée INSTABLE entre deux démarrages (30 Hz ou 2,8 Hz, cause non
+  // élucidée) : mieux vaut pouvoir le constater d'un coup
+  // d'œil que se demander si « ça rame ».
+  const hz = (s.boucle && s.boucle.hz) ? t("ui.sante.bridge.hz", { hz: s.boucle.hz }) : "";
+  const lent = s.boucle && s.boucle.hz && s.boucle.hz < 12;
+  // Quand c'est lent, on dit CE QU'ON MESURE plutôt que « lent » tout court.
+  // « 0 réponse » = la wing ne répond pas du tout (piste : interface USB non
+  // revendiquée après un redémarrage) ; sinon elle répond, mais lentement.
+  let detail = "";
+  if (lent && s.boucle) {
+    detail = plural("ui.sante.bridge.detail", s.boucle.vides, { ms: s.boucle.t_read });
+    if (s.boucle.claim) detail += t("ui.sante.bridge.claim");
+  }
+  // 👁 Ce que la boucle avalait en silence avant l'audit du 25/09/2026 :
+  // écritures DMX/LED refusées par la wing, tours abandonnés sur erreur.
+  // Affiché dès qu'il y en a — un compteur qu'on ne voit pas ne sert à rien.
+  if (s.boucle && s.boucle.ecritures_ko > 0) {
+    detail += plural("ui.sante.bridge.ecritures_ko", s.boucle.ecritures_ko,
+                     { err: s.boucle.ecriture_err || "?" });
+  }
+  if (s.boucle && s.boucle.erreurs_tour > 0) {
+    detail += plural("ui.sante.bridge.erreurs_tour", s.boucle.erreurs_tour);
+  }
+  // ⚠️ PRIORITAIRE sur tout le reste de la pastille : un thread mort ne se
+  // corrige JAMAIS tout seul, contrairement à « LENT » ou « apprentissage ».
+  // Rouge fixe (cls: ""), volontairement distinct du orange clignotant
+  // (« warn ») déjà utilisé pour muette/bootloader — un état qui peut
+  // encore se rétablir seul ne doit pas ressembler à un qui ne le peut pas.
+  const tm = s.thread_mort || {};
+  if (tm.usb_loop) {
+    setHealth("hBridge", "", t("ui.sante.bridge.usb_morte"));
+  } else if (tm.dmx_listener) {
+    setHealth("hBridge", "", t("ui.sante.bridge.dmx_morte"));
+  } else if (s.mode === "bridge") {
+    setHealth("hBridge", lent ? "warn" : "on",
+              (lent ? t("ui.sante.bridge.lent") : t("ui.sante.bridge.actif")) + hz + detail);
+  } else if (s.mode === "learn") {
+    setHealth("hBridge", "warn", t("ui.sante.bridge.apprentissage") + hz + detail);
+  } else {
+    setHealth("hBridge", "off", t("ui.sante.bridge.arrete") + hz + detail);
+  }
+}
+
+// Cases à cocher qui reflètent les réglages du moteur (sauf celle qu'on est en train de toucher) + affichage des encodeurs.
+function majCasesReglages(s) {
+  // « connectée » et « qui parle » sont deux choses distinctes. Une wing
+  // dont la poignée USB tient mais qui n'envoie plus un paquet passait pour
+  // saine : pastille verte, zéro appui, aucune explication.
+  // « suivreEncMa3 » de retour : cette fois `s.encodeurs_ma3` existe côté
+  // serveur et la case pilote réellement.
+  [["suivreMa3", s.suivre_ma3], ["faderPickup", s.fader_pickup],
+   ["ledMa3", s.led_ma3], ["verbeCible", s.verbe_cible],
+   ["suivreEncMa3", s.encodeurs_ma3],
+   ["repriseBridge", s.reprise_bridge_apres_guide]].forEach(([id, v]) => {
+    if (v === undefined) return;
+    const cb = document.getElementById(id);
+    if (cb && document.activeElement !== cb) cb.checked = !!v;
+  });
+  // ⚠️ ISOLÉ : l'affichage des encodeurs est une info secondaire. S'il
+  // plante (champ renommé, forme inattendue), il ne doit JAMAIS emporter le
+  // header ni les pastilles — c'est déjà arrivé.
+  try { majEncMa3(s.encodeurs); } catch (err) {
+    console.warn("majEncMa3:", err);
+  }
+}
+
+// Pastille « Wing USB ». Renvoie `fwCles` (clesFirmwareManquant(s)), réutilisé par le bandeau firmware.
+function majSanteWing(s) {
+  // Firmware pas configuré : on le dit DANS la pastille « Wing USB » — c'est
+  // là qu'on cherche pourquoi elle ne répond pas. Le message défile
+  // (setHealth) et le bandeau de l'onglet Bridge (majFirmware) reste le
+  // renvoi cliquable. ⚠️ Le TEXTE dépend de l'état réel de la wing
+  // (clesFirmwareManquant) : « ne peut pas démarrer » n'est vrai que si elle
+  // n'est PAS connectée.
+  const fwCles = clesFirmwareManquant(s);
+  if (s.wing_replug) {
+    // ⚠️ UN SEUL GESTE, physique, sans théorie ni script : seule une coupure
+    //    d'alimentation sort la wing de son bootloader (reset de port USB
+    //    inefficace, vérifié). Le pourquoi va dans le journal, pas ici.
+    //    → docs/GRANDMA3_SYNC.md#la-pastille-bootloader-un-seul-geste-pas-de-theorie
+    setHealth("hWing", "warn", t("ui.sante.wing.bootloader"));
+  } else if (s.wing && s.wing_muette) {
+    setHealth("hWing", "warn",
+      t("ui.sante.wing.muette")
+      + (s.wing_erreur ? " (" + s.wing_erreur + ")" : ""));
+  } else if (fwCles) {
+    setHealth("hWing", "warn", t(fwCles.pastille));
+  } else {
+    setHealth("hWing",
+              s.wing ? "on" : ((s.connecting || s.want) ? "warn" : ""),
+              s.wing ? t("ui.sante.wing.connectee")
+                     : (s.connecting ? t("ui.sante.wing.connexion")
+                                     : (s.want ? t("ui.sante.wing.reconnexion") : t("ui.sante.wing.deconnectee"))));
+  }
+  return fwCles;
+}
+
+// Pastille « Sonde » (plugin Lua) : cinq situations à partir de trois signaux.
+function majSanteSonde(s) {
+  // Le plugin (sonde Lua) est une étape d'installation REQUISE : sans lui,
+  // l'app envoie l'OSC à l'aveugle (pas de retour LED, pas de pickup).
+  // CINQ situations, à partir de trois signaux : MA3 joignable ?
+  // s.sonde.present (fichiers .lua posés dans le pool MA3, cf. plugin_present —
+  // lisible même MA3 éteint) ? sonde qui tourne ?
+  //   1. sonde active                       → verte, « plugin actif — N exec. »
+  //   2. MA3 joignable + fichiers là        → ambre, « plugin inactif —
+  //      relance-le dans grandMA3 » (alerte défilante ; on ne cite PAS de
+  //      numéro de slot, il varie selon l'installation)
+  //   3. MA3 joignable + fichiers absents   → ambre, « plugin non installé —
+  //      Paramètres → 🎛️ » : l'alerte d'install, ici et nulle part ailleurs
+  //      (décision auteur : pas dans le paramétrage)
+  //   4. MA3 éteint + fichiers là           → neutre, « plugin installé —
+  //      grandMA3 éteint » (pas d'alerte : rien à faire tant que MA3 est fermé)
+  //   5. MA3 éteint + fichiers absents      → neutre, « plugin non installé —
+  //      grandMA3 éteint » (pas d'alerte : l'install a besoin de MA3 lancé)
+  const oscR = s.osc && s.osc.reachable;
+  const ma3La = (oscR === "ok" || oscR === "muet");
+  const pluginLa = !!(s.sonde && s.sonde.present);
+  if (s.sonde && s.sonde.actif) {
+    const err = s.sonde.erreurs || 0;
+    setHealth("hSonde", "on",
+      plural("ui.sante.sonde.actif", s.sonde.executors || 0)
+      + (s.sonde.page ? t("ui.sante.sonde.page", { page: s.sonde.page }) : "")
+      + (s.sonde.duree_ms != null ? t("ui.sante.sonde.duree", { ms: s.sonde.duree_ms }) : "")
+      + (err ? plural("ui.sante.sonde.erreurs", err) : ""));
+  } else if (ma3La && pluginLa) {
+    setHealth("hSonde", "warn", t("ui.sante.sonde.inactif"));
+  } else if (ma3La) {
+    setHealth("hSonde", "warn", t("ui.sante.sonde.non_installe"));
+  } else if (pluginLa) {
+    setHealth("hSonde", "", t("ui.sante.sonde.installe_eteint"));
+  } else {
+    setHealth("hSonde", "", t("ui.sante.sonde.non_installe_eteint"));
+  }
+}
+
+// Pastille « OSC » et champs IP/port de la cible.
+function majSanteOsc(s) {
+  // « MA3 lancé » et « MA3 écoute l'OSC » sont deux choses distinctes :
+  // l'état "muet" (lancé mais port fermé) a déjà causé une panne où tout
+  // semblait normal. Le message doit dire quoi faire, pas juste alerter.
+  if (s.osc.reachable === "ok")        setHealth("hOsc", "on",  t("ui.sante.osc.detecte"));
+  else if (s.osc.reachable === "muet") setHealth("hOsc", "warn",
+      t("ui.sante.osc.muet", { port: s.osc.port }) + oscPourquoi(s));
+  else if (s.osc.reachable === "off")  setHealth("hOsc", "",    t("ui.sante.osc.absent"));
+  else                                 setHealth("hOsc", "off", t("ui.sante.osc.distant", { cible: s.osc.target }));
+  if (!oscFieldsBusy()) {
+    document.getElementById("oscIp").value = s.osc.target;
+    document.getElementById("oscPort").value = s.osc.port;
+  }
+}
+
+// Pastille « Clavier » (assistant clavier).
+function majSanteClavier(s) {
+  if (!s.console.enabled)                                     setHealth("hKbd", "off",  t("ui.sante.kbd.desactive"));
+  else if (s.console.connected && s.console.trusted)          setHealth("hKbd", "on",   t("ui.sante.kbd.pret"));
+  else if (s.console.connected)                              setHealth("hKbd", "warn", t("ui.sante.kbd.a_autoriser"));
+  else                                                       setHealth("hKbd", "warn", t("ui.sante.kbd.absent"));
+}
+
+// Numéro de build du moteur et de l'assistant clavier.
+function majNumeroBuild(s) {
+  // ── Numéro de build ──
+  // Forme compacte « b43c30 » : b = moteur, c = assistant clavier. Les deux
+  // sont buildés séparément, donc les deux doivent être lisibles d'un coup
+  // d'œil pour comparer deux machines. En ambre quand ils diffèrent — ce
+  // n'est pas une erreur (un build serveur seul ne touche pas l'assistant),
+  // mais ça doit se voir.
+  if (s.build) {
+    const bt = document.getElementById("buildTag");
+    const kb = s.build.keyboard;
+    const ecart = kb && kb !== s.build.server;
+    bt.textContent = "b" + s.build.server + (kb ? "c" + kb : "");
+    bt.style.color = ecart ? "var(--accent)" : "";
+    bt.title = t("ui.entete.build_titre", { srv: s.build.server, date: s.build.date })
+      + (kb ? t("ui.entete.build_kbd", { kb: kb }) : "")
+      + (ecart ? t("ui.entete.build_ecart") : "");
+  }
+}
+
+// Bandeau de récupération (absent en fonctionnement normal).
+function majBandeauRecuperation(s) {
+  // Bandeau de récupération (absent en fonctionnement normal)
+  const rb = document.getElementById("recoveryBar");
+  if (s.recovery) {
+    rb.style.display = "";
+    document.getElementById("recoveryTxt").textContent =
+      t("ui.bridge.recuperation.txt", {
+        nom: s.recovery.name,
+        quand: (s.recovery.when || "?").replace("T", " à "),
+      });
+  } else {
+    rb.style.display = "none";
+  }
+}
+
+// Panneaux des autres onglets, chacun ISOLÉ dans son try : un affichage secondaire qui plante ne doit jamais emporter le header ni les pastilles.
+function majPanneauxAnnexes(s, fwCles) {
+  // ── Firmware configuré ? ── ISOLÉ dans son try : si l'affichage firmware
+  // plante, il ne doit JAMAIS emporter le header ni les pastilles (même
+  // principe que majEncMa3). majFirmware vit dans parametres.js.
+  try { if (typeof majFirmware === "function") majFirmware(s.firmware, s.capture); }
+  catch (err) { console.warn("majFirmware:", err); }
+  // Texte du bandeau « firmware non configuré » : même décision que la
+  // pastille (clesFirmwareManquant). majFirmware ne gère que l'affichage.
+  if (fwCles) {
+    const txt = document.getElementById("fwBanniereTxt");
+    if (txt) txt.textContent = t(fwCles.banniere);
+  }
+
+  // Capture intégrée du firmware (Windows) — même principe d'isolation.
+  try { if (typeof majCapture === "function") majCapture(s.capture); }
+  catch (err) { console.warn("majCapture:", err); }
+
+  // Carte « raccourci Bureau » (Windows) — même principe d'isolation.
+  try { if (typeof majRaccourci === "function") majRaccourci(s.raccourci); }
+  catch (err) { console.warn("majRaccourci:", err); }
+
+  // Onglet Paramètres, carte grandMA3 : pastilles OSC / sonde + procédure
+  // d'installation du plugin. Isolé de la même façon. majParametresGma3
+  // vit dans parametres.js.
+  try { if (typeof majParametresGma3 === "function") majParametresGma3(s); }
+  catch (err) { console.warn("majParametresGma3:", err); }
+
+  // Onglet Touches : ligne « raccourcis envoyés il y a X » (#shcutsHorodate),
+  // séparée de #shcutsEtat (repeint seulement par shcutsRafraichir(), pas à
+  // chaque poll) pour qu'elle avance toute seule. majShcutsHorodate vit dans
+  // ui/touches.js.
+  try { if (typeof majShcutsHorodate === "function") majShcutsHorodate(s); }
+  catch (err) { console.warn("majShcutsHorodate:", err); }
+}
+
+// Bouton Wing, nom du profil, indicateur « modifié », badge de la dernière config sûre.
+function majEnteteProfil(s) {
+  // Un seul bouton, dont le LIBELLÉ suit l'état — au lieu de trois boutons
+  // dont deux ne s'affichaient jamais ensemble.
+  document.getElementById("wingBtn").textContent =
+    s.wing ? t("ui.bridge.wing.reconnecter") : t("ui.bridge.wing.connecter");
+
+  document.getElementById("profTxt").textContent = s.profile;
+  // Indicateur "modifié" + mise en avant du bouton Enregistrer
+  window._dirty = s.dirty;
+  document.getElementById("dirtyDot").style.display = s.dirty ? "" : "none";
+  const shb = document.getElementById("saveHdrBtn");
+  shb.className = s.dirty ? "btn primary" : "btn";
+  // Badge "dernière config sûre" (onglet Profils)
+  const rw = document.getElementById("refWhen");
+  if (rw && s.reference) rw.textContent = s.reference.when || t("ui.profils.ref_jamais");
+}
+
+// Bandeau d'autorisation du clavier : seulement s'il y a quelque chose à faire.
+function majBandeauAutorisation(s) {
+  // ── État de la chaîne clavier — ce n'est plus un « mode »
+  //
+  // La bascule « Activer le mode console » a disparu. Démarrer
+  // le bridge démarre tout. Ce bloc ne fait plus que RAPPORTER l'état, et
+  // nommer précisément ce qui manque quand ça coince.
+  // ── Le bandeau d'autorisation ne s'affiche QUE s'il y a quelque chose
+  //    à faire. L'état permanent, lui, est dans la pastille « Clavier » de
+  //    la barre du haut : l'afficher deux fois n'apprenait rien de plus et
+  //    occupait un encart entier (dissous).
+  const barre = document.getElementById("barreAccess");
+  if (barre) {
+    const aAutoriser = s.console.connected && !s.console.trusted;
+    barre.style.display = aAutoriser ? "" : "none";
+  }
+}
+
+// Libellé et couleur du bouton Démarrer / Arrêter le bridge.
+function majBoutonBridge(s) {
+  // ── Bouton Bridge ──────────────────────────────────────────────────────
+  // TANT QU'AUCUNE WING N'EST LÀ et que le bridge n'est pas lancé, on garde le
+  // libellé d'ACCUEIL du balisage : « ▶ Démarrer Wing Bridge », le nom du
+  // produit (décision auteur). Comme c'est EXACTEMENT le texte statique du
+  // HTML, le premier poll() n'en change pas la largeur → plus de pulsation au
+  // F5. Il ne bascule qu'au premier vrai événement :
+  //   • wing branchée, bridge pas encore lancé  → « ▶ Démarrer le bridge »
+  //   • bridge en marche                        → « ⏹ Arrêter le bridge »
+  // ⚠️ PAS `s.want` dans la condition : `want_connected` est l'intention
+  // d'auto-reconnexion, TOUJOURS armée en fond dès le lancement de l'app —
+  // ce n'est pas un événement utilisateur.
+  const bb = document.getElementById("bridgeBtn");
+  if (s.mode === "bridge") {
+    bb.textContent = t("ui.bridge.bouton.arreter"); bb.className = "btn big danger";
+  } else if (!s.wing) {
+    bb.textContent = t("ui.bridge.bouton.demarrer_wing"); bb.className = "btn big green";
+  } else {
+    bb.textContent = t("ui.bridge.bouton.demarrer"); bb.className = "btn big green";
+  }
+}
+
+// Zone d'apprentissage et libellés des boutons d'apprentissage.
+function majZoneApprentissage(s) {
+  // Learn button
+  const lz = document.getElementById("learnZone");
+  // Libellés et grisage des DEUX boutons : une seule source,
+  // etatBoutonsApprentissage() (ui/touches.js).
+  appliquerBoutonsApprentissage();
+  if (s.mode === "learn") lz.classList.add("waiting");
+  else lz.classList.remove("waiting");
+}
+
+// Tampon de frappes, journal et chemin du fichier journal.
+function majTamponEtJournal(s) {
+  // Buffer + log
+  const bufEl = document.getElementById("bufTxt");
+  const bufLbl = bufEl.previousElementSibling;
+  if (s.console.enabled) {
+    bufLbl.textContent = t("ui.bridge.buf.label_console");
+    bufEl.textContent = t("ui.bridge.buf.console_txt");
+    bufEl.style.opacity = "0.6";
+  } else {
+    bufLbl.textContent = t("ui.bridge.buf.label_interne");
+    bufEl.textContent = s.cmd_buf || "\u00a0";
+    bufEl.style.opacity = "1";
+  }
+  const lb2 = document.getElementById("logbox");
+  const atBottom = lb2.scrollTop + lb2.clientHeight >= lb2.scrollHeight - 30;
+  lb2.textContent = s.log.join("\n");
+  if (atBottom) lb2.scrollTop = lb2.scrollHeight;
+
+  // Chemin réel du journal sur disque : dépend du mode de lancement
+  // (sources vs app figée), donc jamais codé en dur dans le balisage.
+  const logPathEl = document.getElementById("logFilePath");
+  if (logPathEl && s.log_file) logPathEl.textContent = s.log_file;
+}
+
+// Dernier événement reçu pendant l'apprentissage (touche, fader, roue).
+async function traiterEvenementApprentissage(s) {
+  // Last event (learn)
+  if (s.mode === "learn" && s.last_event) {
+    const ev = s.last_event;
+    // ⏹ Une branche appelant `ledAssignDetected()` (fonction depuis
+    //    supprimée) vivait ici — ne pas la ré-appeler sans la fonction.
+    if (ev.kind === "button" && assistant.actif) {
+      // Configuration guidée : la touche qu'on vient de presser reçoit
+      // l'étape courante, et on enchaîne. Le formulaire manuel n'apparaît
+      // pas — c'est tout l'intérêt.
+      await api("/api/learn/clear", {});
+      await assistantAssigner(ev.key);
+    } else if (ev.kind === "button") {
+      showAssignForm(ev.key);
+    } else if (ev.kind === "fader") {
+      document.getElementById("learnHint").textContent =
+        t("ui.touches.learn.fader", { n: ev.index + 1 });
+      highlightFader(ev.index);
+      await api("/api/learn/clear", {});
+    } else if (ev.kind === "encoder") {
+      document.getElementById("learnHint").textContent =
+        t("ui.touches.learn.roue", { n: ev.index + 1 });
+      await api("/api/learn/clear", {});
+    }
+  }
+}
+
 async function poll() {
   try {
     const s = await api("/api/status");
@@ -56,314 +415,23 @@ async function poll() {
       }
     }
     currentRepriseArmee = !!s.reprise_armee;
-
-    // ── Panneau santé (état de la chaîne) ──
-    // Cadence réelle de la boucle qui lit la wing. Affichée parce qu'elle
-    // s'est révélée INSTABLE entre deux démarrages (30 Hz ou 2,8 Hz, cause non
-    // élucidée) : mieux vaut pouvoir le constater d'un coup
-    // d'œil que se demander si « ça rame ».
-    const hz = (s.boucle && s.boucle.hz) ? t("ui.sante.bridge.hz", { hz: s.boucle.hz }) : "";
-    const lent = s.boucle && s.boucle.hz && s.boucle.hz < 12;
-    // Quand c'est lent, on dit CE QU'ON MESURE plutôt que « lent » tout court.
-    // « 0 réponse » = la wing ne répond pas du tout (piste : interface USB non
-    // revendiquée après un redémarrage) ; sinon elle répond, mais lentement.
-    let detail = "";
-    if (lent && s.boucle) {
-      detail = plural("ui.sante.bridge.detail", s.boucle.vides, { ms: s.boucle.t_read });
-      if (s.boucle.claim) detail += t("ui.sante.bridge.claim");
-    }
-    // 👁 Ce que la boucle avalait en silence avant l'audit du 25/09/2026 :
-    // écritures DMX/LED refusées par la wing, tours abandonnés sur erreur.
-    // Affiché dès qu'il y en a — un compteur qu'on ne voit pas ne sert à rien.
-    if (s.boucle && s.boucle.ecritures_ko > 0) {
-      detail += plural("ui.sante.bridge.ecritures_ko", s.boucle.ecritures_ko,
-                       { err: s.boucle.ecriture_err || "?" });
-    }
-    if (s.boucle && s.boucle.erreurs_tour > 0) {
-      detail += plural("ui.sante.bridge.erreurs_tour", s.boucle.erreurs_tour);
-    }
-    // ⚠️ PRIORITAIRE sur tout le reste de la pastille : un thread mort ne se
-    // corrige JAMAIS tout seul, contrairement à « LENT » ou « apprentissage ».
-    // Rouge fixe (cls: ""), volontairement distinct du orange clignotant
-    // (« warn ») déjà utilisé pour muette/bootloader — un état qui peut
-    // encore se rétablir seul ne doit pas ressembler à un qui ne le peut pas.
-    const tm = s.thread_mort || {};
-    if (tm.usb_loop) {
-      setHealth("hBridge", "", t("ui.sante.bridge.usb_morte"));
-    } else if (tm.dmx_listener) {
-      setHealth("hBridge", "", t("ui.sante.bridge.dmx_morte"));
-    } else if (s.mode === "bridge") {
-      setHealth("hBridge", lent ? "warn" : "on",
-                (lent ? t("ui.sante.bridge.lent") : t("ui.sante.bridge.actif")) + hz + detail);
-    } else if (s.mode === "learn") {
-      setHealth("hBridge", "warn", t("ui.sante.bridge.apprentissage") + hz + detail);
-    } else {
-      setHealth("hBridge", "off", t("ui.sante.bridge.arrete") + hz + detail);
-    }
-    // « connectée » et « qui parle » sont deux choses distinctes. Une wing
-    // dont la poignée USB tient mais qui n'envoie plus un paquet passait pour
-    // saine : pastille verte, zéro appui, aucune explication.
-    // « suivreEncMa3 » de retour : cette fois `s.encodeurs_ma3` existe côté
-    // serveur et la case pilote réellement.
-    [["suivreMa3", s.suivre_ma3], ["faderPickup", s.fader_pickup],
-     ["ledMa3", s.led_ma3], ["verbeCible", s.verbe_cible],
-     ["suivreEncMa3", s.encodeurs_ma3],
-     ["repriseBridge", s.reprise_bridge_apres_guide]].forEach(([id, v]) => {
-      if (v === undefined) return;
-      const cb = document.getElementById(id);
-      if (cb && document.activeElement !== cb) cb.checked = !!v;
-    });
-    // ⚠️ ISOLÉ : l'affichage des encodeurs est une info secondaire. S'il
-    // plante (champ renommé, forme inattendue), il ne doit JAMAIS emporter le
-    // header ni les pastilles — c'est déjà arrivé.
-    try { majEncMa3(s.encodeurs); } catch (err) {
-      console.warn("majEncMa3:", err);
-    }
-    // Firmware pas configuré : on le dit DANS la pastille « Wing USB » — c'est
-    // là qu'on cherche pourquoi elle ne répond pas. Le message défile
-    // (setHealth) et le bandeau de l'onglet Bridge (majFirmware) reste le
-    // renvoi cliquable. ⚠️ Le TEXTE dépend de l'état réel de la wing
-    // (clesFirmwareManquant) : « ne peut pas démarrer » n'est vrai que si elle
-    // n'est PAS connectée.
-    const fwCles = clesFirmwareManquant(s);
-    if (s.wing_replug) {
-      // ⚠️ UN SEUL GESTE, physique, sans théorie ni script : seule une coupure
-      //    d'alimentation sort la wing de son bootloader (reset de port USB
-      //    inefficace, vérifié). Le pourquoi va dans le journal, pas ici.
-      //    → docs/GRANDMA3_SYNC.md#la-pastille-bootloader-un-seul-geste-pas-de-theorie
-      setHealth("hWing", "warn", t("ui.sante.wing.bootloader"));
-    } else if (s.wing && s.wing_muette) {
-      setHealth("hWing", "warn",
-        t("ui.sante.wing.muette")
-        + (s.wing_erreur ? " (" + s.wing_erreur + ")" : ""));
-    } else if (fwCles) {
-      setHealth("hWing", "warn", t(fwCles.pastille));
-    } else {
-      setHealth("hWing",
-                s.wing ? "on" : ((s.connecting || s.want) ? "warn" : ""),
-                s.wing ? t("ui.sante.wing.connectee")
-                       : (s.connecting ? t("ui.sante.wing.connexion")
-                                       : (s.want ? t("ui.sante.wing.reconnexion") : t("ui.sante.wing.deconnectee"))));
-    }
-    // Le plugin (sonde Lua) est une étape d'installation REQUISE : sans lui,
-    // l'app envoie l'OSC à l'aveugle (pas de retour LED, pas de pickup).
-    // CINQ situations, à partir de trois signaux : MA3 joignable ?
-    // s.sonde.present (fichiers .lua posés dans le pool MA3, cf. plugin_present —
-    // lisible même MA3 éteint) ? sonde qui tourne ?
-    //   1. sonde active                       → verte, « plugin actif — N exec. »
-    //   2. MA3 joignable + fichiers là        → ambre, « plugin inactif —
-    //      relance-le dans grandMA3 » (alerte défilante ; on ne cite PAS de
-    //      numéro de slot, il varie selon l'installation)
-    //   3. MA3 joignable + fichiers absents   → ambre, « plugin non installé —
-    //      Paramètres → 🎛️ » : l'alerte d'install, ici et nulle part ailleurs
-    //      (décision auteur : pas dans le paramétrage)
-    //   4. MA3 éteint + fichiers là           → neutre, « plugin installé —
-    //      grandMA3 éteint » (pas d'alerte : rien à faire tant que MA3 est fermé)
-    //   5. MA3 éteint + fichiers absents      → neutre, « plugin non installé —
-    //      grandMA3 éteint » (pas d'alerte : l'install a besoin de MA3 lancé)
-    const oscR = s.osc && s.osc.reachable;
-    const ma3La = (oscR === "ok" || oscR === "muet");
-    const pluginLa = !!(s.sonde && s.sonde.present);
-    if (s.sonde && s.sonde.actif) {
-      const err = s.sonde.erreurs || 0;
-      setHealth("hSonde", "on",
-        plural("ui.sante.sonde.actif", s.sonde.executors || 0)
-        + (s.sonde.page ? t("ui.sante.sonde.page", { page: s.sonde.page }) : "")
-        + (s.sonde.duree_ms != null ? t("ui.sante.sonde.duree", { ms: s.sonde.duree_ms }) : "")
-        + (err ? plural("ui.sante.sonde.erreurs", err) : ""));
-    } else if (ma3La && pluginLa) {
-      setHealth("hSonde", "warn", t("ui.sante.sonde.inactif"));
-    } else if (ma3La) {
-      setHealth("hSonde", "warn", t("ui.sante.sonde.non_installe"));
-    } else if (pluginLa) {
-      setHealth("hSonde", "", t("ui.sante.sonde.installe_eteint"));
-    } else {
-      setHealth("hSonde", "", t("ui.sante.sonde.non_installe_eteint"));
-    }
-    // « MA3 lancé » et « MA3 écoute l'OSC » sont deux choses distinctes :
-    // l'état "muet" (lancé mais port fermé) a déjà causé une panne où tout
-    // semblait normal. Le message doit dire quoi faire, pas juste alerter.
-    if (s.osc.reachable === "ok")        setHealth("hOsc", "on",  t("ui.sante.osc.detecte"));
-    else if (s.osc.reachable === "muet") setHealth("hOsc", "warn",
-        t("ui.sante.osc.muet", { port: s.osc.port }) + oscPourquoi(s));
-    else if (s.osc.reachable === "off")  setHealth("hOsc", "",    t("ui.sante.osc.absent"));
-    else                                 setHealth("hOsc", "off", t("ui.sante.osc.distant", { cible: s.osc.target }));
-    if (!oscFieldsBusy()) {
-      document.getElementById("oscIp").value = s.osc.target;
-      document.getElementById("oscPort").value = s.osc.port;
-    }
-    if (!s.console.enabled)                                     setHealth("hKbd", "off",  t("ui.sante.kbd.desactive"));
-    else if (s.console.connected && s.console.trusted)          setHealth("hKbd", "on",   t("ui.sante.kbd.pret"));
-    else if (s.console.connected)                              setHealth("hKbd", "warn", t("ui.sante.kbd.a_autoriser"));
-    else                                                       setHealth("hKbd", "warn", t("ui.sante.kbd.absent"));
-
-    // ── Numéro de build ──
-    // Forme compacte « b43c30 » : b = moteur, c = assistant clavier. Les deux
-    // sont buildés séparément, donc les deux doivent être lisibles d'un coup
-    // d'œil pour comparer deux machines. En ambre quand ils diffèrent — ce
-    // n'est pas une erreur (un build serveur seul ne touche pas l'assistant),
-    // mais ça doit se voir.
-    if (s.build) {
-      const bt = document.getElementById("buildTag");
-      const kb = s.build.keyboard;
-      const ecart = kb && kb !== s.build.server;
-      bt.textContent = "b" + s.build.server + (kb ? "c" + kb : "");
-      bt.style.color = ecart ? "var(--accent)" : "";
-      bt.title = t("ui.entete.build_titre", { srv: s.build.server, date: s.build.date })
-        + (kb ? t("ui.entete.build_kbd", { kb: kb }) : "")
-        + (ecart ? t("ui.entete.build_ecart") : "");
-    }
-
-    // Bandeau de récupération (absent en fonctionnement normal)
-    const rb = document.getElementById("recoveryBar");
-    if (s.recovery) {
-      rb.style.display = "";
-      document.getElementById("recoveryTxt").textContent =
-        t("ui.bridge.recuperation.txt", {
-          nom: s.recovery.name,
-          quand: (s.recovery.when || "?").replace("T", " à "),
-        });
-    } else {
-      rb.style.display = "none";
-    }
-
-    // ── Firmware configuré ? ── ISOLÉ dans son try : si l'affichage firmware
-    // plante, il ne doit JAMAIS emporter le header ni les pastilles (même
-    // principe que majEncMa3). majFirmware vit dans parametres.js.
-    try { if (typeof majFirmware === "function") majFirmware(s.firmware, s.capture); }
-    catch (err) { console.warn("majFirmware:", err); }
-    // Texte du bandeau « firmware non configuré » : même décision que la
-    // pastille (clesFirmwareManquant). majFirmware ne gère que l'affichage.
-    if (fwCles) {
-      const txt = document.getElementById("fwBanniereTxt");
-      if (txt) txt.textContent = t(fwCles.banniere);
-    }
-
-    // Capture intégrée du firmware (Windows) — même principe d'isolation.
-    try { if (typeof majCapture === "function") majCapture(s.capture); }
-    catch (err) { console.warn("majCapture:", err); }
-
-    // Carte « raccourci Bureau » (Windows) — même principe d'isolation.
-    try { if (typeof majRaccourci === "function") majRaccourci(s.raccourci); }
-    catch (err) { console.warn("majRaccourci:", err); }
-
-    // Onglet Paramètres, carte grandMA3 : pastilles OSC / sonde + procédure
-    // d'installation du plugin. Isolé de la même façon. majParametresGma3
-    // vit dans parametres.js.
-    try { if (typeof majParametresGma3 === "function") majParametresGma3(s); }
-    catch (err) { console.warn("majParametresGma3:", err); }
-
-    // Onglet Touches : ligne « raccourcis envoyés il y a X » (#shcutsHorodate),
-    // séparée de #shcutsEtat (repeint seulement par shcutsRafraichir(), pas à
-    // chaque poll) pour qu'elle avance toute seule. majShcutsHorodate vit dans
-    // ui/touches.js.
-    try { if (typeof majShcutsHorodate === "function") majShcutsHorodate(s); }
-    catch (err) { console.warn("majShcutsHorodate:", err); }
-
-    // Un seul bouton, dont le LIBELLÉ suit l'état — au lieu de trois boutons
-    // dont deux ne s'affichaient jamais ensemble.
-    document.getElementById("wingBtn").textContent =
-      s.wing ? t("ui.bridge.wing.reconnecter") : t("ui.bridge.wing.connecter");
-
-    document.getElementById("profTxt").textContent = s.profile;
-    // Indicateur "modifié" + mise en avant du bouton Enregistrer
-    window._dirty = s.dirty;
-    document.getElementById("dirtyDot").style.display = s.dirty ? "" : "none";
-    const shb = document.getElementById("saveHdrBtn");
-    shb.className = s.dirty ? "btn primary" : "btn";
-    // Badge "dernière config sûre" (onglet Profils)
-    const rw = document.getElementById("refWhen");
-    if (rw && s.reference) rw.textContent = s.reference.when || t("ui.profils.ref_jamais");
-
-    // ── État de la chaîne clavier — ce n'est plus un « mode »
-    //
-    // La bascule « Activer le mode console » a disparu. Démarrer
-    // le bridge démarre tout. Ce bloc ne fait plus que RAPPORTER l'état, et
-    // nommer précisément ce qui manque quand ça coince.
-    // ── Le bandeau d'autorisation ne s'affiche QUE s'il y a quelque chose
-    //    à faire. L'état permanent, lui, est dans la pastille « Clavier » de
-    //    la barre du haut : l'afficher deux fois n'apprenait rien de plus et
-    //    occupait un encart entier (dissous).
-    const barre = document.getElementById("barreAccess");
-    if (barre) {
-      const aAutoriser = s.console.connected && !s.console.trusted;
-      barre.style.display = aAutoriser ? "" : "none";
-    }
-
-    // ── Bouton Bridge ──────────────────────────────────────────────────────
-    // TANT QU'AUCUNE WING N'EST LÀ et que le bridge n'est pas lancé, on garde le
-    // libellé d'ACCUEIL du balisage : « ▶ Démarrer Wing Bridge », le nom du
-    // produit (décision auteur). Comme c'est EXACTEMENT le texte statique du
-    // HTML, le premier poll() n'en change pas la largeur → plus de pulsation au
-    // F5. Il ne bascule qu'au premier vrai événement :
-    //   • wing branchée, bridge pas encore lancé  → « ▶ Démarrer le bridge »
-    //   • bridge en marche                        → « ⏹ Arrêter le bridge »
-    // ⚠️ PAS `s.want` dans la condition : `want_connected` est l'intention
-    // d'auto-reconnexion, TOUJOURS armée en fond dès le lancement de l'app —
-    // ce n'est pas un événement utilisateur.
-    const bb = document.getElementById("bridgeBtn");
-    if (s.mode === "bridge") {
-      bb.textContent = t("ui.bridge.bouton.arreter"); bb.className = "btn big danger";
-    } else if (!s.wing) {
-      bb.textContent = t("ui.bridge.bouton.demarrer_wing"); bb.className = "btn big green";
-    } else {
-      bb.textContent = t("ui.bridge.bouton.demarrer"); bb.className = "btn big green";
-    }
-
-    // Learn button
-    const lz = document.getElementById("learnZone");
-    // Libellés et grisage des DEUX boutons : une seule source,
-    // etatBoutonsApprentissage() (ui/touches.js).
-    appliquerBoutonsApprentissage();
-    if (s.mode === "learn") lz.classList.add("waiting");
-    else lz.classList.remove("waiting");
-
-    // Buffer + log
-    const bufEl = document.getElementById("bufTxt");
-    const bufLbl = bufEl.previousElementSibling;
-    if (s.console.enabled) {
-      bufLbl.textContent = t("ui.bridge.buf.label_console");
-      bufEl.textContent = t("ui.bridge.buf.console_txt");
-      bufEl.style.opacity = "0.6";
-    } else {
-      bufLbl.textContent = t("ui.bridge.buf.label_interne");
-      bufEl.textContent = s.cmd_buf || "\u00a0";
-      bufEl.style.opacity = "1";
-    }
-    const lb2 = document.getElementById("logbox");
-    const atBottom = lb2.scrollTop + lb2.clientHeight >= lb2.scrollHeight - 30;
-    lb2.textContent = s.log.join("\n");
-    if (atBottom) lb2.scrollTop = lb2.scrollHeight;
-
-    // Chemin réel du journal sur disque : dépend du mode de lancement
-    // (sources vs app figée), donc jamais codé en dur dans le balisage.
-    const logPathEl = document.getElementById("logFilePath");
-    if (logPathEl && s.log_file) logPathEl.textContent = s.log_file;
-
-    // Last event (learn)
-    if (s.mode === "learn" && s.last_event) {
-      const ev = s.last_event;
-      // ⏹ Une branche appelant `ledAssignDetected()` (fonction depuis
-      //    supprimée) vivait ici — ne pas la ré-appeler sans la fonction.
-      if (ev.kind === "button" && assistant.actif) {
-        // Configuration guidée : la touche qu'on vient de presser reçoit
-        // l'étape courante, et on enchaîne. Le formulaire manuel n'apparaît
-        // pas — c'est tout l'intérêt.
-        await api("/api/learn/clear", {});
-        await assistantAssigner(ev.key);
-      } else if (ev.kind === "button") {
-        showAssignForm(ev.key);
-      } else if (ev.kind === "fader") {
-        document.getElementById("learnHint").textContent =
-          t("ui.touches.learn.fader", { n: ev.index + 1 });
-        highlightFader(ev.index);
-        await api("/api/learn/clear", {});
-      } else if (ev.kind === "encoder") {
-        document.getElementById("learnHint").textContent =
-          t("ui.touches.learn.roue", { n: ev.index + 1 });
-        await api("/api/learn/clear", {});
-      }
-    }
+    // Le reste est découpé en fonctions courtes ci-dessous, appelées DANS CET ORDRE
+    // (l'ordre des écritures dans la page est inchangé depuis l'avant-découpage).
+    majSanteBridge(s);
+    majCasesReglages(s);
+    const fwCles = majSanteWing(s);
+    majSanteSonde(s);
+    majSanteOsc(s);
+    majSanteClavier(s);
+    majNumeroBuild(s);
+    majBandeauRecuperation(s);
+    majPanneauxAnnexes(s, fwCles);
+    majEnteteProfil(s);
+    majBandeauAutorisation(s);
+    majBoutonBridge(s);
+    majZoneApprentissage(s);
+    majTamponEtJournal(s);
+    await traiterEvenementApprentissage(s);
   } catch(e) { /* serveur pas prêt */ }
 }
 

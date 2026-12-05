@@ -633,8 +633,12 @@ def _exclusion_apprentissage_guide():
     if not ad or 'currentMode === "learn"' not in ad.split("await")[0]:
         defauts.append("assistantDemarrer n'a plus sa garde « apprentissage "
                        "en cours » : on pourrait lancer les deux modes")
-    if "appliquerBoutonsApprentissage();" not in (corps(poll_js, "poll") or ""):
-        defauts.append("poll() ne passe plus par appliquerBoutonsApprentissage")
+    # poll() a été découpé (06/12/2026) : il appelle majZoneApprentissage(s), qui
+    # appelle appliquerBoutonsApprentissage(). On exige LES DEUX maillons.
+    if "majZoneApprentissage(s);" not in (corps(poll_js, "poll") or "") \
+            or "appliquerBoutonsApprentissage();" not in (corps(poll_js, "majZoneApprentissage") or ""):
+        defauts.append("poll() ne passe plus par appliquerBoutonsApprentissage "
+                       "(via majZoneApprentissage)")
     # Page rechargée pendant un apprentissage : l'onglet Touches doit s'ouvrir
     # (constat de l'auteur, 16/11/2026) — le serveur est resté en « learn ».
     corps_poll = corps(poll_js, "poll") or ""
