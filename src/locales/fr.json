@@ -1197,5 +1197,15 @@
   "ui.mr.demarrage.demarrer": "Démarrer le bridge",
   "aide.firmware.titre": "Récupérer le firmware de la wing",
   "aide.firmware.court": "La wing reçoit son firmware à chaque branchement. Il appartient à MA Lighting : Wing Bridge ne le fournit pas. Sous Windows x64, l'app le récupère directement depuis grandMA2 onPC. Sur Mac, importe une capture (.pcapng) ou un fichier .bin obtenu ailleurs. Il est gardé en cache et resservi ensuite.",
-  "aide.firmware.html": "\n      <p>La wing attend qu'on lui envoie le firmware de <b>grandMA2 onPC</b> à chaque branchement. Ce firmware appartient à MA Lighting et n'est pas fourni avec Wing Bridge : il faut <b>récupérer ta propre copie</b>, une seule fois. Elle est ensuite gardée en cache et renvoyée à la wing à chaque branchement.</p>\n      <h4>Sous Windows x64</h4>\n      <p>L'app peut le récupérer directement, depuis grandMA2 onPC, avec le bouton « Capturer depuis grandMA2 onPC » ou depuis la « Mise en route ».</p>\n      <h4>Sur Mac</h4>\n      <p>La capture directe n'existe pas : importe une capture (<code>.pcapng</code>) ou un fichier <code>.bin</code> obtenu ailleurs, par exemple depuis un PC Windows où le firmware a déjà été récupéré (« Exporter le firmware »).</p>\n    "
+  "aide.firmware.html": "\n      <p>La wing attend qu'on lui envoie le firmware de <b>grandMA2 onPC</b> à chaque branchement. Ce firmware appartient à MA Lighting et n'est pas fourni avec Wing Bridge : il faut <b>récupérer ta propre copie</b>, une seule fois. Elle est ensuite gardée en cache et renvoyée à la wing à chaque branchement.</p>\n      <h4>Sous Windows x64</h4>\n      <p>L'app peut le récupérer directement, depuis grandMA2 onPC, avec le bouton « Capturer depuis grandMA2 onPC » ou depuis la « Mise en route ».</p>\n      <h4>Sur Mac</h4>\n      <p>La capture directe n'existe pas : importe une capture (<code>.pcapng</code>) ou un fichier <code>.bin</code> obtenu ailleurs, par exemple depuis un PC Windows où le firmware a déjà été récupéré (« Exporter le firmware »).</p>\n    ",
+  "ui.param.raccourci.titre": "Raccourci sur le Bureau",
+  "ui.param.raccourci.txt": "Place un raccourci « Wing Bridge » sur ton Bureau pour lancer l'app d'un double-clic. Il est retiré par la désinstallation.",
+  "ui.param.raccourci.bouton": "Créer le raccourci",
+  "ui.param.raccourci.bouton_refaire": "Recréer le raccourci",
+  "ui.param.raccourci.present": "Un raccourci existe déjà sur ton Bureau.",
+  "ui.param.raccourci.ok": "✓ Raccourci créé sur ton Bureau.",
+  "ui.param.raccourci.echec_requete": "Le moteur n'a pas répondu. Relance Wing Bridge et réessaie.",
+  "err.raccourci.indisponible": "Le raccourci Bureau n'existe que dans l'app Windows installée (sur Mac, glisse Wing Bridge.app où tu veux).",
+  "err.raccourci.programme_introuvable": "Le programme de l'app est introuvable : relance Wing Bridge depuis son dossier et réessaie.",
+  "err.raccourci.echec": "Le raccourci n'a pas pu être créé ({err}). Ton Bureau est peut-être protégé en écriture : crée le raccourci à la main (clic droit sur le programme → Envoyer vers → Bureau)."
 }

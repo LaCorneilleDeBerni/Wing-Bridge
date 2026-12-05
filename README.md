@@ -180,7 +180,7 @@ Windows 11 PC for v1.0.2 and v1.0.3). Details in the **Help** tab and in
 | **Faders** | Type and target of the 8 faders (executor, crossfade, GrandMaster, Speed Master…), pickup |
 | **Encoders** | Attribute groups for the 4 wheels, directory of MA3's attributes |
 | **Profiles** | Save/load mappings by name — one profile per wing |
-| **Settings** | 8 cards: **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, uninstall |
+| **Settings** | 8 cards: **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **Desktop shortcut** (Windows), uninstall |
 | **Help** | All of the app's help, organised by tab — including installing the MA3 plugin |
 
 ### MA3 plugin — the console's state feedback

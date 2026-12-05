@@ -92,6 +92,7 @@ colonne « Ne fait PAS » ne liste donc plus « X reste dans `wing_ui.py` ».
 | `wing_handler.py` | **La classe `Handler`** : toutes les routes `/api/...` et la page d'accueil. Lit le corps, valide, appelle, répond | plus de logique métier : validation, désinstallation, dialogues, statut sont sortis (D3) |
 | `wing_validation.py` | Lecture typée d'un corps JSON (`entier`, `hexa`, `reel`, `booleen`, `texte`, `choix`, `groupes_encodeurs`) → `EntreeInvalide` → réponse 400 | ne corrige rien en silence |
 | `wing_desinstall.py` | Plan de désinstallation, résidu manuel, exécution (`plan`/`residu`/`executer`) | — |
+| `wing_raccourci.py` | Raccourci « Wing Bridge » sur le Bureau, Windows + app distribuée seulement (`propose`/`creer`/`existe`). Route `POST /api/raccourci/creer`, champ `raccourci` de `/api/status` (null = carte masquée). 🔒 aucun chemin dans le script PowerShell : il passe par l'environnement. Retiré par `wing_desinstall.plan`. Mac : rien à créer, `Wing Bridge.app` se lance telle quelle | — |
 | `wing_dialogues.py` | Sélecteur de fichier natif (`choisir_fichier`, macOS et Windows) | — |
 | `wing_statut.py` | Construit la réponse de `/api/status` (`statut`) et de la capture (`capture_statut`) | n'écrit rien |
 | `wing_jeton.py` | Jeton d'API : génération, fichier 0600, lecture, requête signée (`ouvrir`) | — |

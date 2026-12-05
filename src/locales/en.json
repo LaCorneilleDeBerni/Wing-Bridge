@@ -1197,5 +1197,15 @@
   "ui.mr.demarrage.demarrer": "Start the bridge",
   "aide.firmware.titre": "Getting the wing's firmware",
   "aide.firmware.court": "The wing receives its firmware every time it is plugged in. It belongs to MA Lighting: Wing Bridge does not provide it. On Windows x64 the app captures it directly from grandMA2 onPC. On Mac, import a capture (.pcapng) or a .bin file obtained elsewhere. It is cached and reused afterwards.",
-  "aide.firmware.html": "\n      <p>The wing expects to be sent <b>grandMA2 onPC</b>'s firmware every time it is plugged in. This firmware belongs to MA Lighting and is not provided with Wing Bridge: you have to <b>get your own copy</b>, just once. It is then cached and sent to the wing on every connection.</p>\n      <h4>On Windows x64</h4>\n      <p>The app can capture it directly from grandMA2 onPC, with the \"Capture from grandMA2 onPC\" button or from the \"Setup\" assistant.</p>\n      <h4>On Mac</h4>\n      <p>Direct capture does not exist: import a capture (<code>.pcapng</code>) or a <code>.bin</code> file obtained elsewhere, for example from a Windows PC where the firmware was already captured (\"Export the firmware\").</p>\n    "
+  "aide.firmware.html": "\n      <p>The wing expects to be sent <b>grandMA2 onPC</b>'s firmware every time it is plugged in. This firmware belongs to MA Lighting and is not provided with Wing Bridge: you have to <b>get your own copy</b>, just once. It is then cached and sent to the wing on every connection.</p>\n      <h4>On Windows x64</h4>\n      <p>The app can capture it directly from grandMA2 onPC, with the \"Capture from grandMA2 onPC\" button or from the \"Setup\" assistant.</p>\n      <h4>On Mac</h4>\n      <p>Direct capture does not exist: import a capture (<code>.pcapng</code>) or a <code>.bin</code> file obtained elsewhere, for example from a Windows PC where the firmware was already captured (\"Export the firmware\").</p>\n    ",
+  "ui.param.raccourci.titre": "Desktop shortcut",
+  "ui.param.raccourci.txt": "Puts a “Wing Bridge” shortcut on your Desktop so you can launch the app with a double-click. Uninstalling removes it.",
+  "ui.param.raccourci.bouton": "Create the shortcut",
+  "ui.param.raccourci.bouton_refaire": "Recreate the shortcut",
+  "ui.param.raccourci.present": "A shortcut already exists on your Desktop.",
+  "ui.param.raccourci.ok": "✓ Shortcut created on your Desktop.",
+  "ui.param.raccourci.echec_requete": "The engine did not answer. Restart Wing Bridge and try again.",
+  "err.raccourci.indisponible": "The Desktop shortcut only exists in the installed Windows app (on Mac, drag Wing Bridge.app wherever you like).",
+  "err.raccourci.programme_introuvable": "The app's program cannot be found: restart Wing Bridge from its folder and try again.",
+  "err.raccourci.echec": "The shortcut could not be created ({err}). Your Desktop may be write-protected: create it by hand (right-click the program → Send to → Desktop)."
 }

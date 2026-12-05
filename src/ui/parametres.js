@@ -1602,3 +1602,32 @@ async function desinstallExecuter() {
   });
   desinstallEtape("desinstallFin");
 }
+
+// ── Raccourci sur le Bureau (Windows) ───────────────────────────────────
+// s.raccourci : null hors Windows / hors app distribuée → carte masquée.
+// Sinon {existe: bool}. majRaccourci est appelée par bridge.js, isolée.
+let _raccourciMsgFige = false;      // un message de résultat reste affiché
+function majRaccourci(r) {
+  const carte = document.getElementById("carteRaccourci");
+  if (!carte) return;
+  carte.hidden = !r;
+  if (!r) return;
+  const btn = document.getElementById("btnRaccourci");
+  if (btn) btn.textContent = t(r.existe ? "ui.param.raccourci.bouton_refaire"
+                                        : "ui.param.raccourci.bouton");
+  const msg = document.getElementById("raccourciMsg");
+  if (msg && !_raccourciMsgFige)
+    msg.textContent = r.existe ? t("ui.param.raccourci.present") : "";
+}
+async function raccourciCreer() {
+  const msg = document.getElementById("raccourciMsg");
+  let r;
+  try { r = await api("/api/raccourci/creer", {}); }
+  catch (e) { r = null; }
+  _raccourciMsgFige = true;
+  if (msg) {
+    msg.textContent = (r && r.ok) ? t("ui.param.raccourci.ok")
+      : "✗ " + ((r && r.raison) || t("ui.param.raccourci.echec_requete"));
+    msg.style.color = (r && r.ok) ? "var(--green)" : "var(--red)";
+  }
+}

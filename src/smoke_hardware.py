@@ -1653,6 +1653,78 @@ def test_desinstallation(ui):
         res = r.get("residue", [])
         if not res or any(".py" in t for t in res):
             ennuis.append("résidu manuel vide ou citant un script")
+
+        # e. raccourci Bureau (Windows) : créé par l'app, donc retiré avec elle,
+        #    même si tout le reste est « conservé » ; absent → rien à retirer.
+        import wing_raccourci as wr
+        bureau = tmp / "Bureau"
+        bureau.mkdir()
+        lnk = bureau / wr.NOM
+        sv_chem = wr.chemin_raccourci
+        try:
+            wr.chemin_raccourci = lambda: lnk
+            dele, _, _ = plan({"profiles": True, "log": True, "ma3_plugin": True})
+            if wr.NOM in dele:
+                ennuis.append("raccourci Bureau absent du disque mais listé à supprimer")
+            lnk.write_text("x", encoding="utf-8")
+            dele, kept, _ = plan({"profiles": True, "log": True, "ma3_plugin": True})
+            if wr.NOM not in dele or wr.NOM in kept:
+                ennuis.append("le raccourci Bureau survivrait à la désinstallation")
+        finally:
+            wr.chemin_raccourci = sv_chem
+
+        # f. 🔒 aucun chemin n'est collé dans le script PowerShell : il passe par
+        #    l'environnement (un nom de dossier hostile ne devient pas du code).
+        hostile = tmp / "a'b$(calc);`x\"y" / wr.NOM
+        argv, env = wr.commande(hostile, tmp / "it's" / "wing_server.exe")
+        if argv[-1] != wr.SCRIPT_PS or any("calc" in a or "it's" in a for a in argv):
+            ennuis.append("un chemin est collé dans la ligne de commande PowerShell")
+        if env.get("WB_RACCOURCI") != str(hostile):
+            ennuis.append("le chemin du raccourci ne passe pas par l'environnement")
+        if "$env:WB_CIBLE" not in wr.SCRIPT_PS:
+            ennuis.append("le script ne lit plus la cible dans l'environnement")
+
+        # g. hors app Windows distribuée : refus propre, AUCUN fichier écrit
+        #    (Mac et sources Windows tombent ici), y compris par la route HTTP.
+        if wr.propose():
+            ennuis.append("propose() vrai depuis les sources — raccourci vers Python")
+        lnk.unlink()
+        r = wr.creer()
+        r2 = _poster(ui, "/api/raccourci/creer", {})
+        if r.get("ok") or r2.get("ok") or not r.get("raison") or lnk.exists():
+            ennuis.append("le raccourci a été créé (ou accepté) hors app Windows")
+
+        # h. chemin « Windows distribué » simulé : PowerShell remplacé par un faux.
+        exe = tmp / "wing_server.exe"
+        exe.write_text("x", encoding="utf-8")
+        sv = (wr.propose, wr.cible, wr.chemin_raccourci, wr._lancer)
+        appels = []
+
+        class _R:
+            def __init__(self, rc, err=""):
+                self.returncode, self.stderr, self.stdout = rc, err, ""
+        try:
+            wr.propose, wr.cible, wr.chemin_raccourci = (
+                lambda: True, lambda: exe, lambda: lnk)
+
+            def _ok(argv, env):
+                appels.append(env.get("WB_CIBLE"))
+                lnk.write_text("lnk", encoding="utf-8")
+                return _R(0)
+            wr._lancer = _ok
+            res = wr.creer()
+            if not (res.get("ok") and lnk.exists() and appels == [str(exe)]):
+                ennuis.append(f"création simulée : {res}")
+            lnk.unlink()
+            wr._lancer = lambda argv, env: _R(1, "boom")
+            res = wr.creer()
+            if res.get("ok") or "boom" not in res.get("raison", ""):
+                ennuis.append("un échec de PowerShell est annoncé comme réussi")
+            wr._lancer = lambda argv, env: _R(0)         # code 0 mais rien écrit
+            if wr.creer().get("ok"):
+                ennuis.append("succès annoncé alors que le fichier n'existe pas")
+        finally:
+            wr.propose, wr.cible, wr.chemin_raccourci, wr._lancer = sv
     finally:
         wm.PROFILE_DIR = sv_dir
         wing_ma3._ma3_base = sv_base
@@ -1665,7 +1737,8 @@ def test_desinstallation(ui):
               " ; ".join(ennuis))
     else:
         ok("dry-run fidèle : internes toujours supprimés, profils/journal/plugin "
-           "suivent leur case, disque intact")
+           "suivent leur case, disque intact ; raccourci Bureau retiré avec l'app, "
+           "chemins hors du script PowerShell, refus hors Windows")
 
 
 def test_connect_wing_verrou_et_boucle(ui, wc):

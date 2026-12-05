@@ -138,6 +138,7 @@ def statut() -> dict:
         # None hors Windows ou si le module est absent — l'UI s'en
         # sert pour masquer entièrement la carte, pas juste le désactiver.
         "capture":    capture_statut(),
+        "raccourci":  raccourci_statut(),
         "build":      {"server": core.BUILD, "date": core.BUILD_DATE,
                        "keyboard": etat.E.WS["helper_build"]},
         "reference":  core.reference_info(),
@@ -155,6 +156,14 @@ def statut() -> dict:
         # en dur côté interface (confusion déjà vécue).
         "log_file":   str(core.LOG_FILE),
     })
+
+
+def raccourci_statut():
+    """Carte « raccourci Bureau » : `None` = masquée (Mac, ou sources)."""
+    import wing_raccourci
+    if not wing_raccourci.propose():
+        return None
+    return {"existe": wing_raccourci.existe()}
 
 
 def capture_statut():

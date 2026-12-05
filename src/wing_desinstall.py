@@ -133,6 +133,13 @@ def plan(keep):
             else:                                      # wing_hw_state.json,
                 a_supprimer.append(p)                  # settings.json, .DS_Store…
 
+    # ── d. raccourci Bureau (Windows) : créé par l'app, donc retiré avec elle.
+    # Sans ça il resterait sur le Bureau, cassé, pointant vers un dossier vidé.
+    import wing_raccourci
+    lnk = wing_raccourci.chemin_raccourci()
+    if lnk is not None and lnk.is_file():
+        a_supprimer.append(lnk)
+
     return a_supprimer, a_garder
 
 

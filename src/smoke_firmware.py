@@ -766,7 +766,9 @@ process.stdout.write(JSON.stringify(R));""")
     # (c) repli manuel : UN bloc repliable, DERNIER de la carte Firmware, qui
     # contient le bouton de capture et les deux imports ; le bouton de capture
     # n'est visible que si la capture intégrée existe (s.capture non null).
-    carte = html[html.index('id="firmwareCard"'):html.index("<!-- ═══ Zone de désinstallation")]
+    carte = html[html.index('id="firmwareCard"'):min(html.index(m) for m in (
+        "<!-- ═══ Raccourci Bureau", "<!-- ═══ Zone de désinstallation")
+        if m in html)]
     m_rep = _re.search(r'<details class="help" id="hFirmware"[^>]*>.*?</details>', carte, _re.S)
     defauts_c = []
     if not m_rep:

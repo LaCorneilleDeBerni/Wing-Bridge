@@ -337,6 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/quit", "_post_quit"),
         ("/api/hard_reset", "_post_hard_reset"),
         ("/api/uninstall", "_post_uninstall"),
+        ("/api/raccourci/creer", "_post_raccourci_creer"),
         # 🔒 AUCUNE route de débogage ici. `/api/_debug_boom_usb_loop` (qui
         # tuait volontairement usb_loop) a été livrée en v1.0.0 alors que son
         # commentaire exigeait de la retirer : n'importe quel processus local
@@ -1668,6 +1669,13 @@ class Handler(BaseHTTPRequestHandler):
         # donc être fini avant que le minuteur ci-dessous ne se déclenche.
         core.restart_keyboard_helper()
         threading.Timer(0.4, core.restart_self).start()
+
+    def _post_raccourci_creer(self, body):
+        # Raccourci « Wing Bridge » sur le Bureau (Windows, app distribuée).
+        # Ailleurs : refus propre, jamais d'écriture. Voir wing_raccourci.py.
+        import wing_raccourci
+        rep = wing_raccourci.creer()
+        self._json(rep, 200 if rep["ok"] else 400)
 
     def _post_uninstall(self, body):
         # Désinstallation. Corps : {"keep": {"profiles": b, "log": b,

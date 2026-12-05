@@ -243,6 +243,10 @@ async function poll() {
     try { if (typeof majCapture === "function") majCapture(s.capture); }
     catch (err) { console.warn("majCapture:", err); }
 
+    // Carte « raccourci Bureau » (Windows) — même principe d'isolation.
+    try { if (typeof majRaccourci === "function") majRaccourci(s.raccourci); }
+    catch (err) { console.warn("majRaccourci:", err); }
+
     // Onglet Paramètres, carte grandMA3 : pastilles OSC / sonde + procédure
     // d'installation du plugin. Isolé de la même façon. majParametresGma3
     // vit dans parametres.js.

@@ -1316,6 +1316,19 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     </details>
   </div>
 
+  <!-- ═══ Raccourci Bureau (Windows seulement) — masquée tant que /api/status
+       ne dit pas `raccourci` non nul (voir majRaccourci, ui/parametres.js). -->
+  <div class="card" id="carteRaccourci" hidden>
+    <h2 data-i18n="ui.param.raccourci.titre">Raccourci sur le Bureau</h2>
+    <div class="muted" style="font-size:13px;margin-bottom:10px" data-i18n="ui.param.raccourci.txt">
+      Place un raccourci « Wing Bridge » sur ton Bureau pour lancer l'app d'un double-clic. Il est retiré par la désinstallation.
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="btnRaccourci" onclick="raccourciCreer()" data-i18n="ui.param.raccourci.bouton">Créer le raccourci</button>
+      <span class="muted" id="raccourciMsg" aria-live="polite"></span>
+    </div>
+  </div>
+
   <!-- ═══ Zone de désinstallation — TOUT À LA FIN, visuellement à part ═══
        Action destructive : le bouton n'efface rien, il ouvre une fenêtre de
        confirmation (voir #voileDesinstall). Toute la logique est dans
