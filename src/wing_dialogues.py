@@ -4,7 +4,6 @@ Sorti de `wing_handler.py` (audit du 25/09/2026, point D3) : ouvrir une
 boîte de dialogue du système n'est pas le métier d'un Handler HTTP.
 """
 
-import os
 import subprocess
 import sys
 

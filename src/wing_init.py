@@ -6,7 +6,6 @@ La wing nécessite un upload firmware ARM à chaque démarrage.
 import etat
 import hashlib
 import os, sys, time, usb.core, usb.util, usb.backend.libusb1
-from pathlib import Path
 
 VID = 0x03EB
 PID = 0x160B

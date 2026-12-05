@@ -1191,8 +1191,6 @@ def corriger_casse_attribut(nom: str) -> str:
 # 🔑 Le champ à lire est `subattribut` (h.SUBATTRIBUTE), jamais `nom` (h.name),
 # qui vaut le nom du FIXTURE pour tous les canaux. → docs/FADERS_ENCODERS.md.
 
-ROUES = 4                       # la wing en a 4
-
 
 def ma3_encodeurs() -> dict:
     """Ce que la sonde voit sous les encodeurs de MA3.
