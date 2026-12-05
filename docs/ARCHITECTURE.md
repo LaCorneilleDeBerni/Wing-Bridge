@@ -61,7 +61,7 @@ tromper, et on refera l'erreur sans ce garde-fou.
 |---|---|
 | `wing_bridge.py` parle à l'USB | **Non** : c'est une bibliothèque passive — définitions de paquets (`POLL`, `LED_A/B`, `CMD_264`) et décodeurs (`parse_state`, `parse_events`, `enc_delta`). Aucune boucle. C'est `wing_ui.usb_loop()` qui pilote |
 | `wing_mapper.py` envoie l'OSC | **Non** : il ne fait que charger/sauver/migrer les **profils**. L'OSC part de `wing_ui.py`, le seul module qui ouvre un client OSC |
-| `wing_hw_state.json` = état interne | **Non** : un seul champ, `fw_envoye_t` — l'horodatage anti-martèlement de l'envoi de firmware. Rien à voir avec l'état de la wing |
+| `wing_hw_state.json` = état interne | **Non** : l'état d'anti-martèlement du firmware, rien à voir avec l'état de la wing : `fw_envoye_t` (horodatage d'envoi), `bloque`/`bloque_t` (blocage connu) et `usbpcap_installe_par_nous` (drapeau de la capture Windows, qui survit à l'init réussi) |
 | `wing_ui` lit l'état dans un fichier | **Non** : l'état vit **en mémoire**, dans l'objet `etat.E` (`etat.E.STATE`, `etat.E.DEV`). L'interface web l'obtient par HTTP `/api/status` |
 
 ## Qui fait quoi, en une ligne chacun
@@ -98,9 +98,9 @@ colonne « Ne fait PAS » ne liste donc plus « X reste dans `wing_ui.py` ».
 | `wing_demenagement.py` | `garder()` : fait lever tout accès à un nom déménagé d'un module | — |
 | `wing_mapper.py` | Profils : charger, sauver, migrer. Table des raccourcis | pas d'USB, pas d'OSC |
 | `wing_detect.py` | Scan USB, identification des wings compatibles | n'initialise rien |
-| `wing_keyboard.py` | App séparée : consomme la file de frappes et les poste au PID de MA3 | ne touche pas à l'USB |
+| `wing_keyboard.py` | Sélecteur de plateforme de l'app séparée ; la logique est dans `wing_keyboard_macos.py` (CGEvent, poste au PID de MA3) et `wing_keyboard_windows.py` (SendInput) | ne touche pas à l'USB |
 | `wing_ui.html` | Le BALISAGE de l'interface | aucune logique métier, et plus aucun JavaScript |
-| `ui/*.js` | Le JavaScript, **un fichier par onglet** : `core` (socle), `aides`, `bridge`, `touches`, `faders_encodeurs`, `profils`, `parametres`, `init` | servis par `/ui/<nom>.js` en `no-store`, **liste blanche** de noms. **Portée globale**, jamais des modules ES. ⚠️ Ordre imposé : `core` en 1er, `init` en dernier |
+| `ui/*.js` | Le JavaScript, **un fichier par onglet** : `core` (socle), `i18n`, `aides`, `bridge`, `touches`, `faders_encodeurs`, `profils`, `parametres`, `init` | servis par `/ui/<nom>.js` en `no-store`, **liste blanche** de noms. **Portée globale**, jamais des modules ES. ⚠️ Ordre imposé : `core` en 1er, `init` en dernier |
 | `plugin_ma3/wingbridge.lua` | Sonde qui tourne **dans** MA3, publie un JSON | ne reçoit rien de l'app |
 
 ## Les quatre frontières, et pourquoi elles comptent
@@ -205,8 +205,7 @@ Sept, tous démons, lancés au démarrage :
 place** (`os.execv`, même PID). Conséquence documentée au prix fort : toute
 poignée USB non libérée sur un chemin d'erreur devient un **verrou permanent**
 sur le matériel, pas une simple fuite mémoire. Règle : tout chemin qui rend
-`None` doit d'abord libérer ce qu'il tient (voir `CONTRIBUTING.md`, « Règles de
-modification »).
+`None` doit d'abord libérer ce qu'il tient (voir `CONTRIBUTING.md`, « Editing rules »).
 
 ⚠️ **Nuance depuis la relecture de sécurité du 13/09/2026** : « ne meurt jamais
 volontairement » veut dire tenir en continu, pas qu'un SEUL fil `usb_loop`

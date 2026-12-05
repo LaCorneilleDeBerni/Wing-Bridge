@@ -47,7 +47,7 @@ and the Help tab). A translator treats them all the same; on the code side,
    acts as the allow-list for `POST /api/lang` (server engine).
 5. Add `"xx"` to **`LOCALES`** in `src/wing_ui.py` — without it, the
    `/locales/xx.json` route returns 404.
-6. Add a flag button to the header in `src/wing_ui.html`.
+6. Add a flag button to the header in `src/wing_ui.html`, handle it in `appliquerLangue` (highlighting) and add `"xx"` to the stored-language check at the top of `src/ui/i18n.js`, otherwise the choice is not remembered after a reload.
 7. Submit the change (pull request).
 
 The **full list** of contact points and the "the interface tolerates ± 35 % text

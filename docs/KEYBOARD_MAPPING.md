@@ -557,7 +557,7 @@ ce piège, en plus de cette section.
 
 **Indexé par TOKEN** (`"Menu"`), **pas par code bouton brut** (`"0x05"`). Une
 première version indexait par le code : un défaut réel, puisque **ce code est
-propre à chaque wing** (`CONTRIBUTING.md` : « chaque wing est différente ») —
+propre à chaque wing** (`CONTRIBUTING.md` : « Every wing is different ») —
 une autre wing peut avoir un code différent pour Menu, ou 0x05 sur un tout autre
 bouton. Indexer par token
 fait suivre le double-appui au BOUTON tel qu'assigné, jamais à sa position

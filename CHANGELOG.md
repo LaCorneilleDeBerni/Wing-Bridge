@@ -197,10 +197,11 @@ capture did not work, because of a USB problem.
   primary button while the firmware is missing. Covered by the existing check
   (5c) of the firmware smoke test. NOT verified in a real browser on Windows.
 
-- Firmware card: the two manual imports (`.pcapng` and `.bin`) now live in a single
+- Firmware card: the manual `.pcapng` import now lives in a single
   collapsible “Manual fallback” block, closed by default and placed last in the
   card, on every system. The old discreet “Manual fallback” link and its
-  show/hide logic are gone. The capture button is unchanged.
+  show/hide logic are gone. The capture button is unchanged. The `.bin` import is
+  only available from the Setup assistant's Firmware card.
 - Plugin location in the grandMA3 Plugins pool: the default is now 1 (was 3),
   and the setup assistant's Plugin card shows the field before “Install the
   plugin”, with a note that grandMA3 asks Overwrite, Merge or Cancel when the
@@ -259,7 +260,8 @@ step, you press “Next”, and nothing automatic starts before you do.
   (Windows permission + USBPcap install, extraction, USBPcap removal) only
   start on that click, and a click arriving while a detection is red is
   ignored and logged. Timeouts are safety nets behind the click, not
-  drivers. Not yet tested on a Windows machine.
+  drivers. Not yet tested on a Windows machine (superseded: verified on
+  2026-11-16, see above).
 - **Capture assistant, UI pass after the first real test (Windows x64).** The
   assistant now opens as a modal panel ("Step N/7") over a blurred page while
   it runs; the "Capture from grandMA2 onPC" button is hidden during the

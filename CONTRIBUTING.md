@@ -60,13 +60,13 @@ python3 -m venv ~/wing-env
 brew install libusb                       # macOS
 
 cd src
-~/wing-env/bin/python3 smoke_test.py      # ~82 checks, ~35 s, no hardware
+~/wing-env/bin/python3 smoke_test.py      # ~83 checks, ~45 s, no hardware
 ```
 
 | Script | When | Effect |
 |---|---|---|
 | `./build_server.sh` | **95 % of cases** — engine change | rebuild of the engine only, **preserves the keyboard helper's Accessibility permission** |
-| `./build_app.sh` | only if `wing_keyboard.py` changes | full rebuild — **the Accessibility permission drops** and must be re-granted by hand |
+| `./build_app.sh` | only if `wing_keyboard*.py` changes | full rebuild — **the Accessibility permission drops** and must be re-granted by hand |
 | `.\build_windows.ps1` | Windows x64 build (PowerShell) | engine + keyboard helper frozen into `dist-windows\` |
 | `./build_zip_macos.sh` | after a macOS build, to produce the release asset | zips `Wing Bridge.app` and **verifies the ad-hoc signature survives a compress/extract round-trip** (also checks: no `._*` files, no `wing_firmware.bin`, no personal-name leak, universal engine) |
 
@@ -89,8 +89,8 @@ never contains `wing_firmware.bin`.
 ### Interface: markup and JavaScript SEPARATE
 
 - **The markup** lives in `src/wing_ui.html` — it contains **no JavaScript**.
-- **The JavaScript** lives in `src/ui/`, **one file per tab**: `core`, `aides`,
-  `bridge`, `touches`, `faders_encodeurs`, `profils`, `parametres`, `init`.
+- **The JavaScript** lives in `src/ui/`, **one file per tab**: `core`, `i18n`,
+  `aides`, `bridge`, `touches`, `faders_encodeurs`, `profils`, `parametres`, `init`.
 - ⚠️ **Global scope mandatory, never `type="module"`**: about forty inline
   handlers (`onclick=…`) in the markup depend on it and would all die silently.
 - ⚠️ **Imposed load order**: `core` first (it declares the globals), `init` last
@@ -136,7 +136,7 @@ as **silence**.
 | **a comment that describes a decision** | check it still describes the code below it. A false comment is worse than no comment — it makes people re-try what works, or trust what doesn't |
 | **a field added to the Lua probe** | copy it into `wing_ma3.ma3_etat()` (`base.update(...)`) — otherwise the probe publishes it and it never reaches the app. Forgotten twice |
 | **the lookup of MA3's PID** | go through `pgrep` (macOS) / window re-enumeration (Windows), **never** a list frozen in a process with no run loop — the keystrokes would go to a dead PID, silently |
-| **`wing_keyboard.py`** | that's `build_app.sh` (full build) → the Accessibility permission drops |
+| **`wing_keyboard*.py`** | that's `build_app.sh` (full build) → the Accessibility permission drops |
 | **anything at all** | `smoke_test.py` runs before every build and **cancels the build** if it fails — do not bypass it |
 
 ### The three USB link buttons

@@ -30,7 +30,7 @@ tested by the author, but most of the code was not hand-written.
 
 In practice:
 
-- There is an 82-check test suite, and every feature was verified against a
+- There is an 83-check test suite, and every feature was verified against a
   real wing and a real grandMA3 onPC before release.
 - The USB protocol was reverse-engineered and checked byte-for-byte against
   packet captures.
@@ -152,7 +152,7 @@ Bridge/` on macOS, `%APPDATA%\Wing Bridge\` on Windows.
 
 ### Configuring the firmware
 
-In **Settings → 🧩 Wing firmware**, two ways to provide it:
+With the **Setup** button (**Settings → 🧩 Wing firmware**), two ways to provide it:
 
 - **a `.pcapng` capture** of a grandMA2 onPC session (the app reconstructs the
   firmware on its own, pure Python);
@@ -167,8 +167,8 @@ it temporarily installs the capture tool, reads the firmware while grandMA2 onPC
 pushes it to the wing, then **uninstalls it** (unless it was already present).
 The assistant is a sequence of **7 cards**, each with its own detection dots:
 nothing automatic starts until you click **Next**, and Next is only enabled
-once the card's detections are green (not yet tested on a Windows machine
-since this rewrite). Details in the **Help** tab and in
+once the card's detections are green (verified end to end on a real
+Windows 11 PC for v1.0.2 and v1.0.3). Details in the **Help** tab and in
 [`docs/HARDWARE.md`](docs/HARDWARE.md).
 
 ### The interface tabs
@@ -180,7 +180,7 @@ since this rewrite). Details in the **Help** tab and in
 | **Faders** | Type and target of the 8 faders (executor, crossfade, GrandMaster, Speed Master…), pickup |
 | **Encoders** | Attribute groups for the 4 wheels, directory of MA3's attributes |
 | **Profiles** | Save/load mappings by name — one profile per wing |
-| **Settings** | 7 cards: **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, uninstall |
+| **Settings** | 8 cards: **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, uninstall |
 | **Help** | All of the app's help, organised by tab — including installing the MA3 plugin |
 
 ### MA3 plugin — the console's state feedback
@@ -288,7 +288,8 @@ hardware you use alongside Wing Bridge.
   made on a Windows PC, or a `.bin`.
 - **Known issue — integrated firmware capture can hang on some PCs.** On one
   tested machine (Dell XPS 7590, Windows 11 Pro) every attempt stalled at step
-  3 (“Preparing the recording”) for ~5½ minutes and then failed with no
+  3 of the old capture assistant (build 252, then titled “Preparing the
+  recording”) for ~5½ minutes and then failed with no
   interface detected, while the same build works on the development PC. The
   cause is **not established** (the elevated USBPcap helper never reported
   back). If this happens to you: close grandMA2 onPC, restart Windows once,
@@ -306,12 +307,12 @@ hardware you use alongside Wing Bridge.
 - **Not notarised (no paid Apple account).** The macOS app is ad-hoc signed;
   first launch needs *System Settings → Privacy & Security → “Open Anyway”*
   (Windows: *More info → Run anyway*). See [“First launch”](#first-launch).
-- **grandMA3: tested with versions 2.4.x and 2.5.x** (2.5.0.3 included). The Lua
+- **grandMA3: tested with versions 2.4.x and 2.5.x** (2.5.0.3 included; 2.5.1.0 verified for v1.0.3). The Lua
   probe runs under Lua 5.5. A newer version may rename a keyword or an
   attribute: Wing Bridge then reads the list from the installed manual and flags
   it in the interface rather than failing silently.
 - Only the wing with VID `0x03EB` / PID `0x160B` is supported. Another model?
-  **Settings → Detection → Test the handshake**: if the response differs, its
+  **Settings → 🔍 USB detection → 🧪 Test the handshake**: if the response differs, its
   protocol will need to be captured (see [`docs/HARDWARE.md`](docs/HARDWARE.md)).
 
 ---
@@ -358,7 +359,7 @@ Wing 2 vers 3/
 │   ├── wing_*.py           the engine's modules (see docs/ARCHITECTURE.md)
 │   ├── wing_firmware_extract.py  reconstructs the firmware from a capture (pure Python)
 │   ├── wing_keyboard*.py   console-mode keyboard helper (macOS / Windows)
-│   ├── smoke_test.py       82 checks, run before every build
+│   ├── smoke_test.py       83 checks, run before every build
 │   ├── build_server.sh     rebuild of the engine only (the normal case)
 │   ├── build_app.sh        full rebuild (keyboard helper included)
 │   ├── build_zip_macos.sh  package the signed .app into the release .zip
@@ -424,7 +425,7 @@ of the code). On the build Mac, after the `python3 -m venv` from
 
 ```bash
 cd src
-~/wing-env/bin/python3 smoke_test.py   # ~82 checks, ~35 s, no hardware
+~/wing-env/bin/python3 smoke_test.py   # ~83 checks, ~45 s, no hardware
 ./build_server.sh                      # rebuild of the ENGINE only — the normal case (95 %)
 ```
 

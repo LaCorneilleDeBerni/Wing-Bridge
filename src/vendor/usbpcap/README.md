@@ -2,7 +2,7 @@
 
 Installeur officiel **USBPcap 1.5.4.0** (desowin/usbpcap), figé ici pour
 la capture intégrée du firmware (`src/wing_firmware_capture.py`, Windows
-uniquement). Voir `docs/WINDOWS.md`, section « Capture firmware
+uniquement). Voir `docs/WINDOWS.md`, section « Capture du firmware
 intégrée », pour le contexte.
 
 | | |
