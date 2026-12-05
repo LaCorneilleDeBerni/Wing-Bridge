@@ -9,7 +9,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [1.0.3] — 2026-12-04
 
-Build **#268** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
+Build **#269** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
 PC (AZERTY keyboard, wing, grandMA3 2.5.1.0) and on a Mac (AZERTY, grandMA3,
 wing): full integrated firmware capture runs (USBPcap absent, and already
 installed), the capture rescue button, every wing key including long presses on
