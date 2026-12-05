@@ -200,6 +200,7 @@ $engineArgs = @(
     '--add-data', "$SRC\ui;ui",
     '--add-data', "$SRC\locales;locales",
     '--add-data', "$SRC\plugin_ma3;plugin_ma3",
+    '--add-data', "$SRC\vendor\licences;licences",
     '--add-data', "$SRC\profiles;profiles",
     '--add-binary', "$LIBUSB;.",
     # Capture intégrée du firmware (Windows) — l'installeur vendoré ET les
@@ -223,7 +224,8 @@ $needed = @(
     'ui\faders_encodeurs.js', 'ui\profils.js', 'ui\parametres.js', 'ui\init.js',
     'locales\fr.json', 'locales\en.json',
     'plugin_ma3\wingbridge.lua', 'plugin_ma3\wingbridge.xml',
-    'plugin_ma3\wingloader.lua', 'plugin_ma3\wingloader.xml'
+    'plugin_ma3\wingloader.lua', 'plugin_ma3\wingloader.xml',
+    'licences\libusb-LGPL-2.1.txt'   # texte LGPL exigé pour redistribuer libusb.dll
 )
 foreach ($f in $needed) {
     $leaf = Split-Path $f -Leaf

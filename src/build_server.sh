@@ -117,6 +117,7 @@ fi
   --add-data "$SRC/ui:ui" \
   --add-data "$SRC/locales:locales" \
   --add-data "$SRC/plugin_ma3:plugin_ma3" \
+  --add-data "$SRC/vendor/licences:licences" \
   --add-binary "$LIBUSB:." \
   "$SRC/wing_ui.py" > "$TMP/pyinstaller.log" 2>&1 || {
     echo "✗ Échec build — log :"; tail -20 "$TMP/pyinstaller.log"; exit 1
@@ -154,6 +155,16 @@ for _f in locales/fr.json locales/en.json; do
   if ! find "$DEST" -path "*/$_f" -print -quit | grep -q .; then
     echo "✗ $_f absent du bundle — le bilingue serait cassé (interface figée en français)."
     echo "  Vérifie la ligne --add-data \"\$SRC/locales:locales\" de ce script."
+    exit 1
+  fi
+done
+
+# Licence LGPL-2.1 de libusb : redistribuer libusb sans en fournir le texte
+# est un manquement à la licence (THIRD_PARTY.md). Absente du bundle → on bloque.
+for _f in licences/libusb-LGPL-2.1.txt; do
+  if ! find "$DEST" -path "*/$_f" -print -quit | grep -q .; then
+    echo "✗ $_f absent du bundle — licence LGPL de libusb non redistribuée."
+    echo "  Vérifie la ligne --add-data \"\$SRC/vendor/licences:licences\" de ce script."
     exit 1
   fi
 done

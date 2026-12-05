@@ -447,8 +447,9 @@ text in [`LICENSE`](LICENSE).
 
 It embeds third-party components that keep **their own license** (they are not
 re-licensed under GPL-3.0): the **USBPcap** installer is aggregated **unmodified**
-(driver under GPLv2, command-line tool under BSD 2-Clause), **libusb** is under
-LGPL-2.1, and the Python dependencies (pyusb, python-osc, pyobjc) keep their
+(driver under GPLv2, command-line tool under BSD 2-Clause), **libusb** (macOS dylib and Windows DLL, separate replaceable library files) is
+under LGPL-2.1 — license text in `src/vendor/licences/libusb-LGPL-2.1.txt`,
+shipped in the app under `licences/` — and the Python dependencies (pyusb, python-osc, pyobjc) keep their
 respective licenses. PyInstaller, the build tool, carries an **explicit
 exception** that means the executables it produces are **not** forced to GPL.
 The details, version by version, are in [`THIRD_PARTY.md`](THIRD_PARTY.md).

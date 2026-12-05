@@ -9,7 +9,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [1.0.3] — 2026-12-04
 
-Build **#269** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
+Build **#270** on both platforms. Verified on 2026-12-03/04 on a real Windows 11
 PC (AZERTY keyboard, wing, grandMA3 2.5.1.0) and on a Mac (AZERTY, grandMA3,
 wing): full integrated firmware capture runs (USBPcap absent, and already
 installed), the capture rescue button, every wing key including long presses on
@@ -109,6 +109,11 @@ capture did not work, because of a USB problem.
   not verified on the console.
 
 ### Added
+
+- The LGPL-2.1 license text of **libusb** is now shipped inside the app (`licences/`)
+  and checked in both release zips, and `THIRD_PARTY.md` now lists the three
+  vendored binaries (USBPcap installer, libusb dylib for macOS, libusb DLL for
+  Windows), with where to get the source and how to replace the library.
 
 - A keystroke can only carry one function: assigning a keyboard shortcut that
   another key already uses now asks “This key is already set on X. Replace it?

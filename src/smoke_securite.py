@@ -1412,6 +1412,49 @@ def test_amorce_elevee_verifiee():
     else:
         echec("réinjection du .ps1 d'origine NON détectée — contrôle aveugle")
 
+    # (b) Redistribution de libusb (LGPL-2.1) : audit du 05/12/2026. THIRD_PARTY.md
+    # affirmait « aucune dylib vendorée côté Windows » alors que libusb-1.0.dll
+    # est embarquée. La licence doit exister, être mentionnée, et voyager.
+    defauts = _defauts_licence_libusb()
+    if defauts:
+        echec("redistribution de libusb (LGPL-2.1) non conforme", " ; ".join(defauts))
+    else:
+        ok("libusb (LGPL-2.1) : texte de licence présent, THIRD_PARTY.md le "
+           "cite, les 3 scripts de build l'embarquent")
+
+
+_LICENCE_LIBUSB = "vendor/licences/libusb-LGPL-2.1.txt"
+
+
+def _defauts_licence_libusb(racine=None):
+    """Liste des manquements à la redistribution LGPL de libusb ([] = conforme).
+
+    `racine` = dossier qui contient src/ (et THIRD_PARTY.md) ; défaut = dépôt.
+    """
+    racine = Path(racine) if racine else HERE.parent
+    src = racine / "src"
+    defauts = []
+    lic = src / _LICENCE_LIBUSB
+    texte = lic.read_text(encoding="utf-8", errors="replace") if lic.is_file() else ""
+    if not texte.strip():
+        defauts.append(f"{_LICENCE_LIBUSB} absent ou vide")
+    elif "GNU LESSER GENERAL PUBLIC LICENSE" not in texte or "Version 2.1" not in texte:
+        defauts.append(f"{_LICENCE_LIBUSB} n'est pas le texte de la LGPL 2.1")
+    tp = racine / "THIRD_PARTY.md"
+    tp_txt = tp.read_text(encoding="utf-8") if tp.is_file() else ""
+    for mot in ("libusb", "LGPL", _LICENCE_LIBUSB):
+        if mot not in tp_txt:
+            defauts.append(f"THIRD_PARTY.md ne mentionne pas « {mot} »")
+    for script in ("build_server.sh", "build_app.sh", "build_windows.ps1"):
+        f = src / script
+        code = f.read_text(encoding="utf-8") if f.is_file() else ""
+        # Ligne d'ARGUMENT réelle (pas un echo ou un commentaire qui cite l'option).
+        if not any(l.strip().lstrip("'").startswith("--add-data")
+                   and "vendor" in l and "licences" in l
+                   for l in code.splitlines()):
+            defauts.append(f"{script} n'embarque pas vendor/licences (--add-data)")
+    return defauts
+
 
 # ── 72. Le journal ne touche plus au disque depuis la boucle USB ──────────────
 

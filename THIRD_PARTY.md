@@ -1,8 +1,9 @@
 # THIRD_PARTY — vendored third-party components
 
-Wing Bridge is distributed with two third-party components, both vendored in
-`src/vendor/`. Neither is a downloader: each has a pinned version and a verified
-fingerprint.
+Wing Bridge is distributed with three third-party binary components: the USBPcap
+installer (Windows) and the libusb library for macOS, both vendored in
+`src/vendor/`, plus the libusb DLL for Windows (`src/libusb-1.0.dll`). None of
+them is a downloader: each is a fixed file tracked in the repository.
 
 ## USBPcap 1.5.4.0 (Windows only)
 
@@ -10,8 +11,8 @@ fingerprint.
 takes to read the wing's firmware once, while grandMA2 onPC sends it
 (`src/wing_firmware_capture.py`), then **uninstalled automatically** — unless it
 was already present on the machine beforehand (in which case Wing Bridge doesn't
-touch what isn't its own). See `docs/WINDOWS.md`, section « Capture firmware
-intégrée », for the details of the mechanism and the proof that the machine
+touch what isn't its own). See `docs/WINDOWS.md`, section « Capture du firmware
+intégrée (USBPcap) », for the details of the mechanism and the proof that the machine
 stays clean after use.
 
 - Source: https://github.com/desowin/usbpcap (author: Tomasz Mon)
@@ -26,12 +27,34 @@ stays clean after use.
   the vendored version remains available at that same address (tag `1.5.4.0`),
   satisfying the source availability the GPLv2 requires for the driver part.
 
-## libusb (macOS)
+## libusb (macOS dylib and Windows DLL)
 
-`src/vendor/libusb-1.0.0.dylib` — generic USB library used by `pyusb` to talk to
-the wing under macOS (fallback under Windows: the WinUSB driver, no vendored
-dylib on the Windows side). LGPL-2.1 license.
-Source: https://github.com/libusb/libusb.
+libusb is the generic USB library `pyusb` uses to talk to the wing. It is
+redistributed in **two binaries**, one per platform:
+
+| Binary | Platform | What it is |
+|---|---|---|
+| `src/vendor/libusb-1.0.0.dylib` | macOS | Universal build (Intel + Apple Silicon, macOS 11 minimum), compiled from the official libusb source tarball by `src/build_libusb_universal.sh` (script default: libusb **1.0.29**; the version string is not stored in the binary, so this is the version the script requests, not something read back from the file). |
+| `src/libusb-1.0.dll` | Windows x64 | Prebuilt libusb DLL (WinUSB backend). Its file metadata reports version **1.0.30.12037**; the embedded build path shows it was produced by the `libusb-package` project, from libusb sources. |
+
+- Project: https://libusb.info — **source code**: https://github.com/libusb/libusb
+  (tarballs and tags per release; the macOS dylib corresponds to tag `v1.0.29`
+  as built by the script above).
+- License: **GNU LGPL 2.1 or later** (libusb is LGPL-2.1-or-later). The full
+  license text, as published by the libusb project, is shipped with the app in
+  `src/vendor/licences/libusb-LGPL-2.1.txt` (embedded at `licences/` in the
+  distributed application and in the release zips).
+- Replacing the library: in both cases libusb is a **separate dynamic library
+  file**, not linked statically into Wing Bridge's executable. PyInstaller
+  places it next to the engine inside the application (`_internal/` of the
+  engine folder), so a user can replace it with another (modified or newer)
+  build of libusb of the same name. On macOS the application is ad-hoc signed,
+  so after replacing the file it must be re-signed locally
+  (`codesign --force --deep -s - "Wing Bridge.app"`).
+- Wing Bridge does not modify libusb: the macOS dylib is built from the
+  unmodified upstream sources by the script (the build is only stripped of
+  debug info and re-signed ad hoc), and the Windows DLL is used as published
+  by its builder.
 
 ## Runtime dependencies (pip)
 
