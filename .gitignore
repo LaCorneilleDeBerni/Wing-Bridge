@@ -70,7 +70,7 @@ src/profiles/*
 /src/wing_firmware.bin
 
 # Config Claude Code locale (permissions par machine)
-.claude/settings.local.json
+.claude/
 
 # Retours de testeurs (journaux de tiers) : jamais dans le dépôt public
 Bug report/
