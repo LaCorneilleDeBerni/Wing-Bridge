@@ -1069,7 +1069,7 @@ la v1.0.0 téléchargée de GitHub** ; une instance relancée se fige après
 - uptime réel : **73 jours** (dernier démarrage le 31/08), aucun réglage TCP
   surchargé dans le registre ;
 - un premier « redémarrage » n'a rien changé : `LastBootUpTime` toujours au
-  31/08. l'auteur avait fait **Arrêter** : avec le **démarrage rapide** (Fast
+  31/08. L'auteur avait fait **Arrêter** : avec le **démarrage rapide** (Fast
   Startup, activé par défaut), Windows met le noyau en veille prolongée et
   **restaure l'état TCP** au rallumage. D'où « éteint plusieurs fois » et
   « 73 jours sans redémarrage » vrais en même temps ;
