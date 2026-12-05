@@ -12,6 +12,10 @@ the project aims for [semantic versioning](https://semver.org/).
 - **Windows: a “Desktop shortcut” button** (*Settings*) creates a `Wing Bridge` shortcut on the Desktop (OneDrive-redirected Desktops included). Uninstalling removes it. Not shown on macOS, where `Wing Bridge.app` already launches like any app.
 - **Windows: optional “Desktop shortcut” card in the guided setup**, right after Firmware (9 cards instead of 8; macOS unchanged). It is orange until the shortcut exists, never blocks “Next”, and the setup opens on it right after a successful firmware capture.
 
+### Fixed
+
+- **grandMA3 crashed when closed while the Wing Bridge plugin was running** (reproduced 5 times out of 5 on macOS, grandMA3 2.5.1.0; no crash with the plugin missing, installed but not started, or stopped first). The plugin (now v14) loops with `coroutine.yield` instead of chained `Timer()` calls, and closes cleanly in our tests. The underlying cause is not established. Verified on macOS only; not yet verified on Windows.
+
 ### Changed
 
 - Documentation: figures and cross-references brought up to date (83 checks, 8 setup cards), `HARDWARE.md` describes the 7-card capture flow, the known firmware-capture issue now says “cause not established”.

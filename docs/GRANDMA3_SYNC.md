@@ -248,7 +248,7 @@ elle liste les points à vérifier au lieu de désigner un coupable. Si l'app di
 
 > 🔁 **Le plugin est à RELANCER après CHAQUE lancement de grandMA3.** La sonde
 > ne survit pas au redémarrage du process : l'état global `_G.WingBridgeEtat`
-> **et** le `Timer` qui écrit le fichier meurent avec MA3. Au rechargement du
+> **et** la boucle qui écrit le fichier (une coroutine `coroutine.yield` depuis la v14, plus un `Timer`) meurent avec MA3. Au rechargement du
 > showfile, MA3 recompile le code du plugin (cf. `keyword_reloadallplugins.html`,
 > « When the show file is loaded, the external Lua files … are reloaded ») mais
 > **ne l'EXÉCUTE pas** — lancer un plugin passe toujours par le mot-clé `Plugin`
@@ -1566,3 +1566,12 @@ revérifiée en réel sur ce point : non vérifié.
 
 Voir aussi `docs/KEYBOARD_MAPPING.md` pour le carton « Raccourcis clavier »
 et l'horodatage du dernier envoi.
+
+## 🔴 Plantage de grandMA3 à la fermeture, sonde en marche (06/12/2026)
+
+- **Constat (Mac, grandMA3 2.5.1.0, mesuré par l'auteur)** : plugin jamais installé, installé non lancé, ou lancé puis arrêté avant la fermeture → aucun plantage. **Sonde en marche à la fermeture → plantage, 5 fois sur 5** (version v13 à chaîne de `Timer()`). Les 4 rapports de 05-06/12 ont la même signature : `abort()` appelé depuis `app_gma3`, même adresse. Un rapport du 04/12 (autre type : erreur d'allocation dans `MainTask`) a la sonde active aussi ; lien non établi.
+- **Banc d'essai** (hors dépôt, `src/sandbox/ma3_fermeture/`) : la sonde d'essai en mode N (identique à la production) plante 2/2 ; en mode C (même lectures, boucle `coroutine.yield` à la place de `Timer`) elle ferme proprement, 2/2, avec 93 relevés et 0 erreur avant fermeture.
+- **Décision** : v14 boucle par `coroutine.yield(PERIODE_S)` (l'argument est en SECONDES), sans `Timer()`. Le test de fumée refuse le retour de `Timer(` dans le plugin.
+- **Cause exacte NON établie** (symboles retirés ; aucune doc MA3 ne décrit un hook de fermeture pour un plugin). Les modes R / T / W de la sonde d'essai (lectures seules, minuterie seule, écriture seule) n'ont pas été joués : ils ne servent plus tant que la v14 ferme proprement.
+- **Vérifié par l'auteur sur Mac avec la v14 de production (06/12/2026)** : démarrage « v14 », arrêt puis redémarrage, relance par le bouton de l'app, fermeture de grandMA3 sonde en marche sans plantage (essai par l'auteur, nombre de fermetures non consigné au-delà de « deux si possible »).
+- **Non vérifié** : Windows (l'Asus plantait aussi) ; cadence réelle de `yield(0.2)` ; tenue sur une longue durée.

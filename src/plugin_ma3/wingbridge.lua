@@ -56,6 +56,9 @@
 --  !! ECRITURE ATOMIQUE : .tmp puis os.rename. Wing Bridge relit ce fichier
 --  en permanence et ne doit jamais tomber sur une moitie de fichier.
 --
+--  (HISTORIQUE : la sonde bouclait par Timer() jusqu'a la v13, remplace par une
+--  boucle coroutine.yield en v14 - voir la fin du fichier. La mesure ci-dessous
+--  vaut pour Timer ; la cadence de yield n'a pas ete remesuree.)
 --  !! LA DOC DE MA3 EST FAUSSE SUR CE POINT. Elle affirme que Timer() prend
 --  un delai en SECONDES ENTIERES (page lua_objectfree_timer). Mesure : les
 --  fractions marchent parfaitement. Cadence reelle relevee sur les dates du
@@ -85,7 +88,6 @@
 
 local NOM_FICHIER = "wingbridge_state.json"
 local PERIODE_S   = 0.2
-local PAR_SALVE   = 300
 -- PIEGES DU CHAMP `horodate`, tous les deux payes :
 --   - `Time()` ne renvoie PAS un epoch (mesure Windows : 17931 = uptime) ;
 --     `os.time()` si.
@@ -99,7 +101,7 @@ local PAR_SALVE   = 300
 -- expose par osc_config_ma3), `executor`/`special` de lire_raccourci (non lus).
 -- Le bump de VERSION sert a verifier dans /api/status / le fichier d'etat que
 -- la sonde redeployee est bien la nouvelle.
-local VERSION     = 13
+local VERSION     = 14
 
 -- Les raccourcis clavier changent rarement : les relire 5 fois par seconde
 -- serait du gaspillage pur. Une fois toutes les 3 s suffit largement.
@@ -112,8 +114,6 @@ local etat = _G.WingBridgeEtat
       or { actif = false, tours = 0, erreurs = 0, generation = 0 }
 etat.generation = etat.generation or 0
 _G.WingBridgeEtat = etat
-
-local armer
 
 
 -- -- Encodage JSON -------------------------------------------------------------
@@ -707,14 +707,6 @@ local function releve(gen)
 end
 
 
-armer = function(gen)
-    Timer(function() releve(gen) end, PERIODE_S, PAR_SALVE,
-          function()
-              if etat.actif and gen == etat.generation then armer(gen) end
-          end)
-end
-
-
 -- Messages en ASCII pur : la ligne de commande de MA3 avale certains
 -- caracteres Unicode (tiret cadratin et fleche disparaissaient).
 return function()
@@ -736,5 +728,18 @@ return function()
            " s (generation " .. gen .. ")")
     Printf("WingBridge v" .. VERSION .. " : fichier " .. chemin())
     releve(gen)
-    armer(gen)
+
+    -- 🔴 BOUCLE PAR COROUTINE, PAS DE Timer() (v14, 06/12/2026).
+    -- Avec une chaine de Timer(), fermer grandMA3 sonde EN MARCHE le faisait
+    -- planter a coup sur (mesure sur Mac : 5 fermetures sur 5, meme adresse
+    -- d'abort() dans app_gma3 ; sonde absente, posee, ou arretee avant la
+    -- fermeture : 0 plantage). La MEME sonde en boucle `coroutine.yield`
+    -- ferme proprement (2 fermetures sur 2). Cause exacte non etablie : ne
+    -- pas reintroduire Timer() sans refaire l'essai de fermeture.
+    -- Le plugin lance par `Plugin N` est une coroutine : yield rend la main a
+    -- MA3 pendant PERIODE_S secondes (l'argument est en SECONDES).
+    while etat.actif and gen == etat.generation do
+        coroutine.yield(PERIODE_S)
+        releve(gen)
+    end
 end

@@ -48,6 +48,17 @@ def test_plugin_lua():
         echec("erreur de syntaxe dans le plugin Lua", r.stderr or r.stdout)
         return
 
+    # 🔴 Fermer grandMA3 SONDE EN MARCHE le faisait planter quand elle bouclait
+    # par une chaîne de Timer() (mesuré 5/5 sur Mac, 06/12/2026) ; la même sonde
+    # en boucle `coroutine.yield` ferme proprement. Le contrôle refuse le retour
+    # de Timer() (hors commentaires) et exige la boucle par yield.
+    code = "\n".join(l.split("--")[0] for l in plugin.read_text(encoding="utf-8").splitlines())
+    if "Timer(" in code or "coroutine.yield(" not in code:
+        echec("wingbridge.lua : la sonde doit boucler par coroutine.yield, JAMAIS par Timer() "
+              "(grandMA3 plante à la fermeture sonde en marche — voir le commentaire de la boucle)")
+        return
+    ok("wingbridge.lua boucle par coroutine.yield, sans Timer() (plantage de fermeture de MA3)")
+
     # L'encodeur JSON du plugin est fait maison — ExportJson de MA3 produit du
     # JSON invalide (clés sans guillemets, vérifié). Un encodeur
     # maison non testé, ce serait remplacer un format cassé par un autre.
