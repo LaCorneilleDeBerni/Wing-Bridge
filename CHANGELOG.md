@@ -17,6 +17,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- **Windows: after the wing's cable is pulled and plugged back, the bridge now resumes by itself.** Windows reports the pull as an I/O error (errno 5) rather than a disconnection, so the automatic reconnection brought the wing back but left the bridge stopped. The reconnection now arms the same resume as a detected disconnection (not after a learning session).
 - **Windows: the log no longer claims files were “reassigned to your account” at every launch.** Windows reports every file owner as 0, so the check counted all settings files as repaired. It now counts only files whose owner really changed.
 - **Windows: a browser that drops a request no longer writes a false “Error … 500” line in the log** (`ConnectionAbortedError`).
 - **The MA3 probe state is no longer reported active for a few seconds after launch from a days-old file** when grandMA3 was already running (the freshness is judged on the file date alone).

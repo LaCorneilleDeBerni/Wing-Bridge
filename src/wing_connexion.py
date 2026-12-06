@@ -455,6 +455,17 @@ def _flux_muet():
     if (etat.E.STATE["want_connected"] and not etat.E.STATE["connecting"]
             and maintenant - RECO_AUTO["t"] > RECO_AUTO_DELAI):
         RECO_AUTO["t"] = maintenant
+        # 🔑 Reprise du bridge, comme dans la branche WingUnplugged de `_usb_boucle` :
+        # sous Windows un arrachage donne `errno 5` (simple erreur d'E/S, jamais
+        # WingUnplugged) et c'est CE filet qui reconnecte ; or `connect_wing`
+        # remet le mode à « idle ». Sans cette ligne la wing revenait seule mais
+        # le bridge restait arrêté (constaté sur un PC Windows réel, 90 s).
+        # Pas de reprise fantôme après un apprentissage.
+        with etat.E.LOCK:
+            if etat.E.STATE["mode"] == "bridge":
+                etat.E.STATE["resume_mode"] = "bridge"
+            elif etat.E.STATE["mode"] == "learn":
+                etat.E.STATE["resume_mode"] = None
         core.log("journal.wing.reco_auto")
         threading.Thread(target=lambda: core.connect_wing(force=True, quiet=True),
                          daemon=True).start()

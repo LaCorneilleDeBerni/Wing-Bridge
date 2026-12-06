@@ -2168,6 +2168,46 @@ def test_get_status_verrou_minimal(ui):
         echec("contrôle « fichiers réattribués » : exception",
               f"{type(e).__name__}: {e}")
 
+    # Flux USB muet (errno 5 sous Windows après un arrachage) : la reconnexion
+    # automatique doit ARMER la reprise du bridge, comme le fait WingUnplugged ;
+    # sinon la wing revient seule mais le bridge reste arrêté (constaté sur un PC
+    # Windows réel). Apprentissage : pas de reprise fantôme.
+    try:
+        import wing_connexion as _wcx
+        import threading as _th2
+        res = {}
+        sauv_f = (dict(_wcx.WING_FLUX), dict(_wcx.RECO_AUTO), dict(etat.E.STATE),
+                  getattr(ui, "connect_wing", None), ui.log)
+        try:
+            ui.log = lambda *a, **k: None
+            ui.connect_wing = lambda **k: None
+            for mode_av, attendu in (("bridge", "bridge"), ("learn", None), ("idle", None)):
+                _wcx.WING_FLUX.update(last_ok=time.time() - 100.0, muette=False,
+                                      signale=True, erreur="")
+                _wcx.RECO_AUTO["t"] = 0.0
+                etat.E.STATE.update(mode=mode_av, resume_mode=None, want_connected=True,
+                                    connecting=False)
+                _wcx._flux_muet()
+                res[mode_av] = etat.E.STATE["resume_mode"]
+                if res[mode_av] != attendu:
+                    echec(f"flux muet en mode « {mode_av} » : reprise {res[mode_av]!r} "
+                          f"au lieu de {attendu!r}",
+                          "la reconnexion automatique n'arme pas la reprise du bridge")
+                    break
+            else:
+                ok("flux muet : la reconnexion automatique arme la reprise du bridge "
+                   "(bridge → reprise ; apprentissage / arrêt → aucune)")
+        finally:
+            _wcx.WING_FLUX.clear(); _wcx.WING_FLUX.update(sauv_f[0])
+            _wcx.RECO_AUTO.clear(); _wcx.RECO_AUTO.update(sauv_f[1])
+            etat.E.STATE.clear(); etat.E.STATE.update(sauv_f[2])
+            if sauv_f[3] is not None:
+                ui.connect_wing = sauv_f[3]
+            ui.log = sauv_f[4]
+    except Exception as e:
+        echec("contrôle « flux muet / reprise du bridge » : exception",
+              f"{type(e).__name__}: {e}")
+
     # « Démarrer le bridge automatiquement » (demande d'un testeur : lancée par
     # le raccourci Bureau, l'app laissait le bridge arrêté). Réglage machine,
     # DÉCOCHÉ par défaut ; au lancement il ARME `resume_mode` (même mécanisme
