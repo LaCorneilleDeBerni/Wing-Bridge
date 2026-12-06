@@ -454,7 +454,7 @@
   "journal.init.bootloader_fw_deja_envoye": "⏸ Wing in bootloader, firmware already sent — not insisting. ➜ Unplug then replug its USB cable.",
   "journal.init.fw_pas_envoye": "✗ Firmware not sent — {raison}. ➜ Unplug then replug its USB cable.",
   "journal.init.fw_pas_reapparue": "✗ The wing didn't reappear after the firmware send — {trace}",
-  "journal.init.bootloader_fw_pas_demarre": "✗ Wing in bootloader: the firmware didn't start. ⏳ It may still finish booting on its own (seen from ~7 s to over 25 s — being watched). If nothing happens within ~30 s: unplug then replug its USB cable — the connection will resume on its own.",
+  "journal.init.bootloader_fw_pas_demarre": "⏳ Wing in bootloader: the firmware has not started yet. It usually finishes booting on its own (seen from ~1 s to over 25 s — being watched). If nothing happens within ~30 s: unplug then replug its USB cable — the connection will resume on its own.",
   "journal.init.detail_diag": "   (detail for the diagnostic: {trace})",
   "journal.init.fw_reussi": "⏱️ Firmware send succeeded — {trace}",
   "journal.init.introuvable_reboot": "✗ Wing not found after the reboot",

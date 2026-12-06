@@ -455,7 +455,7 @@
   "journal.init.bootloader_fw_deja_envoye": "⏸ Wing en bootloader, firmware déjà envoyé — on n'insiste pas. ➜ Débranche puis rebranche son câble USB.",
   "journal.init.fw_pas_envoye": "✗ Firmware non envoyé — {raison}. ➜ Débranche puis rebranche son câble USB.",
   "journal.init.fw_pas_reapparue": "✗ La wing n'est pas réapparue après l'envoi du firmware — {trace}",
-  "journal.init.bootloader_fw_pas_demarre": "✗ Wing en bootloader : le firmware n'a pas démarré. ⏳ Elle peut encore finir de démarrer toute seule (vu de ~7 s à plus de 25 s — surveillance en cours). Si rien ne bouge d'ici ~30 s : débranche puis rebranche son câble USB — la connexion repartira toute seule.",
+  "journal.init.bootloader_fw_pas_demarre": "⏳ Wing en bootloader : le firmware n'a pas encore démarré. Elle finit en général de démarrer toute seule (vu de ~1 s à plus de 25 s — surveillance en cours). Si rien ne bouge d'ici ~30 s : débranche puis rebranche son câble USB — la connexion repartira toute seule.",
   "journal.init.detail_diag": "   (détail pour le diagnostic : {trace})",
   "journal.init.fw_reussi": "⏱️ Envoi du firmware réussi — {trace}",
   "journal.init.introuvable_reboot": "✗ Wing introuvable après le reboot",
