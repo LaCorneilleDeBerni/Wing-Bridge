@@ -70,6 +70,9 @@ class Etat:
             # Bridge actif + apprentissage / configuration guidée : à la fin, le
             # bridge repart (via `resume_mode`). Défaut TRUE, décochable.
             "reprise_bridge_apres_guide": True,
+            # Armer le bridge dès le lancement : il démarre tout seul dès que la
+            # wing est connectée (même mécanisme que la reprise après arrachage).
+            "demarrage_auto": False,
             # Défaut FALSE : pilotage de l'Encoder Bar jamais éprouvé sur console.
             "encodeurs_ma3": False,
             # DMX réseau « local uniquement » : défaut FALSE (norme du métier).

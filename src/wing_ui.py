@@ -1382,8 +1382,10 @@ def main(open_browser: bool = True):
         repares = 0
         for f in SETTINGS_FILE.parent.rglob("*.json"):
             st = f.stat()
-            if st.st_uid == 0:
-                wm.own_like_parent(f)
+            # Sous Windows st_uid vaut toujours 0 et le journal annonçait à tort
+            # « fichiers réattribués » à chaque lancement : on ne compte que ce
+            # que own_like_parent a réellement changé.
+            if st.st_uid == 0 and wm.own_like_parent(f):
                 repares += 1
         if repares:
             log_plural("journal.demarrage.reattribues", repares)
@@ -1393,6 +1395,13 @@ def main(open_browser: bool = True):
     # Réglages machine (cible OSC) — AVANT de démarrer quoi que ce soit, pour
     # que les premiers envois partent déjà sur la bonne cible.
     load_settings()
+    # « Lancer le bridge automatiquement » : on ARME la reprise (resume_mode),
+    # comme après un arrachage de câble ou un « Démarrer » sans wing. Le bridge
+    # ne démarre qu'une fois la wing connectée (connect_wing lit resume_mode).
+    if etat.E.SETTINGS.get("demarrage_auto"):
+        with etat.E.LOCK:
+            etat.E.STATE["resume_mode"] = "bridge"
+        log("journal.demarrage.auto_arme")
     log(f"OSC → {wb.MA3_IP}:{wb.MA3_PORT}")
 
     # Windows : aucun launcher.sh ne crée le dossier des profils en amont (macOS

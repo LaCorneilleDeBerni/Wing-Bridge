@@ -384,16 +384,20 @@ def own_like_parent(path: Path):
     l'objectif « profils faciles à échanger ».
     On s'aligne sur le propriétaire du dossier parent plutôt que d'aller
     chercher l'utilisateur de la console : ça marche pour n'importe quel
-    compte, sans lancer de commande externe. Sans effet si on n'est pas root.
+    compte, sans lancer de commande externe. Sans effet si on n'est pas root
+    (et sous Windows, où `os.geteuid` n'existe pas). Renvoie True SEULEMENT si le
+    propriétaire a réellement changé.
     """
     try:
         if os.geteuid() != 0:
-            return
+            return False
         st = os.stat(path.parent)
         if st.st_uid != 0:
             os.chown(path, st.st_uid, st.st_gid)
+            return True
     except Exception:
         pass          # confort, jamais bloquant
+    return False
 
 
 _SAVE_PROFILE_LOCK = threading.Lock()

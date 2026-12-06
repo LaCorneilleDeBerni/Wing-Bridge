@@ -101,7 +101,8 @@ function majCasesReglages(s) {
   [["suivreMa3", s.suivre_ma3], ["faderPickup", s.fader_pickup],
    ["ledMa3", s.led_ma3], ["verbeCible", s.verbe_cible],
    ["suivreEncMa3", s.encodeurs_ma3],
-   ["repriseBridge", s.reprise_bridge_apres_guide]].forEach(([id, v]) => {
+   ["repriseBridge", s.reprise_bridge_apres_guide],
+   ["demarrageAuto", s.demarrage_auto]].forEach(([id, v]) => {
     if (v === undefined) return;
     const cb = document.getElementById(id);
     if (cb && document.activeElement !== cb) cb.checked = !!v;

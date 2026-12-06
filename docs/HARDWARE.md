@@ -382,8 +382,12 @@ peut donc piloter les XLR. Paramètres → DMX → case « N'accepter le DMX ré
 que de cette machine » (`SETTINGS["dmx_local"]`, **désactivée par défaut** pour
 ne pas casser une installation existante) : seuls les paquets venant de
 `127.0.0.1`/`::1` sont acceptés (`_source_dmx_acceptee`), les autres sont
-ignorés. ⚠️ Avec la case cochée, MA3 doit émettre en **unicast vers
-127.0.0.1** : le multicast ne revient pas par l'adresse de bouclage. Les ports
+ignorés. ⚠️ Avec la case cochée, MA3 doit émettre depuis `127.0.0.1` (interface
+« Loopback » de MA3). **Mesuré sous Windows 11 le 06/12/2026** (grandMA3 2.5.1 et
+l'app sur le même PC) : le sACN **multicast** émis via l'interface Loopback est
+bien reçu, case cochée comme décochée (une première version de cette note disait
+l'inverse : démentie). Non vérifié sur Mac. Un MA3 qui émet par une carte réseau
+dédiée (ex. « Ethernet 3 », 169.254.x.x) est REFUSÉ avec la case cochée. Les ports
 `ARTNET_PORT`/`SACN_PORT` sont des constantes du module (pour que le test
 écoute sur un port libre). Contrôle `test_dmx_local` : vrais paquets UDP,
 `127.0.0.1` accepté, adresse du réseau local refusée. Non vérifié avec MA3 réel.
@@ -394,12 +398,13 @@ Si le multicast ne passe pas : destination unicast = IP du Mac.
 Vérifié par test bout-en-bout : paquet sACN → décodage → buffer (ch1=255,
 ch2=128, ch3=64 retrouvés).
 
-⛔ **Chaîne DMX jamais testée de bout en bout — bloquée par matériel externe.**
-Faire sortir un univers DMX de grandMA3 onPC exige une **licence / un dongle
-grandMA officiel**. Sans lui, MA3 onPC ne débloque aucun univers en sortie : la
-partie « MA3 → réseau » de la
-chaîne ne peut pas être alimentée, donc rien à valider en aval (wing, XLR,
-projecteur). Ce n'est **pas une tâche en attente** : c'est hors de portée tant
+⛔ **Chaîne DMX jamais testée de bout en bout.** L'ancienne note disait que
+faire sortir un univers DMX de grandMA3 onPC exige un dongle grandMA officiel.
+**Démenti en partie le 06/12/2026** : sur un PC Windows, grandMA3 2.5.1 onPC a
+émis du sACN avec de vraies valeurs (165 à 204 canaux non nuls) et l'app les a
+reçues (/api/dmx). Non établi : si du matériel MA était branché sur ce PC à ce
+moment-là, et le comportement sur Mac. Reste non testé : wing, XLR, projecteur,
+en aval de cette réception. Ce n'est **pas une tâche en attente** : c'est hors de portée tant
 que ce matériel n'est pas disponible. Seules les **LEDs** sont confirmées en
 sortie de la wing.
 

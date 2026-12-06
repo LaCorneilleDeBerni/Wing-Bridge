@@ -1193,9 +1193,11 @@ L'invite de Windows vient donc juste après l'explication. Détails et migration
 (127.0.0.0/8) — un MA3 qui émet depuis une adresse dédiée (192.168.x.x…) est
 REFUSÉ dans ce mode ; il n'a de sens que si MA3 émet sur 127.0.0.1. (2) Un `bind`
 sur 127.0.0.1 casserait le sACN (multicast) : à ne pas « simplifier » ainsi.
-(3) L'app ne peut pas lire la réponse donnée à Windows. (4) **Non vérifié** : si un
-« Annuler » (règle Block) empêche réellement un MA3 de la MÊME machine d'envoyer
-son DMX à l'app (le trafic local n'est en principe pas filtré, jamais mesuré).
+(3) L'app ne peut pas lire la réponse donnée à Windows. (4) **Mesuré le 06/12/2026**
+(Windows 11, grandMA3 2.5.1 et l'app sur le même PC, sACN multicast via
+`127.0.0.1`) : une règle **Block** entrante sur l'exe ne coupe PAS le DMX, y compris
+avec l'écoute rouverte sous la règle. Un « Annuler » ne casse donc pas ce cas.
+**Non testé** : un DMX venant d'un AUTRE ordinateur, qui traverse, lui, le pare-feu.
 
 ## Désinstallation — deux dossiers de données
 

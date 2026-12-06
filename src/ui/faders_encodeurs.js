@@ -33,6 +33,12 @@ async function saveRepriseBridge() {
             {actif: document.getElementById("repriseBridge").checked});
 }
 
+// Réglage machine : armer le bridge à chaque lancement de l'app.
+async function saveDemarrageAuto() {
+  await api("/api/demarrage_auto",
+            {actif: document.getElementById("demarrageAuto").checked});
+}
+
 function highlightFader(i) {
   hlFader = i;
   document.querySelectorAll(".fader-item").forEach(x => x.classList.remove("hl"));

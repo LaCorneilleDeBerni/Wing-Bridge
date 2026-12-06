@@ -2144,6 +2144,65 @@ def test_get_status_verrou_minimal(ui):
     finally:
         ui.log = sauv_log
 
+    # « N fichiers réattribués » : seulement ce qui a RÉELLEMENT changé de
+    # propriétaire. Sous Windows st_uid vaut toujours 0 : le journal l'annonçait
+    # à chaque lancement (constaté sur un PC réel). own_like_parent renvoie True
+    # seulement s'il a fait un chown, et le compte de wing_ui.py s'y fie.
+    try:
+        import os
+        import wing_mapper
+        src_ui = (HERE / "wing_ui.py").read_text(encoding="utf-8")
+        compte_ok = "st.st_uid == 0 and wm.own_like_parent(f)" in src_ui
+        sans_effet = (not hasattr(os, "geteuid") or os.geteuid() != 0)
+        rendu = wing_mapper.own_like_parent(HERE / "wing_ui.py")
+        if not compte_ok:
+            echec("le compte « fichiers réattribués » ne dépend pas du résultat "
+                  "de own_like_parent", "wing_ui.py compte tout fichier st_uid == 0")
+        elif sans_effet and rendu is not False:
+            echec("own_like_parent annonce un changement alors qu'il n'est pas "
+                  "root / sous Windows", repr(rendu))
+        else:
+            ok("« fichiers réattribués » : compté seulement si own_like_parent "
+               "a réellement changé le propriétaire")
+    except Exception as e:
+        echec("contrôle « fichiers réattribués » : exception",
+              f"{type(e).__name__}: {e}")
+
+    # « Démarrer le bridge automatiquement » (demande d'un testeur : lancée par
+    # le raccourci Bureau, l'app laissait le bridge arrêté). Réglage machine,
+    # DÉCOCHÉ par défaut ; au lancement il ARME `resume_mode` (même mécanisme
+    # que la reprise après arrachage) : le bridge part à la connexion de la wing.
+    import re as _re
+    avant = etat.E.SETTINGS.get("demarrage_auto")
+    try:
+        src_ui = (HERE / "wing_ui.py").read_text(encoding="utf-8")
+        arme = _re.search(
+            r'if etat\.E\.SETTINGS\.get\("demarrage_auto"\):\n(?:[^\n]*\n){1,6}?'
+            r'[^\n]*STATE\["resume_mode"\] = "bridge"', src_ui)
+        _poster(ui, "/api/demarrage_auto", {"actif": True})
+        pose_on = etat.E.SETTINGS.get("demarrage_auto") is True
+        _poster(ui, "/api/demarrage_auto", {"actif": False})
+        pose_off = etat.E.SETTINGS.get("demarrage_auto") is False
+        pb = []
+        if not arme:
+            pb.append("wing_ui.main n'arme plus resume_mode quand demarrage_auto est coché")
+        if not (pose_on and pose_off):
+            pb.append("/api/demarrage_auto ne pose pas le réglage")
+        if "demarrage_auto" not in (HERE / "wing_reglages.py").read_text(encoding="utf-8"):
+            pb.append("le réglage n'est pas relu au démarrage (wing_reglages)")
+        if '"demarrage_auto": False' not in (HERE / "etat.py").read_text(encoding="utf-8"):
+            pb.append("défaut différent de « décoché »")
+        if pb:
+            echec("démarrage automatique du bridge mal câblé", " ; ".join(pb))
+        else:
+            ok("démarrage automatique : décoché par défaut, relu au démarrage, "
+               "posé par /api/demarrage_auto, arme resume_mode au lancement")
+    except Exception as e:
+        echec("contrôle « démarrage automatique » : exception",
+              f"{type(e).__name__}: {e}")
+    finally:
+        etat.E.SETTINGS["demarrage_auto"] = avant if avant is not None else False
+
 
 def test_lock_sans_appel_lent():
     """`core.LOCK` ne doit JAMAIS envelopper un appel bloquant (réseau, disque,

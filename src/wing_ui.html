@@ -1065,6 +1065,16 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     </div></details>
   </div>
 
+  <!-- ═══ Lancement automatique du bridge ═══
+       Réglage machine `demarrage_auto` (settings.json), défaut décoché. Au lancement
+       de l'app, le bridge est armé : il démarre dès que la wing est connectée. -->
+  <div class="card" id="demarrageAutoCard">
+    <h2 data-i18n="ui.param.demarrage_auto.titre">🚀 Lancement</h2>
+    <div class="reglage">
+      <label><input type="checkbox" id="demarrageAuto" onchange="saveDemarrageAuto()"> <span data-i18n="ui.param.demarrage_auto.label">Démarrer le bridge automatiquement au lancement de l'app (dès que la wing est connectée)</span></label>
+    </div>
+  </div>
+
   <!-- ═══ Configuration guidée : reprise du bridge ═══
        Réglage machine `reprise_bridge_apres_guide` (settings.json), défaut coché.
        Bridge actif + configuration guidée / apprentissage : à la fin (terminée ou

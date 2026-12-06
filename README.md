@@ -82,6 +82,10 @@ app normally.
 **Windows**: SmartScreen shows *“Windows protected your PC”* — click **More
 info → Run anyway**. One time only.
 
+### Starting the bridge automatically
+
+By default the bridge waits for you to click **Start**. To have it start by itself whenever the app launches and the wing is connected, tick *Settings → Launch → Start the bridge automatically*.
+
 ### Updating
 
 Wing Bridge can tell you when a newer release exists (a banner, see

@@ -311,6 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/shcuts/envoyer", "_post_shcuts_envoyer"),
         ("/api/verbe_cible", "_post_verbe_cible"),
         ("/api/reprise_bridge", "_post_reprise_bridge"),
+        ("/api/demarrage_auto", "_post_demarrage_auto"),
         ("/api/suivre_ma3", "_post_suivre_ma3"),
         ("/api/encodeurs_ma3", "_post_encodeurs_ma3"),
         ("/api/plugin_slot", "_post_plugin_slot"),
@@ -1225,6 +1226,18 @@ class Handler(BaseHTTPRequestHandler):
         core.save_settings()
         core.log("journal.reglage.reprise_bridge_on" if actif
                  else "journal.reglage.reprise_bridge_off")
+        self._json({"ok": True, "actif": actif})
+
+    def _post_demarrage_auto(self, body):
+        # Réglage MACHINE persistant : armer le bridge à chaque lancement de
+        # l'app (il démarre quand la wing est connectée). Décocher ne touche pas
+        # au bridge qui tourne : l'option ne joue qu'au lancement suivant.
+        import wing_ui as core
+        actif = wv.booleen(body, "actif", False)
+        core.reglage_poser(demarrage_auto=actif)
+        core.save_settings()
+        core.log("journal.reglage.demarrage_auto_on" if actif
+                 else "journal.reglage.demarrage_auto_off")
         self._json({"ok": True, "actif": actif})
 
     def _post_suivre_ma3(self, body):

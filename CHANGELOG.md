@@ -9,6 +9,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Added
 
+- **Optional “Start the bridge automatically” setting** (*Settings → Launch*, off by default). When on, the bridge is armed at every launch and starts by itself as soon as the wing is connected (same mechanism as the automatic resume after a cable is pulled). Before, an app launched from the Desktop shortcut connected the wing but left the bridge stopped until you clicked *Start*.
 - **Windows: the firewall question now comes at the right moment.** Wing Bridge receives grandMA3's DMX (sACN, Art-Net) on UDP ports 6454 and 5568, which makes Windows ask “Allow Wing Bridge to access the network?”. It used to pop up at launch, unexplained (and “Cancel” leaves a lasting *Block* rule). Now, in the Windows app, those ports stay closed until you have read a new optional **“Network access” card** in the guided setup (right after Firmware) and clicked *Continue*; Windows then asks its question, right after the explanation. The card says why the app needs the network (sACN and Art-Net; it also notes that the update check does not need this permission and can be stopped any time in *Settings → Updates*). You can skip it: network DMX simply stays off until you ask from *Settings → DMX*. Existing installations (a settings file already present) are not affected: their DMX keeps working. The app cannot see your answer to Windows, only that it asked. macOS and running from source: unchanged.
 - **Update check** (*Settings → Updates*, on by default, can be turned off). At launch and then once a day, Wing Bridge asks GitHub whether a newer release exists and, if so, shows a banner with a *View the release* button (and *Later*). It never downloads or installs anything. It is the only outgoing connection of the app: only your IP address is visible to GitHub, nothing else is sent, and any failure (no Internet, timeout, odd reply) is silent and has no effect on the bridge or the wing. The page it opens is always inside this repository's releases.
 - **Windows: a “Desktop shortcut” button** (*Settings*) creates a `Wing Bridge` shortcut on the Desktop (OneDrive-redirected Desktops included). Uninstalling removes it. Not shown on macOS, where `Wing Bridge.app` already launches like any app.
@@ -16,6 +17,12 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- **Windows: the log no longer claims files were “reassigned to your account” at every launch.** Windows reports every file owner as 0, so the check counted all settings files as repaired. It now counts only files whose owner really changed.
+- **Windows: a browser that drops a request no longer writes a false “Error … 500” line in the log** (`ConnectionAbortedError`).
+- **The MA3 probe state is no longer reported active for a few seconds after launch from a days-old file** when grandMA3 was already running (the freshness is judged on the file date alone).
+- **Setup cards no longer claim more than the app knows:** the OSC card says plainly that *Receive Command* cannot be seen until the plugin answers, and the Save card says “nothing to save” instead of “saved” when no profile was ever saved.
+- **Plugin: no more `HasActivePlayback` deprecation warnings** (4 per second in the grandMA3 2.5 System Monitor).
+- **OSC help names the Windows loopback interface** (“Loopback Pseudo-Interface 1”) and says the *Prefix* field must be empty.
 - **grandMA3 crashed when closed while the Wing Bridge plugin was running** (reproduced 5 times out of 5 on macOS, grandMA3 2.5.1.0; no crash with the plugin missing, installed but not started, or stopped first). The plugin (now v14) loops with `coroutine.yield` instead of chained `Timer()` calls, and closes cleanly in our tests. The underlying cause is not established. Verified on macOS only; not yet verified on Windows.
 
 ### Changed
