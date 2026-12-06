@@ -11,6 +11,7 @@ LIBRES (jamais 6454/5568 : l'app peut tourner ici), comme test_dmx_local.
 """
 
 import json
+import re
 import subprocess
 import sys
 
@@ -165,6 +166,11 @@ def test_acces_reseau(ui):
         pb.append("bridge.js n'appelle plus majReseau")
     if 'id === "demander_reseau"' not in js:
         pb.append("_mrAction ne gère plus demander_reseau")
+    # Un `hidden` doit réellement masquer : `.reglage {display:flex}` l'écrasait
+    # (constaté sur l'Asus : la ligne restait visible après la demande).
+    if not re.search(r"(?m)^\s*\[hidden\]\s*\{[^}]*display:\s*none\s*!important", html):
+        pb.append("aucune règle globale [hidden]{display:none !important} : "
+                  "`.reglage` (display:flex) écrase l'attribut hidden")
     if pb:
         echec("accès au réseau mal câblé dans l'interface", " ; ".join(pb))
     else:

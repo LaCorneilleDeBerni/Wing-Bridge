@@ -1229,7 +1229,7 @@
   "journal.maj.echec": "Recherche de mise à jour impossible : {err}",
   "journal.maj.disponible": "Une version plus récente est publiée : {v}",
   "ui.mr.reseau.titre": "Accès au réseau",
-  "ui.mr.reseau.orange": "Wing Bridge a besoin d'accéder au réseau : pour recevoir le DMX de grandMA3 (sACN et Art-Net) et, si tu le souhaites, pour chercher les mises à jour (à arrêter à tout moment dans Paramètres → Mises à jour). En cliquant sur « Continuer », Windows va te poser une question dans une fenêtre « Pare-feu » : choisis « Autoriser l'accès ». Tu peux aussi passer cette étape : le DMX réseau restera alors inactif tant que tu ne l'as pas demandé (Paramètres → DMX).",
+  "ui.mr.reseau.orange": "Wing Bridge a besoin d'accéder au réseau : pour recevoir le DMX de grandMA3 (sACN et Art-Net). La recherche de mises à jour n'a pas besoin de cette autorisation et peut être arrêtée à tout moment dans Paramètres → Mises à jour. En cliquant sur « Continuer », Windows va te poser une question dans une fenêtre « Pare-feu » : choisis « Autoriser l'accès ». Tu peux aussi passer cette étape : le DMX réseau restera alors inactif tant que tu ne l'as pas demandé (Paramètres → DMX).",
   "ui.mr.reseau.vert": "L'accès au réseau a été demandé à Windows. Si tu as répondu « Annuler » à sa question, le DMX réseau ne passera pas : ouvre alors les paramètres du pare-feu Windows et autorise Wing Bridge.",
   "ui.mr.reseau.demander": "Continuer et demander l'accès à Windows",
   "ui.param.reseau.txt": "Le DMX de grandMA3 (sACN et Art-Net) arrive par le réseau : Wing Bridge n'ouvre ces ports qu'après ta demande, et Windows te posera alors une question (réponds « Autoriser l'accès »).",

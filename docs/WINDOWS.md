@@ -1184,8 +1184,8 @@ pour `dist-windows\wing_server`, 2 Allow plus anciennes.
 **Ce qu'on a décidé** (l'auteur, 06/12/2026) : ne pas subir l'invite, la **placer**.
 Sous Windows distribué, `wing_reseau.autorise()` garde l'écoute fermée tant que
 l'utilisateur n'a pas cliqué « Continuer » sur le carton « Accès au réseau » de la
-Mise en route (juste après Firmware ; texte : sACN, Art-Net, mises à jour
-arrêtables dans Paramètres → Mises à jour) ou sur la ligne de Paramètres → DMX.
+Mise en route (juste après Firmware ; texte : sACN et Art-Net ; la recherche de mises à jour n'en dépend pas et
+s'arrête dans Paramètres → Mises à jour) ou sur la ligne de Paramètres → DMX.
 L'invite de Windows vient donc juste après l'explication. Détails et migration :
 `docs/ARCHITECTURE.md`, ligne `wing_reseau.py`.
 

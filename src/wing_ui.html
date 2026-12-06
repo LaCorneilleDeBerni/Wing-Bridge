@@ -175,6 +175,9 @@ header h1 .ver { color: var(--muted); font-size: 12px; font-weight: 400; }
 .modale .aide-plus a { color: var(--muted); text-decoration: none; cursor: pointer; }
 .modale .aide-plus a:hover, .modale .aide-plus a:focus-visible { color: var(--accent); }
 .modale .aide-plus[hidden] { display: none; }
+/* Un attribut hidden doit toujours masquer : sans cette règle, `.reglage {display:flex}`
+   l'écrasait (la ligne « accès au réseau » restait visible). */
+[hidden] { display: none !important; }
 /* Aucun lien bleu souligné dans l'app : le lien « Repli manuel » du panneau
    firmware prend le même style discret que « Plus de détails dans l'Aide ». */
 button.aide {
