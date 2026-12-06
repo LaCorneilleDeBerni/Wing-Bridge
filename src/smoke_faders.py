@@ -33,7 +33,12 @@ def _catalogue_i18n():
 
 def _attributs_ma3():
     """Noms d'attributs valides, lus dans le MA3 installé le plus récent."""
-    base = Path.home() / "MALightingTechnology"
+    # Même dossier que l'app (`wing_ma3._ma3_base`) : ~/MALightingTechnology sur
+    # Mac, %PROGRAMDATA%\MALightingTechnology sous Windows. Le chemin Mac en dur
+    # faisait SAUTER ce contrôle sous Windows même avec MA3 installé (constaté
+    # sur l'Asus le 06/12/2026).
+    import wing_ma3
+    base = wing_ma3._ma3_base()
     if not base.is_dir():
         return None, None
     xmls = sorted(base.glob("gma3_*/shared/resource/attribute_definitions.xml"))
