@@ -251,9 +251,14 @@ def ma3_etat() -> dict:
         return _stale_ou(base)
 
     reference = max(mtime, _MA3_ALIVE_DEPUIS["t"] or 0)
-    age = now - reference
+    age = now - reference               # affiché : « silence depuis N s »
     base["age"] = round(age, 1)
-    if age > MA3_ETAT_PEREMPTION_S:
+    # ⚠️ La PÉREMPTION se juge sur le fichier SEUL. `reference` (qui contient
+    # l'instant où MA3 est apparu) ne sert qu'au message : l'y mêler faisait
+    # passer pour frais, 5 s après le lancement de l'app, un fichier vieux de
+    # plusieurs jours — sonde « active » alors qu'aucun plugin ne tournait
+    # (constaté sur un PC Windows réel, show neuf).
+    if now - mtime > MA3_ETAT_PEREMPTION_S:
         if reach == "off":
             base["erreur"] = "MA3 n'est pas lancé — aucune sonde possible"
         else:

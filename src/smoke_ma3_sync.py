@@ -602,6 +602,34 @@ def test_ma3_etat_transitoire(wm3):
         ok("raté transitoire → dernier bon état (stale) ; panne durable → état "
            "vide ; réinjection (grâce = 0) rouvre bien le bug")
 
+        # 4b) Fichier d'une session passée + MA3 qui vient d'apparaître : la sonde
+        #     n'est PAS active (constaté sur un PC Windows réel : un fichier vieux
+        #     de 2 jours était servi « actif » les 5 s suivant le lancement de
+        #     l'app, parce que l'instant d'apparition de MA3 comptait comme
+        #     fraîcheur). La péremption se juge sur le fichier seul.
+        import wing_ui as _core
+        reach_orig = _core.ma3_reachable
+        try:
+            _reset()
+            vieux = _t.time() - 2 * 86400
+            _os.utime(f, (vieux, vieux))
+            _core.ma3_reachable = lambda: "ok"
+            wm3.MA3_ETAT_FICHIER = f
+            e4b = wm3.ma3_etat()
+            if e4b.get("actif"):
+                echec("un fichier de sonde vieux de 2 jours est servi « actif » "
+                      "juste après l'apparition de MA3", repr(e4b)[:200])
+                return
+            if "silence depuis" not in (e4b.get("erreur") or ""):
+                echec("message « silence depuis » absent pour un fichier périmé",
+                      repr(e4b)[:200])
+                return
+        finally:
+            _core.ma3_reachable = reach_orig
+            _os.utime(f, None)
+        ok("fichier de sonde périmé + MA3 qui vient d'apparaître → sonde "
+           "inactive (la péremption ne dépend que du fichier)")
+
         # 5) LED d'un executor VIDE (chantier 2) : éteinte, mais SEULEMENT si la
         #    sonde prouve le vide. Cas (a) sonde vivante qui balaie et ne liste
         #    pas le numéro → 0 ; (b) pas de sonde / sans page / liste vide
