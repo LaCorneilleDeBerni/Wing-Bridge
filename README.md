@@ -30,7 +30,7 @@ tested by the author, but most of the code was not hand-written.
 
 In practice:
 
-- There is an 84-check test suite, and every feature was verified against a
+- There is an 85-check test suite, and every feature was verified against a
   real wing and a real grandMA3 onPC before release.
 - The USB protocol was reverse-engineered and checked byte-for-byte against
   packet captures.
@@ -195,7 +195,7 @@ Windows 11 PC for v1.0.2 and v1.0.3). Details in the **Help** tab and in
 | **Faders** | Type and target of the 8 faders (executor, crossfade, GrandMaster, Speed Master…), pickup |
 | **Encoders** | Attribute groups for the 4 wheels, directory of MA3's attributes |
 | **Profiles** | Save/load mappings by name — one profile per wing |
-| **Settings** | 9 cards (a 10th, **Desktop shortcut**, on Windows): **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **Updates** (once-a-day check of GitHub for a newer release, with a banner if there is one; nothing is downloaded or installed, and it is the only outgoing connection of the app — it can be turned off), uninstall |
+| **Settings** | 9 cards (two more on Windows: **Desktop shortcut** and a network-access prompt in **DMX output**): **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **Updates** (once-a-day check of GitHub for a newer release, with a banner if there is one; nothing is downloaded or installed, and it is the only outgoing connection of the app — it can be turned off), uninstall |
 | **Help** | All of the app's help, organised by tab — including installing the MA3 plugin |
 
 ### MA3 plugin — the console's state feedback
@@ -374,7 +374,7 @@ Wing 2 vers 3/
 │   ├── wing_*.py           the engine's modules (see docs/ARCHITECTURE.md)
 │   ├── wing_firmware_extract.py  reconstructs the firmware from a capture (pure Python)
 │   ├── wing_keyboard*.py   console-mode keyboard helper (macOS / Windows)
-│   ├── smoke_test.py       84 checks, run before every build
+│   ├── smoke_test.py       85 checks, run before every build
 │   ├── build_server.sh     rebuild of the engine only (the normal case)
 │   ├── build_app.sh        full rebuild (keyboard helper included)
 │   ├── build_zip_macos.sh  package the signed .app into the release .zip
@@ -440,7 +440,7 @@ of the code). On the build Mac, after the `python3 -m venv` from
 
 ```bash
 cd src
-~/wing-env/bin/python3 smoke_test.py   # ~84 checks, ~45 s, no hardware
+~/wing-env/bin/python3 smoke_test.py   # ~85 checks, ~45 s, no hardware
 ./build_server.sh                      # rebuild of the ENGINE only — the normal case (95 %)
 ```
 

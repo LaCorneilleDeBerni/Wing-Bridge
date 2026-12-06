@@ -966,8 +966,8 @@ for (const envoye of [false, true])
 for (const acces of ["ok", "ko", "windows", "absent"])
 for (const bridge of [false, true])
 for (const dirty of [false, true])
-for (const rb of [null, false, true]) {
-  const s = {raccourci: rb === null ? null : {existe: rb}, firmware: {configure: fw}, capture: win ? {actif: false} : null,
+for (const [rb, rs] of [[null, null], [false, null], [true, null], [null, false], [null, true], [false, false], [true, true]]) {
+  const s = {raccourci: rb === null ? null : {existe: rb}, reseau: rs === null ? null : {demande: rs, ecoute: rs}, firmware: {configure: fw}, capture: win ? {actif: false} : null,
              osc: {reachable: osc ? "ok" : "off", ma3: osc && plug === true ? ma3(true) : null},
              sonde: {present: !!plug, actif: plug === true},
              shcuts_horodate: envoye ? 1700000000 : null,
@@ -976,7 +976,7 @@ for (const rb of [null, false, true]) {
              mode: bridge ? "bridge" : "idle", dirty: dirty};
   const c = cartonsMiseEnRoute(s, plateformeMiseEnRoute(s),
     {verifFaite: verif === "faite", verifPassee: verif === "passee"});
-  R.push({rb, fw, win, osc, plug: plug === true, arret: plug === "arrete", verif, envoye, acces, bridge, dirty, plateforme: plateformeMiseEnRoute(s),
+  R.push({rb, rs, fw, win, osc, plug: plug === true, arret: plug === "arrete", verif, envoye, acces, bridge, dirty, plateforme: plateformeMiseEnRoute(s),
           cartons: c, suivants: c.map(mrSuivantActif)});
 }
 process.stdout.write(JSON.stringify(R));
@@ -989,17 +989,29 @@ process.stdout.write(JSON.stringify(R));
     attendu_ids = ["firmware", "osc", "plugin", "verification", "raccourcis", "sauvegarde", "demarrage", "fin"]
     cles = set()
     for c in cas:
-        etiq = {k: c[k] for k in ("rb", "fw", "win", "osc", "plug", "verif", "envoye", "acces", "bridge")}
+        etiq = {k: c[k] for k in ("rb", "rs", "fw", "win", "osc", "plug", "verif", "envoye", "acces", "bridge")}
         ids = [x["id"] for x in c["cartons"]]
         # Raccourci Bureau : carton FACULTATIF, présent seulement si s.raccourci
         # non nul (Windows distribué), toujours juste après le firmware.
         att = list(attendu_ids)
         if c["rb"] is not None:
             att.insert(1, "raccourci_bureau")
+        # Accès au réseau : carton FACULTATIF (s.reseau non nul = Windows
+        # distribué), tout de suite après le firmware, AVANT le raccourci.
+        if c["rs"] is not None:
+            att.insert(1, "reseau")
         if ids != att:
             echec("(6a) une étape manque ou change d'ordre dans la liste", f"{etiq} → {ids}")
             return
-        cartons8 = [x for x in c["cartons"] if x["id"] != "raccourci_bureau"]
+        cartons8 = [x for x in c["cartons"] if x["id"] not in ("raccourci_bureau", "reseau")]
+        res = next((x for x in c["cartons"] if x["id"] == "reseau"), None)
+        if res is not None:
+            if (res["pastille"], [a["id"] for a in res["actions"]], res["suivantPossible"]) != (
+                    ("vert", [], True) if c["rs"] else ("orange", ["demander_reseau"], True)):
+                echec("(6k) carton Accès au réseau : vert sans action une fois demandé, "
+                      "sinon orange avec « Continuer » ; jamais bloquant", f"{etiq} → {res}")
+                return
+            cles.update([res["texte"]] + [a["cle"] for a in res["actions"]])
         bur = next((x for x in c["cartons"] if x["id"] == "raccourci_bureau"), None)
         if bur is not None:
             existe = bool(c["rb"])
@@ -1073,7 +1085,7 @@ process.stdout.write(JSON.stringify(R));
             if x["pastille"] == "rouge" and not x["actions"] and x["id"] in ("firmware", "verification", "raccourcis", "demarrage"):
                 echec("(6a) carton rouge sans action pour le faire", f"{etiq} {x['id']}")
                 return
-            if x["pastille"] == "orange" and x["id"] not in ("verification", "sauvegarde", "raccourci_bureau"):
+            if x["pastille"] == "orange" and x["id"] not in ("verification", "sauvegarde", "raccourci_bureau", "reseau"):
                 echec("(6a) orange ailleurs qu'à la vérification", f"{etiq} {x['id']}")
                 return
         if (fw["pastille"] == "vert") != c["fw"] or (osc["pastille"] == "vert") != c["osc"] \
@@ -1094,7 +1106,7 @@ process.stdout.write(JSON.stringify(R));
                       "(capture sous Windows, import ailleurs)", f"{etiq} → {acts}")
                 return
     manquantes = sorted(k for k in cles if k not in fr or k not in en)
-    manquantes += sorted(f"ui.mr.{i}.titre" for i in attendu_ids + ["raccourci_bureau"]
+    manquantes += sorted(f"ui.mr.{i}.titre" for i in attendu_ids + ["raccourci_bureau", "reseau"]
                          if f"ui.mr.{i}.titre" not in fr or f"ui.mr.{i}.titre" not in en)
     if manquantes:
         echec("(6d) clés de l'assistant de mise en route absentes en fr/en", ", ".join(manquantes))

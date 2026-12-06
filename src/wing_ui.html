@@ -1008,6 +1008,13 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
         <input type="number" id="dmxUni2" class="small" min="1" value="2" onchange="setDmxUni()">
       </label>
     </div>
+    <!-- Accès au réseau (Windows distribué seulement) : visible tant que la
+         demande n'a pas été faite (majReseau, ui/parametres.js ; wing_reseau.py). -->
+    <div class="reglage" id="reseauLigne" style="margin-top:8px" hidden>
+      <div class="muted" style="font-size:13px;margin-bottom:6px" data-i18n="ui.param.reseau.txt">Le DMX de grandMA3 (sACN et Art-Net) arrive par le réseau : Wing Bridge n'ouvre ces ports qu'après ta demande, et Windows te posera alors une question (réponds « Autoriser l'accès »).</div>
+      <button class="btn" id="reseauBtn" onclick="reseauDemander()" data-i18n="ui.param.reseau.bouton">Demander l'accès au réseau</button>
+      <span class="muted" id="reseauMsg" aria-live="polite"></span>
+    </div>
     <div class="reglage" style="margin-top:8px">
       <label><input type="checkbox" id="dmxLocal" onchange="setDmxLocal()"> <span data-i18n="ui.param.dmx.local">N'accepter le DMX réseau que de cette machine (MA3 doit émettre sur 127.0.0.1)</span></label>
     </div>

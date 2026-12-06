@@ -1164,6 +1164,39 @@ Tous vécus, tous corrigés. À connaître avant de toucher aux `.ps1`.
 
 ---
 
+## Pare-feu Windows : l'invite « accéder au réseau » (constat du 06/12/2026)
+
+**Constat** (Asus de test, build #271) : au premier lancement d'une copie extraite
+de l'app, Windows Defender Firewall demande « Autoriser Wing Bridge à accéder au
+réseau (public) ? ». Cause **établie par lecture de code, pas par capture** :
+`dmx_listener` (`wing_connexion.py`) ouvre `bind(("", 6454))` (Art-Net) et
+`bind(("", 5568))` (sACN), c'est-à-dire sur **toutes** les interfaces. Le serveur
+HTTP de l'interface, lui, n'écoute que sur `127.0.0.1` (aucune invite), et l'OSC
+entrant n'est ouvert que si un port est réglé.
+
+**Ce que Windows retient** : une règle *par chemin d'exécutable* (TCP + UDP,
+profil Public ou Privé). Un nouveau dossier = une nouvelle invite. Répondre
+« Annuler » crée une règle **Block** durable. Les règles **restent après la
+désinstallation** (les retirer demande les droits admin, ex.
+`Remove-NetFirewallRule`) ; sur l'Asus : 2 règles Allow pour l'exe d'essai, 1 Block
+pour `dist-windows\wing_server`, 2 Allow plus anciennes.
+
+**Ce qu'on a décidé** (l'auteur, 06/12/2026) : ne pas subir l'invite, la **placer**.
+Sous Windows distribué, `wing_reseau.autorise()` garde l'écoute fermée tant que
+l'utilisateur n'a pas cliqué « Continuer » sur le carton « Accès au réseau » de la
+Mise en route (juste après Firmware ; texte : sACN, Art-Net, mises à jour
+arrêtables dans Paramètres → Mises à jour) ou sur la ligne de Paramètres → DMX.
+L'invite de Windows vient donc juste après l'explication. Détails et migration :
+`docs/ARCHITECTURE.md`, ligne `wing_reseau.py`.
+
+⚠️ **Pièges** : (1) « DMX local uniquement » filtre sur l'adresse SOURCE
+(127.0.0.0/8) — un MA3 qui émet depuis une adresse dédiée (192.168.x.x…) est
+REFUSÉ dans ce mode ; il n'a de sens que si MA3 émet sur 127.0.0.1. (2) Un `bind`
+sur 127.0.0.1 casserait le sACN (multicast) : à ne pas « simplifier » ainsi.
+(3) L'app ne peut pas lire la réponse donnée à Windows. (4) **Non vérifié** : si un
+« Annuler » (règle Block) empêche réellement un MA3 de la MÊME machine d'envoyer
+son DMX à l'app (le trafic local n'est en principe pas filtré, jamais mesuré).
+
 ## Désinstallation — deux dossiers de données
 
 Sous Windows, l'assistant clavier écrit `wing_keyboard.log` dans

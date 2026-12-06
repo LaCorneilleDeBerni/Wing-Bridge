@@ -238,6 +238,12 @@ def load_settings():
                     core.reglage_poser(plugin_slot=slot if 1 <= slot <= 9999 else 1)
                 except (TypeError, ValueError):
                     core.reglage_poser(plugin_slot=1)
+            # Accès au réseau (Windows, wing_reseau.py). MIGRATION : un fichier
+            # de réglages qui EXISTE sans cette clé vient d'une version
+            # d'avant (la demande de Windows s'est déjà posée au lancement, le
+            # DMX marche) → on ne coupe pas son DMX. Pas de fichier = première
+            # installation : faux, l'explication vient d'abord.
+            core.reglage_poser(reseau_demande=bool(d.get("reseau_demande", True)))
             # ⭐ Profil favori — réglage MACHINE et non de profil : il DÉSIGNE
             # un profil, il ne peut donc pas vivre dedans (un profil qui se
             # déclare favori se propagerait à chaque copie).

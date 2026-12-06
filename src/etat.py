@@ -79,6 +79,10 @@ class Etat:
             # Rechercher une version plus récente (GitHub, voir wing_maj.py).
             # Défaut TRUE, décochable : c'est le seul appel sortant de l'app.
             "verifier_maj": True,
+            # Windows distribué : l'utilisateur a-t-il lu l'explication et
+            # demandé l'accès au réseau ? (wing_reseau.py) Faux tant que non :
+            # l'écoute DMX reste fermée, donc aucune invite de pare-feu avant.
+            "reseau_demande": False,
         }
         # Résultat de la recherche de mise à jour (non persistant : un contrôle
         # par lancement, puis un par jour).
@@ -118,6 +122,7 @@ class Etat:
             "pps": 0, "_count": 0, "_t": time.time(),
             "t_tour": 0.0,           # battement de cœur de dmx_listener
             "refuses": 0,            # paquets écartés (« local uniquement »)
+            "ecoute": False,         # les ports Art-Net / sACN ont été ouverts
         }
 
         # ── LEDs ──

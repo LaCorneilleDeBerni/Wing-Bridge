@@ -521,6 +521,17 @@ function cartonsMiseEnRoute(s, plateforme, local) {
       : carton("raccourci_bureau", "orange", "ui.mr.raccourci_bureau.orange",
           [{ id: "creer_raccourci", cle: "ui.mr.raccourci_bureau.creer" }], true));
   }
+  // Accès au réseau — Windows distribué SEULEMENT (s.reseau non nul, voir
+  // wing_reseau.statut). Juste après le firmware (avant le raccourci Bureau) :
+  // l'explication précède la question de Windows, qui n'est posée que quand
+  // l'utilisateur clique « Continuer » (l'écoute DMX reste fermée avant).
+  // FACULTATIF : orange tant que non demandé, « Suivant » jamais bloqué.
+  if (s.reseau) {
+    liste.splice(1, 0, s.reseau.demande
+      ? carton("reseau", "vert", "ui.mr.reseau.vert", [], true)
+      : carton("reseau", "orange", "ui.mr.reseau.orange",
+          [{ id: "demander_reseau", cle: "ui.mr.reseau.demander" }], true));
+  }
   return liste;
 }
 
@@ -809,6 +820,7 @@ function _mrAction(id) {
   else if (id === "relancer_plugin") _relancerPlugin("mrMsg", null);
   else if (id === "envoyer_raccourcis") _mrEnvoyerRaccourcis();
   else if (id === "creer_raccourci") raccourciCreer("mrMsg");
+  else if (id === "demander_reseau") reseauDemander("mrMsg");
   else if (id === "sauvegarder") sauvegarderConfigWizard("mrMsg");
   else if (id === "demarrer") {
     // On reste dans la fenêtre : le bridge est démarré sur place et le carton
@@ -1330,6 +1342,22 @@ async function toggleDMX() {
 async function setDmxLocal() {
   const cb = document.getElementById("dmxLocal");
   await api("/api/dmx/config", {local: !!(cb && cb.checked)});
+}
+// Accès au réseau (Windows distribué, wing_reseau.py). `r` = s.reseau de
+// /api/status : null = masqué (Mac, sources) ; {demande, ecoute} sinon. La
+// ligne de Paramètres n'est visible que tant que la demande n'est pas faite.
+function majReseau(r) {
+  const l = document.getElementById("reseauLigne");
+  if (l) l.hidden = !r || !!r.demande;
+}
+async function reseauDemander(idMsg) {
+  const msg = document.getElementById(idMsg || "reseauMsg");
+  let r;
+  try { r = await api("/api/reseau/demander", {}); } catch (e) { r = null; }
+  if (msg) {
+    msg.textContent = (r && r.ok) ? t("ui.param.reseau.ok") : t("ui.param.reseau.echec");
+    msg.style.color = (r && r.ok) ? "var(--green)" : "var(--red)";
+  }
 }
 async function setDmxUni() {
   await api("/api/dmx/config", {

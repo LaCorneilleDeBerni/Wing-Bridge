@@ -570,7 +570,14 @@ def dmx_listener():
     """
     import select as sel
     import socket
+    import wing_reseau
     import wing_ui as core
+
+    # Windows distribué : pas d'ouverture de port (donc pas d'invite du
+    # pare-feu) avant que l'utilisateur ait lu l'explication et cliqué.
+    # Voir wing_reseau.py. Hors Windows, `autorise()` est toujours vrai.
+    while not wing_reseau.autorise():
+        time.sleep(0.5)
 
     art = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     art.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -584,6 +591,7 @@ def dmx_listener():
     sacn_unis = None
 
     while True:
+        etat.E.DMX["ecoute"] = True
         etat.E.DMX["t_tour"] = time.time()      # battement de cœur — voir
                                                # core.threads_morts()
         unis = tuple(etat.E.DMX["uni"])

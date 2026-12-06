@@ -1227,5 +1227,14 @@
   "ui.param.maj.echec": "Could not reach GitHub (no Internet?). Another try will happen automatically later.",
   "ui.param.maj.desactive": "Check turned off.",
   "journal.maj.echec": "Update check failed: {err}",
-  "journal.maj.disponible": "A newer version is published: {v}"
+  "journal.maj.disponible": "A newer version is published: {v}",
+  "ui.mr.reseau.titre": "Network access",
+  "ui.mr.reseau.orange": "Wing Bridge needs network access: to receive grandMA3's DMX (sACN and Art-Net) and, if you wish, to check for updates (you can stop that at any time in Settings → Updates). When you click “Continue”, Windows will ask you a question in a “Firewall” window: choose “Allow access”. You can also skip this step: network DMX then stays off until you ask for it (Settings → DMX).",
+  "ui.mr.reseau.vert": "Network access has been requested from Windows. If you answered “Cancel” to its question, network DMX will not get through: open the Windows firewall settings and allow Wing Bridge.",
+  "ui.mr.reseau.demander": "Continue and ask Windows for access",
+  "ui.param.reseau.txt": "grandMA3's DMX (sACN and Art-Net) arrives over the network: Wing Bridge only opens these ports once you ask, and Windows will then ask you a question (answer “Allow access”).",
+  "ui.param.reseau.bouton": "Ask for network access",
+  "ui.param.reseau.ok": "✓ Request sent: answer “Allow access” in the Windows window.",
+  "ui.param.reseau.echec": "✗ The engine did not answer. Restart Wing Bridge and try again.",
+  "journal.reseau.demande": "Network access requested by the user: opening the DMX ports (Art-Net, sACN)"
 }

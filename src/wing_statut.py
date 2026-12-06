@@ -16,6 +16,7 @@ import wing_init
 import wing_firmware
 import wing_ma3
 import wing_maj
+import wing_reseau
 import wing_bridge as wb
 
 
@@ -141,6 +142,7 @@ def statut() -> dict:
         "capture":    capture_statut(),
         "raccourci":  raccourci_statut(),
         "maj":        wing_maj.statut(),
+        "reseau":     wing_reseau.statut(),
         "build":      {"server": core.BUILD, "date": core.BUILD_DATE,
                        "keyboard": etat.E.WS["helper_build"]},
         "reference":  core.reference_info(),

@@ -66,6 +66,8 @@ ce silence que ce fichier casse.
                                  du disque
   test_profil_favori_et_save_proteges
                                  favori non confiné ; save écrasait la config sûre
+  test_acces_reseau             Windows : l'écoute DMX (donc l'invite du pare-feu) attend la
+                                demande de l'utilisateur ; migration des réglages d'avant
   test_recherche_maj            recherche de mise à jour : seul appel sortant, silencieuse,
                                 confinée au dépôt, éteignable (aucun accès Internet en test)
   test_ecritures_usb_comptees   écritures DMX/LED refusées avalées en silence
@@ -136,6 +138,7 @@ from smoke_interface import (
 )
 from smoke_i18n import test_i18n
 from smoke_maj import test_recherche_maj
+from smoke_reseau import test_acces_reseau
 from smoke_securite import (
     test_xss_profil_importe, test_profil_mal_type, test_pas_de_route_debug,
     test_une_seule_boucle_usb, test_empreinte_firmware_a_l_envoi,
@@ -576,6 +579,8 @@ def main():
         test_profil_favori_et_save_proteges(ui)
     if ui is not None:
         test_recherche_maj(ui)
+    if ui is not None:
+        test_acces_reseau(ui)
     if ui is not None:
         test_ecritures_usb_comptees(ui)
     test_part_unique()

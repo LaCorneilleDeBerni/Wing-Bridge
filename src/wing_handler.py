@@ -338,6 +338,7 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/hard_reset", "_post_hard_reset"),
         ("/api/uninstall", "_post_uninstall"),
         ("/api/raccourci/creer", "_post_raccourci_creer"),
+        ("/api/reseau/demander", "_post_reseau_demander"),
         ("/api/maj", "_post_maj"),
         ("/api/maj/verifier", "_post_maj_verifier"),
         # 🔒 AUCUNE route de débogage ici. `/api/_debug_boom_usb_loop` (qui
@@ -1678,6 +1679,20 @@ class Handler(BaseHTTPRequestHandler):
         import wing_raccourci
         rep = wing_raccourci.creer()
         self._json(rep, 200 if rep["ok"] else 400)
+
+    def _post_reseau_demander(self, body):
+        # « Continuer » du carton « Accès au réseau » : à partir de là,
+        # dmx_listener ouvre ses ports et Windows pose sa question. Hors
+        # Windows distribué : refus propre, rien n'est écrit. Voir wing_reseau.
+        import wing_reseau
+        import wing_ui as core
+        if not wing_reseau.propose():
+            self._json({"ok": False}, 400)
+            return
+        core.reglage_poser(reseau_demande=True)
+        core.save_settings()
+        core.log("journal.reseau.demande")
+        self._json({"ok": True})
 
     def _post_maj(self, body):
         # Case « Rechercher les mises à jour » (réglage MACHINE persistant).

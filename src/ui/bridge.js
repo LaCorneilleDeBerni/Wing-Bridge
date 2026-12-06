@@ -268,6 +268,9 @@ function majPanneauxAnnexes(s, fwCles) {
   // Recherche de mise à jour (wing_maj.py) — même principe d'isolation.
   try { if (typeof majMaj === "function") majMaj(s.maj); }
   catch (err) { console.warn("majMaj:", err); }
+  // Accès au réseau (Windows distribué) — même principe d'isolation.
+  try { if (typeof majReseau === "function") majReseau(s.reseau); }
+  catch (err) { console.warn("majReseau:", err); }
 
   // Onglet Paramètres, carte grandMA3 : pastilles OSC / sonde + procédure
   // d'installation du plugin. Isolé de la même façon. majParametresGma3
