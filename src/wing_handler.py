@@ -128,8 +128,8 @@ class Handler(BaseHTTPRequestHandler):
             if not getattr(self, "_repondu", False):
                 self._json({"error": _L("err.http.requete_invalide"),
                             "detail": str(e)}, 400)
-        except (BrokenPipeError, ConnectionResetError):
-            pass                    # le client est parti : rien à lui dire
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass                    # le client est parti : rien à lui dire (Windows : WinError 10053)
         except Exception as e:
             import traceback
             tb = traceback.extract_tb(e.__traceback__)
