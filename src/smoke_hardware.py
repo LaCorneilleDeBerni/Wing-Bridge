@@ -2115,6 +2115,35 @@ def test_get_status_verrou_minimal(ui):
     finally:
         ui.ma3_reachable, ui.ma3_sockets = sauv
 
+    # Client parti : une route qui lève l'une des trois erreurs de connexion
+    # coupée ne doit ni journaliser « erreur 500 » ni répondre. Windows lève
+    # ConnectionAbortedError (WinError 10053) quand le navigateur abandonne
+    # une requête : elle manquait (constaté sur un PC réel).
+    journal = []
+    sauv_log = ui.log
+    try:
+        ui.log = lambda cle, **kw: journal.append(cle)
+        for exc in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            class _H:
+                path = "/api/status"
+                command = "GET"
+                def _json(self, *a, **k):
+                    journal.append("REPONSE")
+            def _route(exc=exc):
+                raise exc()
+            wing_handler.Handler._executer(_H(), _route)
+        if journal:
+            echec("un client parti est traité comme une erreur du moteur",
+                  f"journal/réponses inattendus : {journal}")
+        else:
+            ok("client parti (BrokenPipe, ConnectionReset, ConnectionAborted) : "
+               "ni fausse erreur 500 au journal, ni réponse sur un socket mort")
+    except Exception as e:
+        echec("le scénario « client parti » a levé une exception",
+              f"{type(e).__name__}: {e}")
+    finally:
+        ui.log = sauv_log
+
 
 def test_lock_sans_appel_lent():
     """`core.LOCK` ne doit JAMAIS envelopper un appel bloquant (réseau, disque,
