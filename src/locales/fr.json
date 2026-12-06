@@ -1194,7 +1194,7 @@
   "ui.mr.sauvegarde.sauvegarder": "Sauvegarder la configuration",
   "ui.mr.sauvegarde.orange": "Conseillé : enregistre ta configuration avant de démarrer.",
   "ui.mr.sauvegarde.titre": "Sauvegarde",
-  "ui.mr.sauvegarde.vert": "Ta configuration est enregistrée.",
+  "ui.mr.sauvegarde.vert": "Rien à enregistrer : aucune modification depuis le dernier enregistrement.",
   "ui.mr.demarrage.demarrer": "Démarrer le bridge",
   "aide.firmware.titre": "Récupérer le firmware de la wing",
   "aide.firmware.court": "La wing reçoit son firmware à chaque branchement. Il appartient à MA Lighting : Wing Bridge ne le fournit pas. Sous Windows x64, l'app le récupère directement depuis grandMA2 onPC. Sur Mac, importe une capture (.pcapng) ou un fichier .bin obtenu ailleurs. Il est gardé en cache et resservi ensuite.",

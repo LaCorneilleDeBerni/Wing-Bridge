@@ -1194,7 +1194,7 @@
   "ui.mr.sauvegarde.sauvegarder": "Save the configuration",
   "ui.mr.sauvegarde.orange": "Recommended: save your configuration before starting.",
   "ui.mr.sauvegarde.titre": "Save",
-  "ui.mr.sauvegarde.vert": "Your configuration is saved.",
+  "ui.mr.sauvegarde.vert": "Nothing to save: no changes since the last save.",
   "ui.mr.demarrage.demarrer": "Start the bridge",
   "aide.firmware.titre": "Getting the wing's firmware",
   "aide.firmware.court": "The wing receives its firmware every time it is plugged in. It belongs to MA Lighting: Wing Bridge does not provide it. On Windows x64 the app captures it directly from grandMA2 onPC. On Mac, import a capture (.pcapng) or a .bin file obtained elsewhere. It is cached and reused afterwards.",
