@@ -62,7 +62,7 @@ EX="$EXDIR/Wing Bridge.app"
 
 fail=0
 
-echo "→ [1/6] Signature après extraction (codesign --verify --deep --strict)…"
+echo "→ [1/7] Signature après extraction (codesign --verify --deep --strict)…"
 if codesign --verify --deep --strict "$EX" 2>/tmp/wb_zip_ex.$$; then
   codesign -dv "$EX" 2>&1 | grep -E 'Signature=' | sed 's/^/    /'
   echo "    OK — la signature ad-hoc a survécu au zip"
@@ -73,16 +73,16 @@ else
 fi
 rm -f /tmp/wb_zip_ex.$$
 
-echo "→ [2/6] Aucun fichier « ._* » parasite…"
+echo "→ [2/7] Aucun fichier « ._* » parasite…"
 n=$(find "$EX" -name '._*' | wc -l | tr -d ' ')
 if [[ "$n" == "0" ]]; then echo "    OK"; else echo "    ✗ $n fichiers « ._* » trouvés"; fail=1; fi
 
-echo "→ [3/6] Firmware NON embarqué (propriété MA Lighting)…"
+echo "→ [3/7] Firmware NON embarqué (propriété MA Lighting)…"
 if find "$EX" -name 'wing_firmware.bin' | grep -q .; then
   echo "    ✗ wing_firmware.bin présent dans le zip !"; fail=1
 else echo "    OK"; fi
 
-echo "→ [4/6] Aucune fuite de nom personnel…"
+echo "→ [4/7] Aucune fuite de nom personnel…"
 # ⚠️ Les motifs à chercher NE SONT PAS écrits ici en clair (audit du
 # 27/09/2026) : un script suivi par le dépôt public qui épèle le nom qu'il
 # protège serait lui-même la fuite. Ils viennent de WING_NOMS_PRIVES, une
@@ -98,7 +98,7 @@ else
   else echo "    OK"; fi
 fi
 
-echo "→ [5/6] Moteur universel (x86_64 + arm64)…"
+echo "→ [5/7] Moteur universel (x86_64 + arm64)…"
 MOTEUR="$EX/Contents/Resources/app/wing_server"
 arch=$(lipo -info "$MOTEUR" 2>/dev/null || echo "")
 if echo "$arch" | grep -q 'x86_64' && echo "$arch" | grep -q 'arm64'; then
@@ -107,12 +107,20 @@ else
   echo "    ✗ moteur pas universel : $arch"; fail=1
 fi
 
-echo "→ [6/6] Licence LGPL-2.1 de libusb présente et non vide…"
+echo "→ [6/7] Licence LGPL-2.1 de libusb présente et non vide…"
 lic=$(find "$EX" -name 'libusb-LGPL-2.1.txt' -size +1k | head -1)
 if [[ -n "$lic" ]] && grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' "$lic"; then
   echo "    OK — ${lic#$EX/}"
 else
   echo "    ✗ licences/libusb-LGPL-2.1.txt absent ou vide dans le zip (libusb est redistribuée)"; fail=1
+fi
+
+echo "→ [7/7] Certificats TLS (certifi) présents — recherche de mise à jour…"
+cert=$(find "$EX" -path '*/certifi/cacert.pem' -size +100k | head -1)
+if [[ -n "$cert" ]] && grep -q 'BEGIN CERTIFICATE' "$cert"; then
+  echo "    OK — ${cert#$EX/}"
+else
+  echo "    ✗ certifi/cacert.pem absent ou vide dans le zip (la recherche de mise à jour échouerait en silence)"; fail=1
 fi
 
 echo

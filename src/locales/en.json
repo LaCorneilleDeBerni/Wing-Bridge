@@ -1225,5 +1225,7 @@
   "ui.param.maj.a_jour": "✓ Up to date.",
   "ui.param.maj.dispo": "Version {v} available.",
   "ui.param.maj.echec": "Could not reach GitHub (no Internet?). Another try will happen automatically later.",
-  "ui.param.maj.desactive": "Check turned off."
+  "ui.param.maj.desactive": "Check turned off.",
+  "journal.maj.echec": "Update check failed: {err}",
+  "journal.maj.disponible": "A newer version is published: {v}"
 }

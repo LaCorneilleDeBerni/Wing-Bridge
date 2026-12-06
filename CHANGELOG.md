@@ -19,6 +19,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- **Builds now bundle TLS certificates (`certifi`)** for the update check, and every build script refuses a bundle or zip that lacks `certifi/cacert.pem` (a frozen macOS app has no system certificates: without them the check would fail silently). Building from source needs `pip install certifi`.
 - Documentation: figures and cross-references brought up to date (83 checks, 8 setup cards), `HARDWARE.md` describes the 7-card capture flow, the known firmware-capture issue now says “cause not established”.
 - Internal: three unused code items removed (no behaviour change); the local-files ignore rule now covers the whole `.claude/` folder.
 

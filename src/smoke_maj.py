@@ -29,6 +29,26 @@ def _reponse(tag, url="https://github.com/LaCorneilleDeBerni/Wing-Bridge/release
     return json.dumps({"tag_name": tag, "html_url": url}).encode()
 
 
+_SCRIPTS_CERTIFICATS = ("build_server.sh", "build_app.sh", "build_windows.ps1",
+                        "build_zip_macos.sh", "build_zip_windows.ps1")
+
+
+def _defauts_certificats(textes):
+    """Chaque script de build embarque / exige les certificats TLS ?"""
+    d = []
+    for nom in ("build_server.sh", "build_app.sh"):
+        t = textes[nom]
+        if "--collect-data certifi" not in t or "certifi/cacert.pem" not in t:
+            d.append(f"{nom} : certifi non embarqué ou non vérifié dans le bundle")
+    t = textes["build_windows.ps1"]
+    if "'--collect-data', 'certifi'" not in t or "certifi\\cacert.pem" not in t:
+        d.append("build_windows.ps1 : certifi non embarqué ou non vérifié dans le bundle")
+    for nom in ("build_zip_macos.sh", "build_zip_windows.ps1"):
+        if "cacert.pem" not in textes[nom] or "certifi" not in textes[nom]:
+            d.append(f"{nom} : le zip final n'est pas contrôlé pour cacert.pem")
+    return d
+
+
 def _defauts_maj(m, courante="1.0.3"):
     """Tout ce qui cloche dans le module `m` (liste vide = rien). Sans réseau."""
     d = []
@@ -86,6 +106,23 @@ def _defauts_verifier(m):
         def delai():
             raise TimeoutError("délai dépassé")
 
+        # panne : silence à l'écran, UNE ligne dans le journal technique avec la cause
+        import wing_ui
+        lignes = []
+        vrai_log = wing_ui.log
+        wing_ui.log = lambda cle, **p: lignes.append((cle, p))
+        try:
+            r = lance(delai)
+            if not lignes or lignes[0][0] != "journal.maj.echec" \
+                    or "TimeoutError" not in str(lignes[0][1].get("err")):
+                d.append(f"un échec n'est pas journalisé avec sa cause : {lignes}")
+            lignes.clear()
+            lance(lambda: _reponse("v99.0.0"))
+            if [c for c, _ in lignes] != ["journal.maj.disponible"]:
+                d.append(f"nouvelle version non journalisée : {lignes}")
+        finally:
+            wing_ui.log = vrai_log
+        E.MAJ.update(disponible=None, verifie=None, essai=None, echec=False)
         # panne : silence, état propre, pas de « vérifié »
         r = lance(delai)
         if r is not False or not E.MAJ["echec"] or E.MAJ["verifie"] is not None \
@@ -178,10 +215,13 @@ def test_recherche_maj(ui):
                 'etat.E.MAJ["echec"] = not abouti',
                 'etat.E.MAJ["echec"] = False'),
             "exception qui s'échappe": (
-                "    except Exception:\n        pass\n    finally:",
-                "    except ZeroDivisionError:\n        pass\n    finally:"),
+                "    except Exception as e:\n        cause = ",
+                "    except ZeroDivisionError as e:\n        cause = "),
             "version plus ancienne proposée": (
                 "if dist <= loc:", "if dist == loc:"),
+            "échec non journalisé": (
+                '            core.log("journal.maj.echec", err=cause)',
+                '            pass'),
             "case décochée ignorée": (
                 "    if not actif():\n        return False\n    t = ",
                 "    t = "),
@@ -269,6 +309,23 @@ def test_recherche_maj(ui):
         ok("câblage : case → route → réglage persistant relu au démarrage, "
            "« vérifier maintenant » refusé si décochée, /api/status expose `maj`, "
            "fil lancé par main() seulement, GitHub n'est joint que par wing_maj.py")
+
+    # (d bis) certificats TLS : embarqués EXPLICITEMENT et exigés du bundle et des zips
+    manques = _defauts_certificats({n: (HERE / n).read_text(encoding="utf-8")
+                                    for n in _SCRIPTS_CERTIFICATS})
+    rouge = _defauts_certificats({n: t.replace("certifi", "xxxxxx")
+                                  for n, t in
+                                  {n: (HERE / n).read_text(encoding="utf-8")
+                                   for n in _SCRIPTS_CERTIFICATS}.items()})
+    if manques:
+        echec("les certificats TLS ne sont pas garantis dans l'app figée",
+              " ; ".join(manques))
+    elif len(rouge) < len(_SCRIPTS_CERTIFICATS):
+        echec("réinjection NON détectée — contrôle aveugle", str(rouge))
+    else:
+        ok("certifi : --collect-data aux 3 builds (Mac serveur, Mac complet, Windows), "
+           "cacert.pem exigé du bundle ET des 2 zips ; réinjection (mot retiré) → "
+           "les 5 scripts sont vus rouges")
 
     # (e) la version publiée suit le CHANGELOG (pas le numéro de build)
     ch = (HERE.parent / "CHANGELOG.md").read_text(encoding="utf-8")

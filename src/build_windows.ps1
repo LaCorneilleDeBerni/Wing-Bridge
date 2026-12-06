@@ -203,6 +203,9 @@ $engineArgs = @(
     '--add-data', "$SRC\vendor\licences;licences",
     '--add-data', "$SRC\profiles;profiles",
     '--add-binary', "$LIBUSB;.",
+    # Certificats TLS pour la recherche de mise à jour (wing_maj.py) : à embarquer
+    # EXPLICITEMENT, sinon l'échec serait silencieux (vérifié plus bas).
+    '--collect-data', 'certifi',
     # Capture intégrée du firmware (Windows) — l'installeur vendoré ET les
     # deux scripts élevés doivent voyager ENSEMBLE avec wing_firmware_capture.py
     # (wing_init._DIR / sys._MEIPASS le cherche à côté de lui, voir le module).
@@ -225,6 +228,7 @@ $needed = @(
     'locales\fr.json', 'locales\en.json',
     'plugin_ma3\wingbridge.lua', 'plugin_ma3\wingbridge.xml',
     'plugin_ma3\wingloader.lua', 'plugin_ma3\wingloader.xml',
+    'certifi\cacert.pem',           # certificats TLS (recherche de mise à jour)
     'licences\libusb-LGPL-2.1.txt'   # texte LGPL exigé pour redistribuer libusb.dll
 )
 foreach ($f in $needed) {

@@ -70,12 +70,19 @@ def lire_reponse(corps, courante=None):
 
 
 def _contexte_tls():
+    """Contexte TLS avec vérification COMPLÈTE (jamais désactivée).
+
+    Convention : les certificats de `certifi` (embarqués par les scripts de
+    build, `--collect-data certifi`, et exigés du bundle). Une app figée n'a
+    pas les certificats du système sur Mac ; sous Windows, Python lit le
+    magasin du système, qui sert de repli si certifi manquait.
+    """
     import ssl
     try:
         import certifi
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
+    except ImportError:
         return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 def _requete():
@@ -100,12 +107,12 @@ def verifier():
         if etat.E.MAJ["en_cours"]:
             return False
         etat.E.MAJ["en_cours"] = True
-    dispo, abouti = None, False
+    dispo, abouti, cause = None, False, None
     try:
         dispo = lire_reponse(_requete())
         abouti = True
-    except Exception:
-        pass
+    except Exception as e:
+        cause = f"{type(e).__name__}: {str(e)[:160]}"
     finally:
         with etat.E.LOCK:
             etat.E.MAJ["en_cours"] = False
@@ -114,7 +121,21 @@ def verifier():
             if abouti:
                 etat.E.MAJ["verifie"] = time.time()
                 etat.E.MAJ["disponible"] = dispo
+    _journaliser(abouti, cause, dispo)
     return abouti
+
+
+def _journaliser(abouti, cause, dispo):
+    """Une ligne dans le JOURNAL TECHNIQUE (jamais à l'écran) : sans elle, un
+    échec de certificat ou de réseau serait invisible et indiagnosticable."""
+    try:
+        import wing_ui as core
+        if not abouti:
+            core.log("journal.maj.echec", err=cause)
+        elif dispo:
+            core.log("journal.maj.disponible", v=dispo["version"])
+    except Exception:
+        pass
 
 
 def actif():

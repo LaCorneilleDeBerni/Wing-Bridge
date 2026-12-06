@@ -1225,5 +1225,7 @@
   "ui.param.maj.a_jour": "✓ À jour.",
   "ui.param.maj.dispo": "Version {v} disponible.",
   "ui.param.maj.echec": "GitHub n'a pas pu être joint (pas d'Internet ?). Nouvel essai automatique plus tard.",
-  "ui.param.maj.desactive": "Recherche désactivée."
+  "ui.param.maj.desactive": "Recherche désactivée.",
+  "journal.maj.echec": "Recherche de mise à jour impossible : {err}",
+  "journal.maj.disponible": "Une version plus récente est publiée : {v}"
 }

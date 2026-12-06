@@ -119,6 +119,7 @@ fi
   --add-data "$SRC/plugin_ma3:plugin_ma3" \
   --add-data "$SRC/vendor/licences:licences" \
   --add-binary "$LIBUSB:." \
+  --collect-data certifi \
   "$SRC/wing_ui.py" > "$TMP/pyinstaller.log" 2>&1 || {
     echo "✗ Échec build — log :"; tail -20 "$TMP/pyinstaller.log"; exit 1
   }
@@ -155,6 +156,18 @@ for _f in locales/fr.json locales/en.json; do
   if ! find "$DEST" -path "*/$_f" -print -quit | grep -q .; then
     echo "✗ $_f absent du bundle — le bilingue serait cassé (interface figée en français)."
     echo "  Vérifie la ligne --add-data \"\$SRC/locales:locales\" de ce script."
+    exit 1
+  fi
+done
+
+# Certificats TLS (certifi) : la recherche de mise à jour (wing_maj.py) parle
+# HTTPS à GitHub. L'app figée n'a PAS les certificats du système (surtout sur
+# Mac) : sans `cacert.pem` embarqué, la vérification échouerait EN SILENCE. On
+# l'exige donc du bundle, comme les fichiers de l'interface.
+for _f in certifi/cacert.pem; do
+  if ! find "$DEST" -path "*/$_f" -size +100k -print -quit | grep -q .; then
+    echo "✗ $_f absent (ou vide) du bundle — la recherche de mise à jour échouerait en silence."
+    echo "  Vérifie la ligne --collect-data certifi de ce script (et : pip install certifi)."
     exit 1
   fi
 done

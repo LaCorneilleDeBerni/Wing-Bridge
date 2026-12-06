@@ -82,7 +82,7 @@ Expand-Archive -Path $ZipPath -DestinationPath $STAGEDIR
 
 $fail = $false
 
-Write-Host "-> [1/5] wing_server.exe présent…"
+Write-Host "-> [1/6] wing_server.exe présent…"
 if (Test-Path (Join-Path $STAGEDIR 'wing_server\wing_server.exe')) {
     Write-Host "    OK"
 } else {
@@ -90,7 +90,7 @@ if (Test-Path (Join-Path $STAGEDIR 'wing_server\wing_server.exe')) {
     $fail = $true
 }
 
-Write-Host "-> [2/5] Wing Keyboard.exe présent…"
+Write-Host "-> [2/6] Wing Keyboard.exe présent…"
 if (Test-Path (Join-Path $STAGEDIR 'Wing Keyboard\Wing Keyboard.exe')) {
     Write-Host "    OK"
 } else {
@@ -98,7 +98,7 @@ if (Test-Path (Join-Path $STAGEDIR 'Wing Keyboard\Wing Keyboard.exe')) {
     $fail = $true
 }
 
-Write-Host "-> [3/5] Firmware NON embarqué (propriété MA Lighting)…"
+Write-Host "-> [3/6] Firmware NON embarqué (propriété MA Lighting)…"
 $fwHit = Get-ChildItem -Path $STAGEDIR -Recurse -Filter 'wing_firmware.bin' -ErrorAction SilentlyContinue
 if ($fwHit) {
     Write-Host "    X wing_firmware.bin présent dans le zip !" -ForegroundColor Red
@@ -107,7 +107,7 @@ if ($fwHit) {
     Write-Host "    OK"
 }
 
-Write-Host "-> [4/5] Aucune fuite de nom personnel…"
+Write-Host "-> [4/6] Aucune fuite de nom personnel…"
 if (-not $env:WING_NOMS_PRIVES) {
     Write-Host "    ATTENTION WING_NOMS_PRIVES non définie — contrôle sauté (voir .NOTES)" -ForegroundColor Yellow
 } else {
@@ -125,13 +125,23 @@ if (-not $env:WING_NOMS_PRIVES) {
     }
 }
 
-Write-Host "-> [5/5] Licence LGPL-2.1 de libusb présente et non vide…"
+Write-Host "-> [5/6] Licence LGPL-2.1 de libusb présente et non vide…"
 $licHit = Get-ChildItem -Path $STAGEDIR -Recurse -Filter 'libusb-LGPL-2.1.txt' -ErrorAction SilentlyContinue |
     Where-Object { $_.Length -gt 1024 -and (Select-String -Path $_.FullName -Pattern 'GNU LESSER GENERAL PUBLIC LICENSE' -Quiet) }
 if ($licHit) {
     Write-Host "    OK"
 } else {
     Write-Host "    X licences\libusb-LGPL-2.1.txt absent ou vide dans le zip (libusb.dll est redistribuée)" -ForegroundColor Red
+    $fail = $true
+}
+
+Write-Host "-> [6/6] Certificats TLS (certifi) présents — recherche de mise à jour…"
+$certHit = Get-ChildItem -Path $STAGEDIR -Recurse -Filter 'cacert.pem' -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -like '*\certifi\cacert.pem' -and $_.Length -gt 102400 -and (Select-String -Path $_.FullName -Pattern 'BEGIN CERTIFICATE' -Quiet) }
+if ($certHit) {
+    Write-Host "    OK"
+} else {
+    Write-Host "    X certifi\cacert.pem absent ou vide dans le zip (la recherche de mise à jour échouerait en silence)" -ForegroundColor Red
     $fail = $true
 }
 

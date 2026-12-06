@@ -56,7 +56,7 @@ grouped, not removed.
 ```bash
 # once only:
 python3 -m venv ~/wing-env
-~/wing-env/bin/pip install pyusb python-osc pyobjc pyinstaller
+~/wing-env/bin/pip install pyusb python-osc pyobjc pyinstaller certifi
 brew install libusb                       # macOS
 
 cd src

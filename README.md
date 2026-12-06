@@ -82,6 +82,21 @@ app normally.
 **Windows**: SmartScreen shows *“Windows protected your PC”* — click **More
 info → Run anyway**. One time only.
 
+### Updating
+
+Wing Bridge can tell you when a newer release exists (a banner, see
+*Settings → Updates*), but it never installs anything by itself: download the new
+zip and replace the old app (macOS: replace **Wing Bridge.app**; Windows: unzip
+the new folder and use it instead of the old one).
+
+Your **profiles, firmware copy, settings and logs are not inside the app** — they
+live in `~/Library/Application Support/Wing Bridge/` (macOS) or
+`%APPDATA%\Wing Bridge\` (Windows) — so replacing the app leaves them untouched.
+After an update, macOS may ask again for the first-launch confirmation above (and
+possibly for the Accessibility permission of the keyboard helper), and on Windows
+the Desktop shortcut must be recreated if the folder moved (*Settings → Desktop
+shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
+
 ---
 
 ## ⚠️ The wing's firmware is not included
@@ -395,7 +410,7 @@ once:
 
 ```bash
 python3 -m venv ~/wing-env
-~/wing-env/bin/pip install pyusb python-osc pyobjc pyinstaller
+~/wing-env/bin/pip install pyusb python-osc pyobjc pyinstaller certifi
 brew install libusb
 
 cd src
