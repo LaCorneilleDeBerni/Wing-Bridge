@@ -1092,6 +1092,17 @@ process.stdout.write(JSON.stringify(R));
                 or (plug["pastille"] == "vert") != c["plug"]:
             echec("(6a) pastille incohérente avec la détection", f"{etiq}")
             return
+        # (6l) Carton OSC vert : le texte « déjà en place » n'est permis que si la
+        # sonde a vu la ligne OSC (ma3(true) ⇔ plug) ; port écouté seul → texte
+        # prudent (Receive Command invisible sans sonde : carton vert à tort
+        # constaté sur un PC Windows réel avec Receive Command = No).
+        if c["osc"]:
+            att_txt = "ui.mr.osc.vert" if c["plug"] else "ui.mr.osc.vert_partiel"
+            if osc["texte"] != att_txt:
+                echec("(6l) carton OSC vert : texte « déjà en place » sans preuve de la sonde",
+                      f"{etiq} → {osc['texte']} (attendu {att_txt})")
+                return
+            cles.add(osc["texte"])
         if verif["pastille"] != {"rouge": "rouge", "passee": "orange", "faite": "vert"}[c["verif"]]:
             echec("(6a) pastille de vérification incohérente", f"{etiq} → {verif['pastille']}")
             return

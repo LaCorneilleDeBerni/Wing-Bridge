@@ -413,8 +413,12 @@ function cartonsMiseEnRoute(s, plateforme, local) {
        { id: "import_capture", cle: "ui.mr.fw.import_capture" }], false);
   }
 
+  // Vert « complet » seulement si la sonde a vu la ligne OSC ; sinon (port 8000
+  // écouté, sonde muette) le carton reste vert — le plugin se pose PAR l'OSC —
+  // mais il dit ce qu'il ne sait pas : « Receive Command » n'est visible que par
+  // la sonde (constaté : carton vert avec Receive Command sur No).
   const osc = d.oscPret
-    ? carton("osc", "vert", "ui.mr.osc.vert", [], true)
+    ? carton("osc", "vert", d.oscOkFull ? "ui.mr.osc.vert" : "ui.mr.osc.vert_partiel", [], true)
     : carton("osc", "rouge", d.ma3La ? "ui.mr.osc.rouge" : "ui.mr.osc.rouge_sans_ma3",
         [{ id: "aide_osc", cle: "ui.mr.osc.aide" }], false);
 

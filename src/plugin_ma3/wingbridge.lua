@@ -47,7 +47,7 @@
 --  ETAT DE LECTURE : sur la SEQUENCE, jamais sur l'executor
 --    ex:IsRunningPlayback()      -> nil          (piege)
 --    ex.object:IsRunningPlayback() -> boolean    OK
---    ex.object:HasActivePlayback() -> boolean    OK
+--    ex.object:HasActivePlayback() -> boolean    OBSOLETE (2.5) : non appele
 --
 --  !! ON N'UTILISE PAS ExportJson() : sa doc previent que la sortie peut ne
 --  pas etre du JSON valide. Verifie - les cles sortent sans guillemets. On
@@ -258,7 +258,9 @@ local function lire_executor(ex)
         e.objet  = essai(function() return obj.name end)
         e.classe = essai(function() return obj:GetClass() end)
         e.tourne = essai(function() return obj:IsRunningPlayback() end)
-        e.active = essai(function() return obj:HasActivePlayback() end)
+        -- `HasActivePlayback` est obsolete depuis grandMA3 2.5 (System Monitor :
+        -- 4 avertissements par seconde) : IsRunningPlayback, deja lu ci-dessus, le remplace.
+        e.active = e.tourne
         e.cue    = essai(function() return obj.cuename end)
     end
     return e
