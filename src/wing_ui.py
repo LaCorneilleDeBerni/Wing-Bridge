@@ -1438,6 +1438,11 @@ def main(open_browser: bool = True):
     # s'appellerait "Thread-N", inexploitable pour l'afficher honnêtement.
     threading.Thread(target=usb_loop, daemon=True, name="usb_loop").start()
 
+    # Recherche d'une version plus récente (facultative, case dans Paramètres) :
+    # fil de fond, silencieux en cas d'échec, jamais bloquant. Voir wing_maj.py.
+    import wing_maj
+    wing_maj.demarrer()
+
     # Sauvegarde automatique (récupération après plantage)
     threading.Thread(target=autosave_loop, daemon=True).start()
 

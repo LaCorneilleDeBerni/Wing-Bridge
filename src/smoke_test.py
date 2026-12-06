@@ -66,6 +66,8 @@ ce silence que ce fichier casse.
                                  du disque
   test_profil_favori_et_save_proteges
                                  favori non confiné ; save écrasait la config sûre
+  test_recherche_maj            recherche de mise à jour : seul appel sortant, silencieuse,
+                                confinée au dépôt, éteignable (aucun accès Internet en test)
   test_ecritures_usb_comptees   écritures DMX/LED refusées avalées en silence
   test_part_unique              deux sauvegardes simultanées partageaient le
                                  même fichier temporaire
@@ -133,6 +135,7 @@ from smoke_interface import (
     test_js_execute, test_aides_completes, test_reglages_sappliquent,
 )
 from smoke_i18n import test_i18n
+from smoke_maj import test_recherche_maj
 from smoke_securite import (
     test_xss_profil_importe, test_profil_mal_type, test_pas_de_route_debug,
     test_une_seule_boucle_usb, test_empreinte_firmware_a_l_envoi,
@@ -571,6 +574,8 @@ def main():
         test_profil_load_confine(ui)
     if ui is not None:
         test_profil_favori_et_save_proteges(ui)
+    if ui is not None:
+        test_recherche_maj(ui)
     if ui is not None:
         test_ecritures_usb_comptees(ui)
     test_part_unique()

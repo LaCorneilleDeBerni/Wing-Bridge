@@ -265,6 +265,9 @@ function majPanneauxAnnexes(s, fwCles) {
   // Carte « raccourci Bureau » (Windows) — même principe d'isolation.
   try { if (typeof majRaccourci === "function") majRaccourci(s.raccourci); }
   catch (err) { console.warn("majRaccourci:", err); }
+  // Recherche de mise à jour (wing_maj.py) — même principe d'isolation.
+  try { if (typeof majMaj === "function") majMaj(s.maj); }
+  catch (err) { console.warn("majMaj:", err); }
 
   // Onglet Paramètres, carte grandMA3 : pastilles OSC / sonde + procédure
   // d'installation du plugin. Isolé de la même façon. majParametresGma3

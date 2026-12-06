@@ -338,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/hard_reset", "_post_hard_reset"),
         ("/api/uninstall", "_post_uninstall"),
         ("/api/raccourci/creer", "_post_raccourci_creer"),
+        ("/api/maj", "_post_maj"),
+        ("/api/maj/verifier", "_post_maj_verifier"),
         # 🔒 AUCUNE route de débogage ici. `/api/_debug_boom_usb_loop` (qui
         # tuait volontairement usb_loop) a été livrée en v1.0.0 alors que son
         # commentaire exigeait de la retirer : n'importe quel processus local
@@ -1676,6 +1678,28 @@ class Handler(BaseHTTPRequestHandler):
         import wing_raccourci
         rep = wing_raccourci.creer()
         self._json(rep, 200 if rep["ok"] else 400)
+
+    def _post_maj(self, body):
+        # Case « Rechercher les mises à jour » (réglage MACHINE persistant).
+        # Cochée : un contrôle part tout de suite, pour que l'utilisateur voie
+        # le résultat sans attendre le prochain jour.
+        import wing_maj
+        import wing_ui as core
+        actif = wv.booleen(body, "actif", True)
+        core.reglage_poser(verifier_maj=actif)
+        core.save_settings()
+        if actif:
+            wing_maj.verifier_en_fil()
+        self._json({"ok": True, "actif": actif})
+
+    def _post_maj_verifier(self, body):
+        # Bouton « Vérifier maintenant ». Le résultat arrive par /api/status.
+        import wing_maj
+        if not wing_maj.actif():
+            self._json({"ok": False}, 400)
+            return
+        wing_maj.verifier_en_fil()
+        self._json({"ok": True})
 
     def _post_uninstall(self, body):
         # Désinstallation. Corps : {"keep": {"profiles": b, "log": b,

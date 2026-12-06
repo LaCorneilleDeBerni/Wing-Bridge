@@ -9,6 +9,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Added
 
+- **Update check** (*Settings → Updates*, on by default, can be turned off). At launch and then once a day, Wing Bridge asks GitHub whether a newer release exists and, if so, shows a banner with a *View the release* button (and *Later*). It never downloads or installs anything. It is the only outgoing connection of the app: only your IP address is visible to GitHub, nothing else is sent, and any failure (no Internet, timeout, odd reply) is silent and has no effect on the bridge or the wing. The page it opens is always inside this repository's releases.
 - **Windows: a “Desktop shortcut” button** (*Settings*) creates a `Wing Bridge` shortcut on the Desktop (OneDrive-redirected Desktops included). Uninstalling removes it. Not shown on macOS, where `Wing Bridge.app` already launches like any app.
 - **Windows: optional “Desktop shortcut” card in the guided setup**, right after Firmware (9 cards instead of 8; macOS unchanged). It is orange until the shortcut exists, never blocks “Next”, and the setup opens on it right after a successful firmware capture.
 

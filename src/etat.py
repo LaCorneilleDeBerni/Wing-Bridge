@@ -76,7 +76,14 @@ class Etat:
             "dmx_local": False,
             "plugin_slot": 1,        # slot du pool Plugins pour l'amorce
             "shcuts_horodate": None, # dernier envoi réussi des raccourcis (epoch)
+            # Rechercher une version plus récente (GitHub, voir wing_maj.py).
+            # Défaut TRUE, décochable : c'est le seul appel sortant de l'app.
+            "verifier_maj": True,
         }
+        # Résultat de la recherche de mise à jour (non persistant : un contrôle
+        # par lancement, puis un par jour).
+        self.MAJ = {"disponible": None, "verifie": None, "essai": None,
+                    "echec": False, "en_cours": False}
         self.OSC = udp_client.SimpleUDPClient(wb.MA3_IP, wb.MA3_PORT)
 
         # ── Liaison USB ──

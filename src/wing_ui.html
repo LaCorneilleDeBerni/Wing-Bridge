@@ -429,6 +429,16 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
   <button class="btn" onclick="discardRecovery()" data-i18n="ui.recup.bouton.ignorer">Ignorer</button>
 </div>
 
+<!-- Bandeau « nouvelle version » : visible SEULEMENT si wing_maj a trouvé une
+     version plus récente. Il propose, il n'installe rien (ui/parametres.js). -->
+<div id="majBar" style="display:none; padding:10px 20px; background:rgba(60,160,255,.12);
+     border-bottom:1px solid var(--accent); font-size:13px; line-height:1.6">
+  <b style="color:var(--accent)" data-i18n="ui.maj.titre">⬆️ Nouvelle version disponible</b>
+  <span id="majTxt" class="muted"></span>
+  <button class="btn primary" style="margin-left:10px" onclick="majOuvrir()" data-i18n="ui.maj.bouton">Voir la release</button>
+  <button class="btn" onclick="majMasquer()" data-i18n="ui.maj.plus_tard">Plus tard</button>
+</div>
+
 <div class="health" id="healthBar" title="État de la chaîne, en temps réel" data-i18n-title="ui.sante.barre_tip">
   <div class="hitem" id="hBridge"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.bridge">Bridge</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
   <div class="hitem" id="hWing"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.wing">Wing USB</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
@@ -1326,6 +1336,22 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     <div class="toolbar">
       <button class="btn" id="btnRaccourci" onclick="raccourciCreer()" data-i18n="ui.param.raccourci.bouton">Créer le raccourci</button>
       <span class="muted" id="raccourciMsg" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <!-- ═══ Mises à jour — réglage machine `verifier_maj` (settings.json), défaut
+       coché. Seul appel sortant de l'app (voir wing_maj.py). JS : majMaj. -->
+  <div class="card" id="carteMaj">
+    <h2 data-i18n="ui.param.maj.titre">Mises à jour</h2>
+    <div class="muted" style="font-size:13px;margin-bottom:10px" data-i18n="ui.param.maj.txt">
+      Wing Bridge peut regarder, au lancement puis une fois par jour, si une version plus récente est publiée sur GitHub. Il ne télécharge ni n'installe rien : il te le signale. Seule ton adresse IP est visible de GitHub ; aucun nom, aucun réglage n'est envoyé. Rien ne part si la case est décochée.
+    </div>
+    <div class="reglage">
+      <label><input type="checkbox" id="majActif" onchange="saveMaj()"> <span data-i18n="ui.param.maj.case">Rechercher les mises à jour</span></label>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="majBtn" onclick="majVerifier()" data-i18n="ui.param.maj.bouton">Vérifier maintenant</button>
+      <span class="muted" id="majEtat" aria-live="polite"></span>
     </div>
   </div>
 

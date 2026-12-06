@@ -1211,5 +1211,19 @@
   "ui.mr.raccourci_bureau.titre": "Desktop shortcut",
   "ui.mr.raccourci_bureau.vert": "A Wing Bridge shortcut is on your Desktop.",
   "ui.mr.raccourci_bureau.orange": "Optional: put a shortcut on your Desktop to launch Wing Bridge with a double-click. You can skip this step.",
-  "ui.mr.raccourci_bureau.creer": "Create the shortcut"
+  "ui.mr.raccourci_bureau.creer": "Create the shortcut",
+  "ui.maj.titre": "⬆️ New version available",
+  "ui.maj.txt": " — version {v} is published (you have {c}).",
+  "ui.maj.bouton": "View the release",
+  "ui.maj.plus_tard": "Later",
+  "ui.param.maj.titre": "Updates",
+  "ui.param.maj.txt": "Wing Bridge can check, at launch and then once a day, whether a newer version is published on GitHub. It downloads and installs nothing: it only tells you. Only your IP address is visible to GitHub; no name and no setting is sent. Nothing leaves the machine while the box is unchecked.",
+  "ui.param.maj.case": "Check for updates",
+  "ui.param.maj.bouton": "Check now",
+  "ui.param.maj.installee": "Installed version: {v}.",
+  "ui.param.maj.encours": "Checking…",
+  "ui.param.maj.a_jour": "✓ Up to date.",
+  "ui.param.maj.dispo": "Version {v} available.",
+  "ui.param.maj.echec": "Could not reach GitHub (no Internet?). Another try will happen automatically later.",
+  "ui.param.maj.desactive": "Check turned off."
 }

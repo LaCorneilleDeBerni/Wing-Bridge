@@ -1646,3 +1646,55 @@ async function raccourciCreer(idMsg) {
     msg.style.color = (r && r.ok) ? "var(--green)" : "var(--red)";
   }
 }
+
+// ── Mises à jour (wing_maj.py) ───────────────────────────────────────────────
+// `m` = s.maj de /api/status : {actif, courante, disponible:{version,url}|null,
+// verifie, echec, en_cours}. Appelée par bridge.js, isolée. Le bandeau PROPOSE,
+// il n'installe rien ; « Plus tard » le masque jusqu'au prochain lancement.
+let _majMasquee = "";
+let _majDernier = null;       // dernier s.maj reçu (pour les deux boutons du bandeau)
+function majMaj(m) {
+  if (!m) return;
+  _majDernier = m;
+  const cb = document.getElementById("majActif");
+  if (cb && document.activeElement !== cb) cb.checked = !!m.actif;
+  const bar = document.getElementById("majBar");
+  const d = m.actif ? m.disponible : null;
+  // 🔒 Le serveur ne renvoie qu'une adresse de CE dépôt ; on revérifie ici.
+  const ok = !!(d && typeof d.url === "string" && d.url.startsWith("https://github.com/")
+                && d.version !== _majMasquee);
+  if (bar) {
+    bar.style.display = ok ? "" : "none";
+    if (ok) document.getElementById("majTxt").textContent =
+      t("ui.maj.txt", {v: d.version, c: m.courante});
+  }
+  const etat = document.getElementById("majEtat");
+  if (etat) {
+    let txt = t("ui.param.maj.installee", {v: m.courante}) + " ";
+    if (!m.actif) txt += t("ui.param.maj.desactive");
+    else if (m.en_cours) txt += t("ui.param.maj.encours");
+    else if (d) txt += t("ui.param.maj.dispo", {v: d.version});
+    else if (m.echec) txt += t("ui.param.maj.echec");
+    else if (m.verifie) txt += t("ui.param.maj.a_jour");
+    etat.textContent = txt;
+  }
+  const btn = document.getElementById("majBtn");
+  if (btn) btn.disabled = !m.actif || !!m.en_cours;
+}
+async function saveMaj() {
+  await api("/api/maj", {actif: document.getElementById("majActif").checked});
+}
+async function majVerifier() {
+  await api("/api/maj/verifier", {});
+}
+function majOuvrir() {
+  const d = _majDernier ? _majDernier.disponible : null;
+  if (d && typeof d.url === "string" && d.url.startsWith("https://github.com/"))
+    window.open(d.url, "_blank", "noopener,noreferrer");
+}
+function majMasquer() {
+  const d = _majDernier ? _majDernier.disponible : null;
+  if (d) _majMasquee = d.version;
+  const bar = document.getElementById("majBar");
+  if (bar) bar.style.display = "none";
+}

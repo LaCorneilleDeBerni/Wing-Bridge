@@ -1211,5 +1211,19 @@
   "ui.mr.raccourci_bureau.titre": "Raccourci sur le Bureau",
   "ui.mr.raccourci_bureau.vert": "Un raccourci Wing Bridge est sur ton Bureau.",
   "ui.mr.raccourci_bureau.orange": "Facultatif : place un raccourci sur ton Bureau pour lancer Wing Bridge d'un double-clic. Tu peux passer cette étape.",
-  "ui.mr.raccourci_bureau.creer": "Créer le raccourci"
+  "ui.mr.raccourci_bureau.creer": "Créer le raccourci",
+  "ui.maj.titre": "⬆️ Nouvelle version disponible",
+  "ui.maj.txt": " — la version {v} est publiée (tu as la {c}).",
+  "ui.maj.bouton": "Voir la release",
+  "ui.maj.plus_tard": "Plus tard",
+  "ui.param.maj.titre": "Mises à jour",
+  "ui.param.maj.txt": "Wing Bridge peut regarder, au lancement puis une fois par jour, si une version plus récente est publiée sur GitHub. Il ne télécharge ni n'installe rien : il te le signale. Seule ton adresse IP est visible de GitHub ; aucun nom, aucun réglage n'est envoyé. Rien ne part si la case est décochée.",
+  "ui.param.maj.case": "Rechercher les mises à jour",
+  "ui.param.maj.bouton": "Vérifier maintenant",
+  "ui.param.maj.installee": "Version installée : {v}.",
+  "ui.param.maj.encours": "Recherche en cours…",
+  "ui.param.maj.a_jour": "✓ À jour.",
+  "ui.param.maj.dispo": "Version {v} disponible.",
+  "ui.param.maj.echec": "GitHub n'a pas pu être joint (pas d'Internet ?). Nouvel essai automatique plus tard.",
+  "ui.param.maj.desactive": "Recherche désactivée."
 }
