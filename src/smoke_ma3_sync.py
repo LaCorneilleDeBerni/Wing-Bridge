@@ -921,6 +921,9 @@ def test_plugin_install(wm3):
             ok("messages d'échec : pas de script, pas de capitales d'insistance")
     finally:
         (wm3.ma3_reachable, wm3._plugin_source_dir, wm3._ma3_base, etat.E.OSC) = sauve
+        # Dossiers temporaires du contrôle : ils s'accumulaient (3 par exécution).
+        for _d in (base, src, vide):
+            shutil.rmtree(_d, ignore_errors=True)
 
     # ── Ancien fil A–E et aiguillage de fin de capture : RETIRÉS (passage 2b) ──
     # L'assistant unique « Mise en route » (7 cartons) a remplacé le fil en cinq
