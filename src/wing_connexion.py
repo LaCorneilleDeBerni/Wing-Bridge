@@ -686,6 +686,122 @@ def _generation_perimee(gen) -> bool:
     return gen is not None and etat.E.USB_GEN != gen
 
 
+def _tour_sans_wing():
+    """Un tour de `_usb_boucle` quand AUCUNE wing n'est ouverte : relâche le bus,
+    attend l'absence durable, lève les verrous, tente la (re)connexion.
+    Extrait tel quel de `_usb_boucle` (même texte, même ordre) : elle dort
+    elle-même (0,3 à 0,5 s) avant de rendre la main.
+    """
+    import wing_ui as core
+    # Auto-reconnexion : si l'utilisateur veut la wing active et qu'elle
+    # a disparu, on retente en douceur (toutes les AUTO["interval"] s,
+    # silencieusement). full_init échoue vite si la wing est absente ;
+    # dès qu'elle réapparaît, l'essai réussit et le bridge reprend.
+    # Verrou « attend un rebranchement » : après un échec d'init, un
+    # nouvel essai est IMPOSSIBLE à réussir tant que la wing n'a pas
+    # été remise sous tension (cf. _echec_init). On ne le lève que
+    # lorsqu'elle a réellement disparu du bus — preuve du débranchement.
+    absente = wing_init.wing_absente()
+
+    if etat.E.AUTO["attend_rebranchement"]:
+        # Auto-démarrage TARDIF : après un échec firmware, la wing peut finir son
+        # boot seule et repasser applicative SANS quitter le bus (délai mesuré ~7 s à
+        # > 25 s, banc `essai_autoboot.py`). On surveille donc aussi la VITESSE :
+        # présente et applicative → verrou levé, reprise sans renvoi de firmware (CAS 1).
+        # Lecture seule : énumération + `dev.speed`, aucune poignée.
+        if not absente and \
+                wing_init.etat_wing(wing_init._trouver()) == "operationnelle":
+            etat.E.AUTO["absente_depuis"] = 0.0
+            etat.E.AUTO["attend_rebranchement"] = False
+            etat.E.AUTO["echecs"] = 0
+            etat.E.AUTO["interval"] = 2.0
+            etat.E.AUTO["last_try"] = 0.0
+            wing_etat_materiel.effacer_etat_materiel()
+            core.log("journal.wing.autodemarrage_tardif")
+            time.sleep(0.2)
+            return
+        # ⚠️ Il faut une absence DURABLE, pas un clignement : une wing coincée en
+        # bootloader décroche seule du bus ~10 s pendant ses reboots. Lever le verrou
+        # là-dessus renvoyait le firmware et l'entretenait dans son blocage. Une vraie
+        # coupure humaine dure bien plus de 5 s (ABSENCE_REELLE_S).
+        if not absente:
+            etat.E.AUTO["absente_depuis"] = 0.0
+        elif etat.E.AUTO["absente_depuis"] == 0.0:
+            etat.E.AUTO["absente_depuis"] = time.time()
+        elif time.time() - etat.E.AUTO["absente_depuis"] >= core.ABSENCE_REELLE_S:
+            etat.E.AUTO["absente_depuis"] = 0.0
+            etat.E.AUTO["attend_rebranchement"] = False
+            etat.E.AUTO["echecs"] = 0
+            etat.E.AUTO["interval"] = 2.0
+            etat.E.AUTO["last_try"] = 0.0
+            # 🔑 Absence DURABLE = preuve de coupure. On oublie le
+            # dernier envoi de firmware : la wing qu'on retrouvera aura
+            # droit à son unique essai (anti-martèlement).
+            wing_etat_materiel.effacer_etat_materiel()
+            # ⚠️ Formulation neutre À DESSEIN. Ce message se déclenche
+            # dès que la wing quitte le bus — ce qui arrive aussi
+            # SANS débranchement (re-énumération pendant un
+            # redémarrage). Il annonçait « Wing débranchée » alors que
+            # personne n'avait touché au câble.
+            core.log("journal.wing.liberee_bus")
+        time.sleep(0.5)
+        return
+
+    # Rien à tenter tant que la wing n'est pas sur le bus. Sans ce
+    # garde-fou, on appelait full_init toutes les 2 s pour s'entendre
+    # répondre « wing non trouvée » — du bruit pur dans le journal.
+    if absente:
+        etat.E.AUTO["essais_presence"] = 0     # nouvelle présence à venir
+        # 🔑 Le blocage persistant se lève AUSSI ici : après un redémarrage de l'app,
+        # `attend_rebranchement` est faux, et une wing débranchée entre-temps n'aurait
+        # jamais levé le blocage. Un verrou qui ne se lève pas est pire que le bug.
+        if etat.E.AUTO["absente_depuis"] == 0.0:
+            etat.E.AUTO["absente_depuis"] = time.time()
+        elif time.time() - etat.E.AUTO["absente_depuis"] >= core.ABSENCE_REELLE_S:
+            etat.E.AUTO["absente_depuis"] = 0.0
+            if wing_etat_materiel.blocage_connu():
+                core.log("journal.wing.debranchee_blocage")
+            wing_etat_materiel.effacer_etat_materiel()
+        time.sleep(0.5)
+        return
+    etat.E.AUTO["absente_depuis"] = 0.0
+
+    if etat.E.STATE["want_connected"] and not etat.E.STATE["connecting"]:
+        now = time.time()
+        # Demande HUMAINE de reconnexion forcée en attente : on la
+        # sert DÈS QUE POSSIBLE (on court-circuite l'espacement progressif)
+        # et c'est CETTE boucle — seule propriétaire du device — qui exécute
+        # le renvoi firmware, jamais le thread HTTP. Consommée une fois.
+        force_op = wing_init.RECO_MUETTE.get("force_demande", False)
+        if force_op or now - etat.E.AUTO["last_try"] >= etat.E.AUTO["interval"]:
+            etat.E.AUTO["last_try"] = now
+            # ⚠️ UNE LIGNE À L'APPARITION, et une seule. Sans elle, un
+            # branchement qui échoue ne laissait AUCUNE trace : ni « je
+            # l'ai vue », ni « j'ai essayé », ni « ça a raté ». On ne
+            # pouvait donc pas distinguer « l'app ne l'a pas vue » de
+            # « l'init a échoué » — les deux donnaient un journal vide.
+            # Constaté sur un branchement raté.
+            etat.E.AUTO["essais_presence"] += 1
+            if etat.E.AUTO["essais_presence"] == 1 and not force_op:
+                core.log("journal.wing.detectee")
+            # La reprise du bridge est faite par `connect_wing` : le SEUL endroit où une
+            # connexion réussit, donc le seul qui la voie à coup sûr (démarrage et bouton
+            # compris).
+            #
+            # 🔬 `force=True` ici. `force=False` a été essayé (4 essais réels,
+            # comportement identique) : hypothèse réfutée — la vraie variable était le
+            # câble USB. Ne pas retenter sans nouvelle preuve.
+            if force_op:
+                wing_init.RECO_MUETTE["force_demande"] = False
+                core.log("journal.wing.reco_forcee")
+                core.connect_wing(force=True, quiet=False,
+                                  force_operateur=True)
+            else:
+                core.connect_wing(force=True, quiet=True)
+    time.sleep(0.3)
+    return
+
+
 def _usb_boucle(gen=None):
     import wing_ui as core
     prev_faders   = None
@@ -744,112 +860,7 @@ def _usb_boucle(gen=None):
 
             dev = etat.E.DEV[0]
             if dev is None:
-                # Auto-reconnexion : si l'utilisateur veut la wing active et qu'elle
-                # a disparu, on retente en douceur (toutes les AUTO["interval"] s,
-                # silencieusement). full_init échoue vite si la wing est absente ;
-                # dès qu'elle réapparaît, l'essai réussit et le bridge reprend.
-                # Verrou « attend un rebranchement » : après un échec d'init, un
-                # nouvel essai est IMPOSSIBLE à réussir tant que la wing n'a pas
-                # été remise sous tension (cf. _echec_init). On ne le lève que
-                # lorsqu'elle a réellement disparu du bus — preuve du débranchement.
-                absente = wing_init.wing_absente()
-
-                if etat.E.AUTO["attend_rebranchement"]:
-                    # Auto-démarrage TARDIF : après un échec firmware, la wing peut finir son
-                    # boot seule et repasser applicative SANS quitter le bus (délai mesuré ~7 s à
-                    # > 25 s, banc `essai_autoboot.py`). On surveille donc aussi la VITESSE :
-                    # présente et applicative → verrou levé, reprise sans renvoi de firmware (CAS 1).
-                    # Lecture seule : énumération + `dev.speed`, aucune poignée.
-                    if not absente and \
-                            wing_init.etat_wing(wing_init._trouver()) == "operationnelle":
-                        etat.E.AUTO["absente_depuis"] = 0.0
-                        etat.E.AUTO["attend_rebranchement"] = False
-                        etat.E.AUTO["echecs"] = 0
-                        etat.E.AUTO["interval"] = 2.0
-                        etat.E.AUTO["last_try"] = 0.0
-                        wing_etat_materiel.effacer_etat_materiel()
-                        core.log("journal.wing.autodemarrage_tardif")
-                        time.sleep(0.2)
-                        continue
-                    # ⚠️ Il faut une absence DURABLE, pas un clignement : une wing coincée en
-                    # bootloader décroche seule du bus ~10 s pendant ses reboots. Lever le verrou
-                    # là-dessus renvoyait le firmware et l'entretenait dans son blocage. Une vraie
-                    # coupure humaine dure bien plus de 5 s (ABSENCE_REELLE_S).
-                    if not absente:
-                        etat.E.AUTO["absente_depuis"] = 0.0
-                    elif etat.E.AUTO["absente_depuis"] == 0.0:
-                        etat.E.AUTO["absente_depuis"] = time.time()
-                    elif time.time() - etat.E.AUTO["absente_depuis"] >= core.ABSENCE_REELLE_S:
-                        etat.E.AUTO["absente_depuis"] = 0.0
-                        etat.E.AUTO["attend_rebranchement"] = False
-                        etat.E.AUTO["echecs"] = 0
-                        etat.E.AUTO["interval"] = 2.0
-                        etat.E.AUTO["last_try"] = 0.0
-                        # 🔑 Absence DURABLE = preuve de coupure. On oublie le
-                        # dernier envoi de firmware : la wing qu'on retrouvera aura
-                        # droit à son unique essai (anti-martèlement).
-                        wing_etat_materiel.effacer_etat_materiel()
-                        # ⚠️ Formulation neutre À DESSEIN. Ce message se déclenche
-                        # dès que la wing quitte le bus — ce qui arrive aussi
-                        # SANS débranchement (re-énumération pendant un
-                        # redémarrage). Il annonçait « Wing débranchée » alors que
-                        # personne n'avait touché au câble.
-                        core.log("journal.wing.liberee_bus")
-                    time.sleep(0.5)
-                    continue
-
-                # Rien à tenter tant que la wing n'est pas sur le bus. Sans ce
-                # garde-fou, on appelait full_init toutes les 2 s pour s'entendre
-                # répondre « wing non trouvée » — du bruit pur dans le journal.
-                if absente:
-                    etat.E.AUTO["essais_presence"] = 0     # nouvelle présence à venir
-                    # 🔑 Le blocage persistant se lève AUSSI ici : après un redémarrage de l'app,
-                    # `attend_rebranchement` est faux, et une wing débranchée entre-temps n'aurait
-                    # jamais levé le blocage. Un verrou qui ne se lève pas est pire que le bug.
-                    if etat.E.AUTO["absente_depuis"] == 0.0:
-                        etat.E.AUTO["absente_depuis"] = time.time()
-                    elif time.time() - etat.E.AUTO["absente_depuis"] >= core.ABSENCE_REELLE_S:
-                        etat.E.AUTO["absente_depuis"] = 0.0
-                        if wing_etat_materiel.blocage_connu():
-                            core.log("journal.wing.debranchee_blocage")
-                        wing_etat_materiel.effacer_etat_materiel()
-                    time.sleep(0.5)
-                    continue
-                etat.E.AUTO["absente_depuis"] = 0.0
-
-                if etat.E.STATE["want_connected"] and not etat.E.STATE["connecting"]:
-                    now = time.time()
-                    # Demande HUMAINE de reconnexion forcée en attente : on la
-                    # sert DÈS QUE POSSIBLE (on court-circuite l'espacement progressif)
-                    # et c'est CETTE boucle — seule propriétaire du device — qui exécute
-                    # le renvoi firmware, jamais le thread HTTP. Consommée une fois.
-                    force_op = wing_init.RECO_MUETTE.get("force_demande", False)
-                    if force_op or now - etat.E.AUTO["last_try"] >= etat.E.AUTO["interval"]:
-                        etat.E.AUTO["last_try"] = now
-                        # ⚠️ UNE LIGNE À L'APPARITION, et une seule. Sans elle, un
-                        # branchement qui échoue ne laissait AUCUNE trace : ni « je
-                        # l'ai vue », ni « j'ai essayé », ni « ça a raté ». On ne
-                        # pouvait donc pas distinguer « l'app ne l'a pas vue » de
-                        # « l'init a échoué » — les deux donnaient un journal vide.
-                        # Constaté sur un branchement raté.
-                        etat.E.AUTO["essais_presence"] += 1
-                        if etat.E.AUTO["essais_presence"] == 1 and not force_op:
-                            core.log("journal.wing.detectee")
-                        # La reprise du bridge est faite par `connect_wing` : le SEUL endroit où une
-                        # connexion réussit, donc le seul qui la voie à coup sûr (démarrage et bouton
-                        # compris).
-                        #
-                        # 🔬 `force=True` ici. `force=False` a été essayé (4 essais réels,
-                        # comportement identique) : hypothèse réfutée — la vraie variable était le
-                        # câble USB. Ne pas retenter sans nouvelle preuve.
-                        if force_op:
-                            wing_init.RECO_MUETTE["force_demande"] = False
-                            core.log("journal.wing.reco_forcee")
-                            core.connect_wing(force=True, quiet=False,
-                                              force_operateur=True)
-                        else:
-                            core.connect_wing(force=True, quiet=True)
-                time.sleep(0.3)
+                _tour_sans_wing()
                 continue
 
             # ⚠️ TOUTE LIAISON NEUVE REPART D'UNE LIGNE DE BASE. Sans ça, le
