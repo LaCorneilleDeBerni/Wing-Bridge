@@ -368,6 +368,39 @@ motif que les deux profils installés disaient Backspace pour le KeyCode OOPS.
 (appui court = pas en arrière, appui long = menu). Le comportement observé sur la
 console prime sur le fichier.
 
+## Go+, Go-, Pause : grandes touches
+
+(Établi le 07/12/2026.) grandMA3 a DEUX familles de touches Go. Le défaut de l'app visait la mauvaise.
+
+| Touche MA3 | KeyCode | Effet (manuel 2.5 installé, `virtual_keys.xml`) | Raccourci par défaut MA3 |
+|---|---|---|---|
+| petite « Go+ \| Temp » | `GO` | ENTRE le mot-clé « Go+ » dans la ligne de commande (il faut ensuite valider) | `Ctrl+G` |
+| **grande « Go+ [large] »** | **`DEF_GO`** | **exécute `Go+` IMMÉDIATEMENT sur l'executor sélectionné** | `Space` |
+| petite Go- / Pause | `GOBACK` / `PAUSE` | entrent le mot-clé | `Ctrl+Alt+G` / `Ctrl+P` |
+| **grandes Go- / Pause** | **`DEF_GOBACK` / `DEF_PAUSE`** | exécution immédiate | `Ctrl+Space` / `Alt+Space` |
+
+Le bouton Go+ de la wing est la GRANDE touche. L'app envoyait `Ctrl+G` (la petite) :
+« Go+ » s'affichait dans la barre, rien ne partait (constaté sur un Mac réel, le
+07/12/2026). Défauts désormais : **Go+ = `space`**, **Pause = `Alt+space`**,
+**Go- = `Shift+space`**, et `TOKEN_VERS_KEYCODE` : `Go+ → DEF_GO`,
+`Go- → DEF_GOBACK`, `Pause → DEF_PAUSE`.
+
+🔬 **Mesuré sur un Mac (macOS 27, grandMA3, clavier physique)** : `Espace` fait un
+Go+ direct, `Alt+Espace` une Pause directe ; `Cmd+Espace` ouvre Spotlight ;
+**`Ctrl+Espace` ne fait RIEN** (raccourci système de macOS, changement de source
+de saisie) — d'où `Shift+space` pour Go-, libre dans MA3 (le défaut de MA3 pour
+`DEF_GOBACK` reste `Ctrl+Space` : l'app écrit donc `Shift+Space` dans
+`WingBridge.xml`, ce qui apparaît comme un écart INFORMATIF au contrôle 17).
+
+⚠️ **Non vérifié** : `Alt+Space` sous **Windows** (ouvre le menu système d'une
+fenêtre : à mesurer avec l'assistant clavier), `Shift+Space` sous Mac et Windows
+via l'assistant (le clavier physique n'a été testé que pour Space, Alt+Space,
+Ctrl+Space).
+
+Migration : `RACCOURCIS_CORRIGES` remplace les anciens défauts (`Ctrl+G`,
+`Ctrl+Alt+G`, `Ctrl+P`) seulement s'ils sont restés EXACTEMENT tels quels ; un
+raccourci choisi par l'utilisateur n'est pas touché.
+
 ## Set valait « o », le raccourci de Off — le pire des deux
 
 `Set` a été réglé un temps sur `o`, c'est-à-dire **exactement** le raccourci de

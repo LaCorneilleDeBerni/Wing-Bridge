@@ -70,6 +70,16 @@ RACCOURCIS_CORRIGES = {
     "Set":   ("o", "q"),        # « o » était partagé avec Off → Set coupait
                                 #   l'executor. → docs/KEYBOARD_MAPPING.md#set-valait-o-le-raccourci-de-off-le-pire-des-deux
     "Align": ("Ctrl+A", "Ctrl+B"),   # conflit de disposition clavier
+    # Go+ / Go- / Pause : le défaut visait les petites touches de MA3 (GO, GOBACK,
+    # PAUSE) qui ENTRENT le mot-clé dans la ligne de commande sans l'exécuter
+    # (constaté sur un Mac réel : « Go+ » s'affichait dans la barre, rien ne
+    # partait). Les grandes touches (DEF_GO, DEF_GOBACK, DEF_PAUSE) exécutent
+    # IMMÉDIATEMENT sur l'executor sélectionné — c'est la touche Go+ de la wing.
+    # Go- : « Ctrl+Espace » (défaut de MA3) est pris par macOS (changement de
+    # source de saisie, mesuré : sans effet) → « Shift+Espace », libre dans MA3.
+    "Go+":   ("Ctrl+G", "space"),
+    "Go-":   ("Ctrl+Alt+G", "Shift+space"),
+    "Pause": ("Ctrl+P", "Alt+space"),
 }
 
 # ── Token de l'app → KeyCode de MA3 ─────────────────────────────────────────
@@ -81,7 +91,7 @@ RACCOURCIS_CORRIGES = {
 # ⚠️ « + » en est VOLONTAIREMENT absent, et GO_PLUS/GO_MINUS n'existent pas
 #    dans MA3. → docs/KEYBOARD_MAPPING.md#pourquoi-n-est-pas-dans-token-vers-keycode
 TOKEN_VERS_KEYCODE = {
-    "Go+": "GO", "Go-": "GOBACK",
+    "Go+": "DEF_GO", "Go-": "DEF_GOBACK", "Pause": "DEF_PAUSE",
     "Next Page": "PAGE_UP", "Previous Page": "PAGE_DOWN",
     "SelectFixtures": "SELFIX",
     "<<<": "GOBACKFAST", ">>>": "GOFAST",
@@ -283,9 +293,13 @@ CONSOLE_KEY_DEFAULTS = {
     "SelectFixtures": "Ctrl+Alt+F",
     "Menu":     "F12",
     # Playback
-    "Go+":      "Ctrl+G",
-    "Go-":      "Ctrl+Alt+G",
-    "Pause":    "Ctrl+P",
+    # Grandes touches Go+ / Go- / Pause de MA3 (DEF_GO, DEF_GOBACK, DEF_PAUSE) :
+    # EXÉCUTION immédiate sur l'executor sélectionné. Les petites (GO, GOBACK,
+    # PAUSE, Ctrl+G / Ctrl+Alt+G / Ctrl+P) n'entrent que le mot-clé dans la
+    # ligne de commande. → docs/KEYBOARD_MAPPING.md#go-go--pause-grandes-touches
+    "Go+":      "space",
+    "Go-":      "Shift+space",     # « Ctrl+space » (défaut MA3) est pris par macOS
+    "Pause":    "Alt+space",
     "List":     "l",
     "Learn":    "Ctrl+L",
     # ⚠️ Le token est la COMMANDE MA3 (« Next Page »), pas le libellé de

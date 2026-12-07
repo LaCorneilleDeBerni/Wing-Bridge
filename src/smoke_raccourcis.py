@@ -506,6 +506,33 @@ def test_raccourcis_uniques(wm, ui=None):
     else:
         ok(f"{len(par_frappe)} frappes distinctes, aucune partagée")
 
+    # Go+ / Go- / Pause : GRANDES touches de MA3 (DEF_GO, DEF_GOBACK, DEF_PAUSE),
+    # qui EXÉCUTENT sur l'executor sélectionné — pas les petites (GO, GOBACK,
+    # PAUSE) qui n'entrent que le mot-clé dans la ligne de commande (constaté sur
+    # un Mac réel). Go- ne peut pas être « Ctrl+Espace » : pris par macOS.
+    pb = []
+    for token, kc, frappe in (("Go+", "DEF_GO", "space"), ("Go-", "DEF_GOBACK", "Shift+space"),
+                              ("Pause", "DEF_PAUSE", "Alt+space")):
+        if wm.keycode_de(token) != kc:
+            pb.append(f"{token} → {wm.keycode_de(token)} (attendu {kc})")
+        if table.get(token) != frappe:
+            pb.append(f"défaut de {token} = {table.get(token)!r} (attendu {frappe!r})")
+    if any((table.get(t) or "").lower() == "ctrl+space" for t in ("Go+", "Go-", "Pause")):
+        pb.append("un défaut utilise Ctrl+Espace (macOS l'intercepte)")
+    # Migration : l'ancien défaut resté tel quel est corrigé ; un choix de l'utilisateur, jamais.
+    m = wm.migrate_profile({"console_keys": {"Go+": "Ctrl+G", "Go-": "Ctrl+Alt+G",
+                                             "Pause": "Ctrl+Shift+P"}})["console_keys"]
+    if (m.get("Go+"), m.get("Go-"), m.get("Pause")) != ("space", "Shift+space", "Ctrl+Shift+P"):
+        pb.append(f"migration : {m.get('Go+')!r}, {m.get('Go-')!r}, {m.get('Pause')!r}")
+    m2 = wm.migrate_profile({"console_keys": {"Pause": "Ctrl+P"}})["console_keys"]
+    if m2.get("Pause") != "Alt+space":
+        pb.append(f"migration de Pause (ancien défaut Ctrl+P) : {m2.get('Pause')!r}")
+    if pb:
+        echec("Go+ / Go- / Pause : mauvaises touches de MA3", " ; ".join(pb))
+    else:
+        ok("Go+ / Go- / Pause : grandes touches de MA3 (DEF_GO, DEF_GOBACK, DEF_PAUSE ; "
+           "space, Shift+space, Alt+space), anciens défauts migrés, choix utilisateur intact")
+
     # Comparaison à la table réelle de MA3 — informative, jamais bloquante.
     ma3, fichier = _raccourcis_ma3()
     if not ma3:
