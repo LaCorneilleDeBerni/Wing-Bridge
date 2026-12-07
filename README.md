@@ -155,7 +155,7 @@ shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
    (“Check the configuration” button): `Menu → In & Out → OSC`, port 8000,
    `Enable Input` on, `Receive` and `Receive Command` = `Yes`, and
    **`Interface` consistent with `Preferred IP` and `Destination IP`** — MA3 on
-   this machine: `Interface` = the loopback entry (`lo0 (127.0.0.1)` on macOS, `Loopback Pseudo-Interface 1 (127.0.0.1)` on Windows),
+   this machine: `Interface` = the loopback entry (`lo0 (127.0.0.1)` on macOS, the loopback entry whose address is `127.0.0.1` on Windows (its name varies, e.g. “Loopback Pseudo-Interface 1”)),
    `Preferred IP` = `127.0.0.0/8`, destination `127.0.0.1`; never `<None>`.
    Seen on 2026-11-12: `en0` with `127.0.0.0/8` opens **no** port 8000, with no
    error. Keep any *output* line (Send = Yes) on another port, e.g. 8001, not

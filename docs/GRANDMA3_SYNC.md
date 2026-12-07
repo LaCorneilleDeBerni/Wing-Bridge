@@ -124,7 +124,7 @@ Contrôle `test_diagnostic_osc`, qui rejoue cette configuration exacte.
 | Réglage | Valeur | Piège |
 |---|---|---|
 | **Enable Input** | activé | **obligatoire** — c'est lui qui autorise la réception |
-| **Interface** | **cohérent avec `Preferred IP` et `Destination IP`**, jamais `<None>` | MA3 sur la même machine : `lo0 (127.0.0.1)` (macOS) ou `Loopback Pseudo-Interface 1 (127.0.0.1)` (Windows, mesuré sur grandMA3 2.5.1) + `Preferred IP 127.0.0.0/8` + destination `127.0.0.1`. ⚠️ Ce réglage **saute parfois au chargement d'un show** — première chose à revérifier si tout marchait hier |
+| **Interface** | **cohérent avec `Preferred IP` et `Destination IP`**, jamais `<None>` | MA3 sur la même machine : `lo0 (127.0.0.1)` (macOS) ou l'entrée de bouclage d'adresse `127.0.0.1` (Windows : son NOM varie d'un PC à l'autre, ex. « Loopback Pseudo-Interface 1 » mesuré sur grandMA3 2.5.1 ; c'est l'adresse qui compte) + `Preferred IP 127.0.0.0/8` + destination `127.0.0.1`. ⚠️ Ce réglage **saute parfois au chargement d'un show** — première chose à revérifier si tout marchait hier |
 | **Preferred IP** | du même monde que `Interface` | `127.0.0.0/8` avec `lo0` ; le sous-réseau de l'interface active sinon. Incohérent ⇒ **aucun socket**, sans message (cas ci-dessous) |
 | Enable Output | activé | nécessaire seulement pour le retour vers l'app |
 

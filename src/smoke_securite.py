@@ -1017,6 +1017,63 @@ def test_jeton_api(ui):
         ok("clients : api() et le beacon (JS), assistants macOS et Windows "
            "joignent tous le jeton")
 
+    # (c2) Jeton PÉRIMÉ (app relancée, onglet ancien) : le clic ne doit pas être
+    # perdu. api() relit le jeton neuf dans la page servie et REJOUE la requête
+    # une fois (constaté sur un PC Windows réel : « Démarrer » refusé, page
+    # rechargée, action perdue). Joué dans node avec un faux fetch ; on vérifie
+    # aussi qu'un jeton qui reste refusé ne boucle pas (une seule relecture).
+    import shutil as _sh, subprocess as _sp
+    node = _sh.which("node")
+    if not node:
+        note("node introuvable — rejeu après jeton périmé non exécuté")
+    else:
+        i0 = core_js.index("function jetonApi()")
+        i1 = core_js.index("// ── Raccourci clavier d'un token")
+        extrait = core_js[i0:i1]
+        script = """
+let meta = {content: "vieux"}, appels = [], rechargements = 0, pageJeton = "neuf";
+global.document = {querySelector: () => meta};
+global.sessionStorage = {getItem: () => null, setItem: () => {}};
+global.location = {reload: () => { rechargements++; }};
+global.console = console;
+global.fetch = async (path, opt) => {
+  opt = opt || {};
+  const jeton = (opt.headers || {})["X-Wing-Jeton"];
+  appels.push(path + "|" + jeton);
+  if (path === "/") return {status: 200, text: async () => '<head>\\n<meta name="wing-jeton" content="' + pageJeton + '">'};
+  if (jeton === "neuf") return {status: 200, json: async () => ({ok: true})};
+  return {status: 403, json: async () => ({error: "jeton invalide"})};
+};
+""" + extrait + """
+(async () => {
+  const r1 = await api("/api/mode", {mode: "bridge"});
+  const A = {r1, appels: appels.slice(), rech1: rechargements};
+  meta.content = "vieux"; pageJeton = "toujours-faux"; appels.length = 0;
+  const r2 = await api("/api/mode", {mode: "bridge"});
+  process.stdout.write(JSON.stringify({A, r2, appels2: appels.slice(), rech2: rechargements}));
+})();
+"""
+        r = _sp.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+        try:
+            R = json.loads(r.stdout)
+        except Exception:
+            R = None
+        if R is None:
+            echec("rejeu après jeton périmé : node a échoué", (r.stderr or r.stdout)[:300])
+        else:
+            a = R["A"]
+            bon1 = a["r1"].get("ok") is True and a["rech1"] == 0 and \
+                a["appels"] == ["/api/mode|vieux", "/|undefined", "/api/mode|neuf"]
+            # jeton relu toujours faux : une seule relecture, puis repli (rechargement)
+            bon2 = R["r2"].get("error") == "jeton invalide" and R["rech2"] == 1 and \
+                R["appels2"].count("/|undefined") == 1
+            if bon1 and bon2:
+                ok("jeton périmé : le clic est rejoué avec le jeton relu dans la page "
+                   "(sans rechargement) ; jeton toujours refusé → une relecture, puis rechargement")
+            else:
+                echec("jeton périmé : le clic est perdu ou la page boucle",
+                      f"cas 1 {a} ; cas 2 {R['r2']} {R['appels2']} rech={R['rech2']}")
+
     # (d) Réinjection : plus de vérification du jeton.
     sauve = wing_handler.Handler._jeton_valide
     try:

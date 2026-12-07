@@ -17,6 +17,8 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- **A click made in an old browser tab no longer gets lost.** After the app was relaunched, the first click (for example *Start*) was refused (stale API token) and the page just reloaded. The page now reads the new token and replays the click once.
+- **Desktop-shortcut card says it was not tested with a OneDrive-synced Desktop**, and the “Wing not initialized” log line no longer starts with a red cross (the wing usually finishes starting by itself). The OSC help no longer assumes a fixed name for the Windows loopback entry: it is the entry whose address is 127.0.0.1, and its name varies.
 - **Windows: after the wing's cable is pulled and plugged back, the bridge now resumes by itself.** Windows reports the pull as an I/O error (errno 5) rather than a disconnection, so the automatic reconnection brought the wing back but left the bridge stopped. The reconnection now arms the same resume as a detected disconnection (not after a learning session).
 - **Windows: the log no longer claims files were “reassigned to your account” at every launch.** Windows reports every file owner as 0, so the check counted all settings files as repaired. It now counts only files whose owner really changed.
 - **Windows: a browser that drops a request no longer writes a false “Error … 500” line in the log** (`ConnectionAbortedError`).

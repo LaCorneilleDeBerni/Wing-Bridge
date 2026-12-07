@@ -66,7 +66,7 @@ function jetonApi() {
     return (typeof v === "string") ? v : "";
   } catch (e) { return ""; }
 }
-async function api(path, body) {
+async function api(path, body, _reessai) {
   const entetes = {"X-Wing-Jeton": jetonApi()};
   const opt = body
     ? {method:"POST", headers:Object.assign({"Content-Type":"application/json"}, entetes),
@@ -82,6 +82,20 @@ async function api(path, body) {
   // apporte le jeton neuf) — au plus une fois toutes les 10 s, pour qu'un
   // refus persistant ne se transforme jamais en boucle de rechargements.
   if (r.status === 403 && d && d.error === "jeton invalide") {
+    // 1) Le clic ne doit pas être PERDU : on relit le jeton neuf dans la page
+    //    servie (même origine) et on REJOUE la requête, une seule fois.
+    if (!_reessai) {
+      try {
+        const h = await (await fetch("/")).text();
+        const m = h.match(/<meta name="wing-jeton" content="([^"]*)"/);
+        const meta = document.querySelector('meta[name="wing-jeton"]');
+        if (m && m[1] && meta && m[1] !== meta.content) {
+          meta.content = m[1];
+          return api(path, body, true);
+        }
+      } catch (e) { /* repli : rechargement ci-dessous */ }
+    }
+    // 2) Repli : rechargement de la page (jeton neuf), une fois toutes les 10 s.
     try {
       const avant = +(sessionStorage.getItem("wingRechargeJeton") || 0);
       if (Date.now() - avant > 10000) {

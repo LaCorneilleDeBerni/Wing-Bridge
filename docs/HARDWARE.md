@@ -398,15 +398,13 @@ Si le multicast ne passe pas : destination unicast = IP du Mac.
 Vérifié par test bout-en-bout : paquet sACN → décodage → buffer (ch1=255,
 ch2=128, ch3=64 retrouvés).
 
-⛔ **Chaîne DMX jamais testée de bout en bout.** L'ancienne note disait que
-faire sortir un univers DMX de grandMA3 onPC exige un dongle grandMA officiel.
-**Démenti en partie le 06/12/2026** : sur un PC Windows, grandMA3 2.5.1 onPC a
-émis du sACN avec de vraies valeurs (165 à 204 canaux non nuls) et l'app les a
-reçues (/api/dmx). Non établi : si du matériel MA était branché sur ce PC à ce
-moment-là, et le comportement sur Mac. Reste non testé : wing, XLR, projecteur,
-en aval de cette réception. Ce n'est **pas une tâche en attente** : c'est hors de portée tant
-que ce matériel n'est pas disponible. Seules les **LEDs** sont confirmées en
-sortie de la wing.
+⛔ **Chaîne DMX jamais testée de bout en bout.** Faire sortir un univers DMX de
+grandMA3 onPC exige un **dongle / une licence grandMA officiel** : sans lui, MA3
+n'émet rien, et Wing Bridge ne peut pas fabriquer lui-même de l'Art-Net ou du
+sACN (ce n'est pas son rôle, et c'est impossible sans le matériel MA). Les
+mesures du 06/12/2026 sur un PC Windows (grandMA3 2.5.1 onPC, **dongle présent**) :
+sACN émis par MA3 (165 à 204 canaux non nuls) bien reçu par l'app (/api/dmx).
+Reste non testé : en aval de cette réception (wing, XLR, projecteur). Côté sortie de la wing, les **LEDs** sont confirmées ; les XLR (DMX) restent à valider avec un projecteur.
 
 ---
 
