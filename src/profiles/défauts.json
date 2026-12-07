@@ -166,7 +166,7 @@
     "SelFix": "Ctrl+Alt+F",
     "Menu": "F12",
     "Go+": "space",
-    "Go-": "Shift+space",
+    "Go-": "Alt+b",
     "Pause": "Alt+space",
     "List": "l",
     "Learn": "Ctrl+L",

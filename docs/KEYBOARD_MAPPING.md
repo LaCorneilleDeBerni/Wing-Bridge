@@ -382,20 +382,22 @@ console prime sur le fichier.
 Le bouton Go+ de la wing est la GRANDE touche. L'app envoyait `Ctrl+G` (la petite) :
 « Go+ » s'affichait dans la barre, rien ne partait (constaté sur un Mac réel, le
 07/12/2026). Défauts désormais : **Go+ = `space`**, **Pause = `Alt+space`**,
-**Go- = `Shift+space`**, et `TOKEN_VERS_KEYCODE` : `Go+ → DEF_GO`,
+**Go- = `Alt+b`**, et `TOKEN_VERS_KEYCODE` : `Go+ → DEF_GO`,
 `Go- → DEF_GOBACK`, `Pause → DEF_PAUSE`.
 
 🔬 **Mesuré sur un Mac (macOS 27, grandMA3, clavier physique)** : `Espace` fait un
 Go+ direct, `Alt+Espace` une Pause directe ; `Cmd+Espace` ouvre Spotlight ;
 **`Ctrl+Espace` ne fait RIEN** (raccourci système de macOS, changement de source
-de saisie) — d'où `Shift+space` pour Go-, libre dans MA3 (le défaut de MA3 pour
-`DEF_GOBACK` reste `Ctrl+Space` : l'app écrit donc `Shift+Space` dans
-`WingBridge.xml`, ce qui apparaît comme un écart INFORMATIF au contrôle 17).
+de saisie) — d'où un autre raccourci pour Go-. `Shift+Space` marche mais
+**Shift fait apparaître les options de Shift** dans MA3 (mesuré, déroutant) ;
+retenu : **`Alt+B`** (B comme Back), libre dans MA3 et de la même famille que
+`Alt+G` (Goto) et `Alt+T` (Stomp). Le défaut de MA3 pour `DEF_GOBACK` reste
+`Ctrl+Space` : l'app écrit donc `Alt+B` dans `WingBridge.xml`, ce qui apparaît
+comme un écart INFORMATIF au contrôle 17.
 
 ⚠️ **Non vérifié** : `Alt+Space` sous **Windows** (ouvre le menu système d'une
-fenêtre : à mesurer avec l'assistant clavier), `Shift+Space` sous Mac et Windows
-via l'assistant (le clavier physique n'a été testé que pour Space, Alt+Space,
-Ctrl+Space).
+fenêtre : à mesurer avec l'assistant clavier), `Alt+B` (Go-) et Go+/Pause via l'assistant avec la wing
+sous Windows (sur Mac : Go+ et Pause mesurés avec la wing).
 
 Migration : `RACCOURCIS_CORRIGES` remplace les anciens défauts (`Ctrl+G`,
 `Ctrl+Alt+G`, `Ctrl+P`) seulement s'ils sont restés EXACTEMENT tels quels ; un

@@ -76,9 +76,11 @@ RACCOURCIS_CORRIGES = {
     # partait). Les grandes touches (DEF_GO, DEF_GOBACK, DEF_PAUSE) exécutent
     # IMMÉDIATEMENT sur l'executor sélectionné — c'est la touche Go+ de la wing.
     # Go- : « Ctrl+Espace » (défaut de MA3) est pris par macOS (changement de
-    # source de saisie, mesuré : sans effet) → « Shift+Espace », libre dans MA3.
+    # source de saisie, mesuré : sans effet) ; « Shift+Espace » marche mais Shift
+    # fait apparaître les options de Shift dans MA3 (mesuré, bizarre) → « Alt+B »
+    # (B comme Back), libre dans MA3, même famille que Alt+G (Goto), Alt+T (Stomp).
     "Go+":   ("Ctrl+G", "space"),
-    "Go-":   ("Ctrl+Alt+G", "Shift+space"),
+    "Go-":   ("Ctrl+Alt+G", "Alt+b"),
     "Pause": ("Ctrl+P", "Alt+space"),
 }
 
@@ -298,7 +300,7 @@ CONSOLE_KEY_DEFAULTS = {
     # PAUSE, Ctrl+G / Ctrl+Alt+G / Ctrl+P) n'entrent que le mot-clé dans la
     # ligne de commande. → docs/KEYBOARD_MAPPING.md#go-go--pause-grandes-touches
     "Go+":      "space",
-    "Go-":      "Shift+space",     # « Ctrl+space » (défaut MA3) est pris par macOS
+    "Go-":      "Alt+b",           # « Ctrl+space » (défaut MA3) est pris par macOS
     "Pause":    "Alt+space",
     "List":     "l",
     "Learn":    "Ctrl+L",
