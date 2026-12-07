@@ -74,3 +74,7 @@ src/profiles/*
 
 # Retours de testeurs (journaux de tiers) : jamais dans le dépôt public
 Bug report/
+
+# Essais locaux (app de test, sauvegarde de données) : jamais suivis
+_essais_locaux/
+_anciens/
