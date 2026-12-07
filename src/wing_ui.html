@@ -447,6 +447,7 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
   <div class="hitem" id="hWing"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.wing">Wing USB</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
   <div class="hitem" id="hOsc"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.osc">MA3 · OSC</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
   <div class="hitem" id="hSonde"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.sonde">Sonde MA3</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
+  <div class="hitem" id="hDmx" hidden title="Sortie DMX : vert = diffusion en cours, rouge = rien ne diffuse" data-i18n-title="ui.sante.dmx.tip"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.dmx">DMX</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
   <div class="hitem" id="hKbd"><span class="hdot"></span><span class="hlbl" data-i18n="ui.sante.kbd">Clavier</span><span class="hzone"><span class="hdefile"><span class="hval">…</span><span class="hval" aria-hidden="true"></span></span></span></div>
 </div>
 
@@ -664,7 +665,12 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
       <button class="btn" onclick="renumeroterRangee()" data-i18n="ui.touches.renum.appliquer">Appliquer</button>
       <span class="muted" id="btnRangMsg"></span>
     </div>
-    <h2 data-i18n="ui.touches.table.titre">Touches assignées</h2>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <h2 data-i18n="ui.touches.table.titre" style="margin:0">Touches assignées</h2>
+      <!-- Raccourcis de l'app ↔ table de raccourcis tenue par MA3 (api/status.shcuts).
+           Un clic renvoie les raccourcis quand ils diffèrent. -->
+      <span class="hitem" id="shcutsPastille" data-etat="inconnu" style="cursor:pointer;flex:0 0 auto" onclick="shcutsPastilleClic()" title="Les raccourcis de l'app sont-ils ceux que grandMA3 tient ? Vérifié par le plugin." data-i18n-title="ui.touches.pastille.tip"><span class="hdot off"></span><span class="hval">…</span></span>
+    </div>
     <table>
       <thead><tr><th data-i18n="ui.touches.th.id">ID</th><th data-i18n="ui.touches.th.commande">Commande</th><th data-i18n="ui.touches.th.ref_exec">Réf. executor (2-rôles)</th><th data-i18n="ui.touches.th.raccourci">Raccourci clavier</th><th title="Commande MA3 complète (ex. SaveShow), PAS une frappe clavier" data-i18n="ui.touches.th.double_appui" data-i18n-title="ui.touches.th.double_appui_tip">Double-appui → commande MA3</th><th></th></tr></thead>
       <tbody id="btnTable"></tbody>

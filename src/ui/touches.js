@@ -332,6 +332,12 @@ async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
 
 // `btnId`/`txtId` : voir le commentaire de shcutsRafraichir() ci-dessus —
 // même motif, mêmes deux appelants.
+// Clic sur la pastille « raccourcis ↔ MA3 » : renvoie s'ils diffèrent, sinon rien.
+function shcutsPastilleClic() {
+  const el = document.getElementById("shcutsPastille");
+  if (el && el.dataset.etat === "renvoyer") shcutsEnvoyer();
+}
+
 async function shcutsEnvoyer(btnId = "btnShcuts", txtId = "shcutsEtat") {
   const b = document.getElementById(btnId);
   const z = document.getElementById(txtId);

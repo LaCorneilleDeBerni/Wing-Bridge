@@ -209,6 +209,52 @@ function majSanteClavier(s) {
   else                                                       setHealth("hKbd", "warn", t("ui.sante.kbd.absent"));
 }
 
+// Pastille « DMX » (tout en haut, à droite de « Clavier ») : visible SEULEMENT
+// quand la sortie DMX est activée (Paramètres → DMX). Verte = quelque chose
+// diffuse (des paquets sACN / Art-Net arrivent), rouge = rien ne diffuse.
+// Fonction PURE (exécutée dans node par le test de fumée).
+function etatPastilleDmx(s) {
+  const d = s && s.dmx;
+  if (!d || !d.actif) return null;
+  const pps = d.pps || 0;
+  return pps > 0 ? { cls: "on", pps: pps, source: d.source || "" }
+                 : { cls: "",   pps: 0,   source: "" };
+}
+function majSanteDmx(s) {
+  const el = document.getElementById("hDmx");
+  if (!el) return;
+  const e = etatPastilleDmx(s);
+  el.hidden = !e;
+  if (!e) return;
+  setHealth("hDmx", e.cls, e.pps > 0
+    ? t("ui.sante.dmx.diffusion", { pps: e.pps, source: e.source })
+    : t("ui.sante.dmx.aucun"));
+}
+
+// Pastille « raccourcis ↔ MA3 » (onglet Touches) : MA3 tient-il bien les
+// raccourcis de l'app ? Fonction PURE. États : "sync" (vert), "renvoyer" (ambre,
+// N touches), "inconnu" (gris : la sonde ne remonte pas la table de MA3, donc on
+// ne peut RIEN affirmer), "absent" (gris : pas de table de raccourcis MA3).
+function etatPastilleShcuts(s) {
+  const r = s && s.shcuts;
+  if (!r || !r.possible) return { etat: "absent", cls: "off", n: 0 };
+  if (!r.verifiable) return { etat: "inconnu", cls: "off", n: 0 };
+  if (r.a_jour) return { etat: "sync", cls: "on", n: 0 };
+  return { etat: "renvoyer", cls: "warn", n: r.a_renvoyer || 0 };
+}
+function majPastilleShcuts(s) {
+  const el = document.getElementById("shcutsPastille");
+  if (!el) return;
+  const e = etatPastilleShcuts(s);
+  el.querySelector(".hdot").className = "hdot " + e.cls;
+  el.querySelector(".hval").textContent =
+    e.etat === "sync"     ? t("ui.touches.pastille.sync")
+  : e.etat === "renvoyer" ? t("ui.touches.pastille.renvoyer", { n: e.n })
+  : e.etat === "inconnu"  ? t("ui.touches.pastille.inconnu")
+  :                         t("ui.touches.pastille.absent");
+  el.dataset.etat = e.etat;
+}
+
 // Numéro de build du moteur et de l'assistant clavier.
 function majNumeroBuild(s) {
   // ── Numéro de build ──
@@ -430,6 +476,8 @@ async function poll() {
     majSanteSonde(s);
     majSanteOsc(s);
     majSanteClavier(s);
+    try { majSanteDmx(s); } catch (e) {}
+    try { majPastilleShcuts(s); } catch (e) {}
     majNumeroBuild(s);
     majBandeauRecuperation(s);
     majPanneauxAnnexes(s, fwCles);

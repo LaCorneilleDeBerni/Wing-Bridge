@@ -1129,6 +1129,76 @@ process.stdout.write(JSON.stringify(R));
        "vert seulement si la détection le dit, note ShCuts « non vérifiable » et « ? » présents")
     ok("(6d) toutes les clés de l'assistant existent en fr et en en")
 
+    # (6m) Raccourcis ↔ MA3 : le carton Raccourcis et les deux pastilles (DMX en
+    # haut, raccourcis dans l'onglet Touches) lisent l'état RÉEL (api/status.shcuts
+    # et .dmx), pas une date d'envoi. Fonctions pures exécutées dans node.
+    js_b = (HERE / "ui" / "bridge.js").read_text(encoding="utf-8")
+    morceaux_b = []
+    for nom in ("etatPastilleDmx", "etatPastilleShcuts"):
+        mb = _re.search(r"^function " + nom + r"\(.*?^\}", js_b, _re.S | _re.M)
+        if not mb:
+            echec(f"(6m) {nom} introuvable dans ui/bridge.js")
+            return
+        morceaux_b.append(mb.group(0))
+    script_m = "\n".join(morceaux + morceaux_b) + """
+const base = {firmware: {configure: true}, capture: null,
+  osc: {reachable: "ok", ma3: null}, sonde: {present: true, actif: true},
+  console: {enabled: true, trusted: true, windows: false}, mode: "idle", dirty: false};
+const rac = (s) => cartonsMiseEnRoute(Object.assign({}, base, s), "autre", {})
+  .find(c => c.id === "raccourcis");
+const R = {
+  jamais:   rac({shcuts_horodate: null, shcuts: {possible: true, verifiable: true, a_jour: true}}),
+  vert:     rac({shcuts_horodate: 1, shcuts: {possible: true, verifiable: true, a_jour: true}}),
+  derive:   rac({shcuts_horodate: 1, shcuts: {possible: true, verifiable: true, a_jour: false, a_renvoyer: 2}}),
+  nonverif: rac({shcuts_horodate: 1, shcuts: {possible: true, verifiable: false, a_jour: false}}),
+  absent:   rac({shcuts_horodate: 1}),
+  dmx: [etatPastilleDmx({}), etatPastilleDmx({dmx: {actif: false, pps: 40}}),
+        etatPastilleDmx({dmx: {actif: true, pps: 40, source: "sACN"}}),
+        etatPastilleDmx({dmx: {actif: true, pps: 0}})],
+  pas: [etatPastilleShcuts({}), etatPastilleShcuts({shcuts: {possible: true, verifiable: false}}),
+        etatPastilleShcuts({shcuts: {possible: true, verifiable: true, a_jour: true}}),
+        etatPastilleShcuts({shcuts: {possible: true, verifiable: true, a_jour: false, a_renvoyer: 3}})],
+};
+process.stdout.write(JSON.stringify(R));
+"""
+    rm = subprocess.run([node, "-e", script_m], capture_output=True, text=True, timeout=30)
+    if rm.returncode != 0:
+        echec("(6m) le test des pastilles / du carton a planté dans node", rm.stderr[:300])
+        return
+    M = json.loads(rm.stdout)
+    pb = []
+    if M["jamais"]["pastille"] != "rouge":
+        pb.append(f"jamais envoyé → {M['jamais']['pastille']} (attendu rouge)")
+    if M["vert"]["pastille"] != "vert":
+        pb.append(f"envoyé et conforme → {M['vert']['pastille']} (attendu vert)")
+    if not (M["derive"]["pastille"] == "orange" and M["derive"]["suivantPossible"]
+            and M["derive"]["texte"] == "ui.mr.rac.a_renvoyer"
+            and any(a["id"] == "envoyer_raccourcis" for a in M["derive"]["actions"])):
+        pb.append(f"MA3 ne tient plus nos touches → {M['derive']} (attendu orange, non bloquant, avec « Envoyer »)")
+    if M["nonverif"]["pastille"] != "vert" or M["absent"]["pastille"] != "vert":
+        pb.append("sans preuve de la sonde, le carton doit garder la règle d'avant (date d'envoi)")
+    d0, d1, d2, d3 = M["dmx"]
+    if d0 is not None or d1 is not None:
+        pb.append(f"pastille DMX affichée alors que la sortie DMX est inactive : {d0} {d1}")
+    if not (d2 and d2["cls"] == "on" and d2["pps"] == 40) or not (d3 and d3["cls"] == ""):
+        pb.append(f"pastille DMX : {d2} / {d3} (attendu vert 40 pps / rouge)")
+    p0, p1, p2, p3 = M["pas"]
+    if [p0["etat"], p1["etat"], p2["etat"], p3["etat"]] != ["absent", "inconnu", "sync", "renvoyer"] \
+            or p3["n"] != 3:
+        pb.append(f"pastille raccourcis : {M['pas']}")
+    for nom_cle in ("ui.sante.dmx", "ui.sante.dmx.diffusion", "ui.sante.dmx.aucun",
+                    "ui.touches.pastille.sync", "ui.touches.pastille.renvoyer",
+                    "ui.touches.pastille.inconnu", "ui.touches.pastille.absent",
+                    "ui.mr.rac.a_renvoyer"):
+        if nom_cle not in fr or nom_cle not in en:
+            pb.append(f"clé {nom_cle} absente de fr/en")
+    if pb:
+        echec("(6m) carton Raccourcis / pastilles DMX et raccourcis", " ; ".join(pb))
+    else:
+        ok("(6m) carton Raccourcis : orange « à renvoyer » quand MA3 ne tient plus nos touches "
+           "(sinon règle d'avant) ; pastille DMX seulement si la sortie est active (vert / rouge) ; "
+           "pastille raccourcis : synchronisés / à renvoyer / non vérifiable / absent (node)")
+
     # (f) audit de source du champ d'emplacement dans le carton Plugin : rendu
     # AVANT la barre de boutons, réutilise savePluginSlot (donc /api/plugin_slot,
     # validation et repli serveur), « ? » ouvrant la rubrique, libellé et

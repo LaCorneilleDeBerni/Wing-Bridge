@@ -1035,6 +1035,25 @@ def test_shcuts_sonde(wv, wm):
                     echec("« à jour » annoncé alors que MA3 a perdu un raccourci")
                 else:
                     ok("un raccourci vidé par MA3 est démenti (et sera ré-émis)")
+                # Résumé borné pour /api/status (carton + pastille) : MA3 tient tout → à jour ;
+                # DEF_GO vidé → à renvoyer ≥ 1 ; sonde absente → non vérifiable.
+                import wing_raccourcis as _wr
+                resume = []
+                for cas_r, st in (("conforme", sonde([sc or "" for _, _, sc in entrees])),
+                                  ("vidé", sonde(frappes_v)),
+                                  ("sans sonde", lambda: {"actif": False})):
+                    wv.ma3_etat = st
+                    _wr._RESUME["v"] = None            # ignorer le cache de 3 s
+                    resume.append((cas_r, _wr.shcuts_resume()))
+                _wr._RESUME["v"] = None
+                (_, rc), (_, rv), (_, rs) = resume
+                if not (rc["verifiable"] and rc["a_jour"] and rc["a_renvoyer"] == 0) \
+                        or not (rv["verifiable"] and not rv["a_jour"] and rv["a_renvoyer"] >= 1) \
+                        or rs["verifiable"]:
+                    echec("shcuts_resume (pastille / carton) incohérent", str(resume))
+                else:
+                    ok("shcuts_resume : conforme → à jour ; raccourci vidé → à renvoyer ; "
+                       "sans sonde → non vérifiable")
                 wv.ma3_etat = sonde(frappes)       # b-bis repart de la sonde du cas (b)
 
             # b-bis) 🐛 LE MÊME CAS, CÔTÉ ENVOI. Constaté en test réel sur

@@ -484,6 +484,13 @@ function cartonsMiseEnRoute(s, plateforme, local) {
     rac = carton("raccourcis", "rouge", "ui.mr.rac.rouge_acces",
       [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], false);
     rac.aideSujet = "accessibilite";
+  } else if (s.shcuts && s.shcuts.possible && s.shcuts.verifiable && !s.shcuts.a_jour) {
+    // La date d'un ancien envoi ne prouve rien : le plugin voit que grandMA3 ne
+    // tient plus (tout) ce que l'app veut (constaté : Go+ vidé dans MA3). ORANGE,
+    // jamais bloquant : une collision refuse l'écriture et piégerait l'utilisateur.
+    rac = carton("raccourcis", "orange", "ui.mr.rac.a_renvoyer",
+      [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], true);
+    rac.aideSujet = "raccourcis";
   } else {
     rac = carton("raccourcis", "vert", "ui.mr.rac.vert",
       [{ id: "envoyer_raccourcis", cle: "ui.mr.rac.envoyer" }], true);

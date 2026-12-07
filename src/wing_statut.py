@@ -16,6 +16,7 @@ import wing_init
 import wing_firmware
 import wing_ma3
 import wing_maj
+import wing_raccourcis
 import wing_reseau
 import wing_bridge as wb
 
@@ -90,6 +91,13 @@ def statut() -> dict:
         "encodeurs_ma3": instantane["encodeurs_ma3"],
         "plugin_slot": instantane["plugin_slot"],
         "shcuts_horodate": instantane["shcuts_horodate"],
+        # Les raccourcis de l'app sont-ils bien ceux que MA3 tient ? (résumé borné)
+        "shcuts": wing_raccourcis.shcuts_resume(),
+        # Sortie DMX : `actif` = la case « sortie DMX » est cochée ; `pps` = paquets
+        # sACN / Art-Net reçus pendant la dernière seconde (0 = rien ne diffuse).
+        "dmx": {"actif": bool(etat.E.DMX["enabled"]),
+                "pps": int(etat.E.DMX["pps"] or 0),
+                "source": etat.E.DMX["source"]},
         "encodeurs": core.ma3_encodeurs(),
         "led_ma3":    etat.E.LED["ma3"],
         "wing_muette": core.WING_FLUX["muette"],

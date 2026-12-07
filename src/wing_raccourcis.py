@@ -342,6 +342,39 @@ def _shcuts_ma3_reel(texte: str):
     return (table or None), e.get("raccourcis_via")
 
 
+_RESUME = {"t": 0.0, "v": None}
+_RESUME_TTL_S = 3.0
+
+
+def shcuts_resume() -> dict:
+    """Résumé BORNÉ pour /api/status : les raccourcis de l'app sont-ils bien ceux
+    que MA3 tient ? Jamais d'exception, relu au plus toutes les 3 s (la
+    comparaison lit un fichier XML et la table de la sonde : trop pour un
+    sondage à 400 ms).
+
+    `verifiable` : la sonde remonte la table réelle de MA3 (sinon on ne PEUT pas
+    dire que MA3 tient nos touches : la date du dernier envoi ne le prouve pas).
+    `a_renvoyer` : touches qui diffèrent (fichier ou MA3). `collisions` : touches
+    qu'on refuse d'écrire (frappe déjà prise par une autre fonction de MA3).
+    """
+    import time
+    now = time.time()
+    if _RESUME["v"] is not None and now - _RESUME["t"] < _RESUME_TTL_S:
+        return _RESUME["v"]
+    try:
+        d = shcuts_etat()
+        v = {"possible": bool(d.get("possible")),
+             "verifiable": bool(d.get("sonde")),
+             "a_jour": bool(d.get("a_jour")),
+             "a_renvoyer": len(d.get("ecarts") or []) + len(d.get("non_applique") or []),
+             "collisions": len(d.get("collisions") or [])}
+    except Exception:
+        v = {"possible": False, "verifiable": False, "a_jour": False,
+             "a_renvoyer": 0, "collisions": 0}
+    _RESUME["t"], _RESUME["v"] = now, v
+    return v
+
+
 def shcuts_etat() -> dict:
     """Compare la table de l'app à celle de MA3. N'écrit rien.
 
