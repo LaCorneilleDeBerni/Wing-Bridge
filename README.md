@@ -82,6 +82,8 @@ app normally.
 **Windows**: SmartScreen shows *“Windows protected your PC”* — click **More
 info → Run anyway**. One time only.
 
+**Windows firewall**: Wing Bridge receives grandMA3's DMX (sACN, Art-Net) over the network. It opens those ports only after you click *Continue* on the setup's **Network access** card (right after Firmware), so Windows asks its question at that moment — answer **Allow access**. If you skip the card, network DMX stays off until you ask for it in *Settings → DMX*. The update check does not need this permission.
+
 ### Starting the bridge automatically
 
 By default the bridge waits for you to click **Start**. To have it start by itself whenever the app launches and the wing is connected, tick *Settings → Launch → Start the bridge automatically*.
