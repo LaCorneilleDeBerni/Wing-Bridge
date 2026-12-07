@@ -266,7 +266,7 @@ the MA3 plugin** tab.
 
 - target a **real** grandMA3 console: the target is **grandMA3 onPC only**, on
   the same machine as the app;
-- use the wing's DMX in, MIDI in or LTC in (protocol not captured);
+- use the wing's DMX in, MIDI in or LTC in (protocol not captured; MIDI is not handled at all);
 - “unlock” anything in MA3. If grandMA3 onPC limits sACN output without MA
   hardware, that's an MA Lighting limitation — Wing Bridge adds no restriction
   and lifts none. OSC control (keys, faders, wheels) works in every case.
@@ -294,12 +294,15 @@ hardware you use alongside Wing Bridge.
 
 ## Known limitations
 
-- **DMX chain never validated end to end.** Getting a DMX universe out of
-  grandMA3 onPC requires an **official grandMA license / dongle**. Without it,
-  MA3 onPC unlocks no sACN/Art-Net output: the “MA3 → network” part of the chain
-  can't be fed, so there's nothing to check downstream (wing, XLR). The sACN →
-  buffer → USB packet decoding is tested in isolation; only the **LEDs** are
-  confirmed as real output from the wing.
+- **DMX output to the XLR sockets: not tested on real hardware.** Everything points
+  to it working — sACN sent by a real grandMA3 onPC (with its official license /
+  dongle) was received and decoded by the app (measured on Windows 11), and the
+  conversion to the wing's USB packets is tested in isolation — but no fixture was
+  driven through the wing's XLR outputs. Getting a DMX universe out of grandMA3
+  onPC requires that license / dongle, and Wing Bridge cannot generate sACN or
+  Art-Net by itself. Only the **LEDs** are confirmed as real output from the wing.
+- **LTC outputs: not tested.**
+- **MIDI: not handled** (neither the wing's MIDI in nor any MIDI output).
 - **Intel Mac: never validated on real hardware.** The app is built universal
   (Intel + Apple Silicon, macOS 11+) and the x86_64 code has been checked under
   Rosetta, but no Intel machine could be tested, wing included.

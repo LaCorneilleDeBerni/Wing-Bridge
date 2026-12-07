@@ -20,7 +20,7 @@ grandMA3's real shortcut table, and a firewall Block rule not cutting the DMX of
 grandMA3 on the same PC. Updating the macOS app from 1.0.3 to 1.1.0 was tested as a user
 would do it: the keyboard helper's permission was kept. **Not verified**: the Desktop
 shortcut on a OneDrive-synced desktop, DMX coming from another computer through the
-firewall, the green state of the DMX dot (it needs incoming DMX), the plugin on
+firewall, the DMX output on the wing's XLR sockets with a real fixture (everything points to it working: sACN from a real grandMA3 was received and decoded, but no fixture was driven), the LTC outputs, MIDI (not handled), the green state of the DMX dot (it needs incoming DMX), the plugin on
 grandMA3 1.9.3 (it installs and does not crash, but reads the console poorly), and the
 integrated firmware capture on the PCs where it was reported to fail (cause not
 established).
