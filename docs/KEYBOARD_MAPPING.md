@@ -399,6 +399,14 @@ comme un écart INFORMATIF au contrôle 17.
 fenêtre : à mesurer avec l'assistant clavier), `Alt+B` (Go-) et Go+/Pause via l'assistant avec la wing
 sous Windows (sur Mac : Go+ et Pause mesurés avec la wing).
 
+🐛 **MA3 a VIDÉ le raccourci de Go+** (07/12/2026, Mac) : après l'envoi de
+`Shift+Space` pour Go-, la ligne `DEF_GO` n'avait plus AUCUNE frappe dans MA3
+(cause probable, non prouvée : MA3 retire `Space` de Go+ quand une frappe voisine
+est attribuée ailleurs). L'app répondait « à jour » et ne le restaurait pas : la
+jointure avec la sonde (`_shcuts_ma3_reel`) IGNORAIT les entrées sans frappe, donc
+`non_applique` ne les voyait jamais. Corrigé : une entrée vide est enregistrée
+VIDE, démentie, et ré-émise par l'envoi (contrôle `test_shcuts_sonde`, cas b-ter).
+
 Migration : `RACCOURCIS_CORRIGES` remplace les anciens défauts (`Ctrl+G`,
 `Ctrl+Alt+G`, `Ctrl+P`) seulement s'ils sont restés EXACTEMENT tels quels ; un
 raccourci choisi par l'utilisateur n'est pas touché.

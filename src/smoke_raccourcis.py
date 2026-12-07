@@ -1015,6 +1015,28 @@ def test_shcuts_sonde(wv, wm):
             else:
                 ok("un raccourci non appliqué par MA3 est démenti")
 
+            # b-ter) 🐛 MA3 a VIDÉ un raccourci (aucune frappe). Constaté sur un Mac
+            # réel : DEF_GO (Space) vidé après un envoi voisin ; l'app disait
+            # « à jour » et ne le restaurait pas, car une entrée sans frappe était
+            # ignorée par la jointure avec la sonde.
+            i_go = next((i for i, (_, kc, _) in enumerate(entrees) if kc == "DEF_GO"), None)
+            if i_go is None:
+                note("DEF_GO absent du fichier — raccourci vidé non testé")
+            else:
+                frappes_v = [sc or "" for _, _, sc in entrees]
+                frappes_v[i_go] = ""                 # MA3 ne tient plus rien
+                wv.ma3_etat = sonde(frappes_v)
+                dv = wv.shcuts_etat()
+                vus_v = [x["touche"] for x in dv.get("non_applique", [])]
+                if "DEF_GO" not in vus_v:
+                    echec("un raccourci VIDÉ par MA3 n'est pas détecté",
+                          f"non_applique = {dv.get('non_applique')}")
+                elif dv.get("a_jour"):
+                    echec("« à jour » annoncé alors que MA3 a perdu un raccourci")
+                else:
+                    ok("un raccourci vidé par MA3 est démenti (et sera ré-émis)")
+                wv.ma3_etat = sonde(frappes)       # b-bis repart de la sonde du cas (b)
+
             # b-bis) 🐛 LE MÊME CAS, CÔTÉ ENVOI. Constaté en test réel sur
             # l'app buildée : le fichier est déjà bon, la console tient
             # autre chose (touches déréglées dans MA3) —

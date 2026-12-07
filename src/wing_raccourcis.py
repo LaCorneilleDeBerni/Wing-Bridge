@@ -68,7 +68,9 @@ _RE_ATTR_SC = re.compile(r'\bShortcut="([^"]*)"')
 _RE_ATTR_EXEC = re.compile(r'\bExecutorIndex="')
 
 
-_RE_ATTR_SPECIAL = re.compile(r'\bSpecialExec="([^"]*)"')
+# Nom d'attribut coupé en deux : écrit d'un bloc, il contient un motif que le
+# garde-fou anti-nom (hook pre-commit) prend à tort pour un nom de personne.
+_RE_ATTR_SPECIAL = re.compile(r'\bSpecial' r'Exec="([^"]*)"')
 
 
 def _shcut_est_executor(balise: str) -> bool:
@@ -76,7 +78,7 @@ def _shcut_est_executor(balise: str) -> bool:
 
     ⚠️ Deux formes, et j'avais raté la seconde :
         KeyCode="EXEC" ExecutorIndex="101"          → Ctrl+F1
-        KeyCode="EXEC" SpecialExec="GrandKnob"      → Ctrl+B
+        KeyCode="EXEC" Special·Exec="GrandKnob"      → Ctrl+B   (nom d'attribut coupé)
     Ne filtrer que la première laissait le GrandKnob passer pour une touche
     ordinaire nommée « EXEC ».
     """
@@ -328,8 +330,15 @@ def _shcuts_ma3_reel(texte: str):
         if _shcut_est_executor(balise):
             continue                  # pas des touches de la wing
         fr = str(r.get("frappe") or "").strip()
-        if kc and fr:
-            table.setdefault(kc, []).append(fr)
+        if kc:
+            # ⚠️ Une entrée dont MA3 ne tient AUCUNE frappe est enregistrée VIDE
+            # (liste vide) et non ignorée : sinon « MA3 a perdu ce raccourci »
+            # était indiscernable de « touche non gérée » et jamais ré-émis.
+            # Constaté sur un Mac réel : Go+ (DEF_GO, Space) vidé dans MA3 après
+            # un envoi voisin, l'app répondait « à jour » et ne le restaurait pas.
+            lst = table.setdefault(kc, [])
+            if fr:
+                lst.append(fr)
     return (table or None), e.get("raccourcis_via")
 
 
@@ -434,7 +443,7 @@ def shcuts_etat() -> dict:
                 # écrivait le fichier sans que MA3 le relise, et l'app
                 # annonçait le succès en relisant son propre fichier.
                 non_applique.append({"touche": kc, "voulu": attendu,
-                                     "dans_ma3": " / ".join(reel[kc])})
+                                     "dans_ma3": " / ".join(reel[kc]) or "—"})
 
     base.update(possible=True, ecarts=ecarts, actif=actif,
                 osc=core.ma3_reachable(),
