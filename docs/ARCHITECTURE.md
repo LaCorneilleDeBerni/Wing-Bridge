@@ -88,7 +88,7 @@ colonne « Ne fait PAS » ne liste donc plus « X reste dans `wing_ui.py` ».
 | `wing_faders.py` | Envoi des faders vers MA3, suivi de la config réelle, rattrapage (« pickup »), `config_fader` (validation d'une config de fader) | — |
 | `wing_boutons.py` | Anti-rebond, appui/relâchement bouton, mode console, `affectation` et `renumeroter_rangee` (sorties du handler) | — |
 | `wing_reglages.py` | OSC entrant (observation), cible OSC, réglages machine, **journal serveur** (`log`, écriture disque différée) | — |
-| `wing_connexion.py` | Connexion USB (`connect_wing`), redémarrage du moteur, santé du flux, **la boucle USB** (`usb_loop`/`cycle_dmx`), écoute DMX réseau (filtre « local uniquement ») | `connect_wing`/`cycle_dmx`/`full_init` monkeypatchés en réassignation complète par `smoke_test.py` |
+| `wing_connexion.py` | Connexion USB (`connect_wing`), redémarrage du moteur, santé du flux, **la boucle USB** (`usb_loop`/`_usb_boucle`, dont le tour sans wing `_tour_sans_wing`, et `cycle_dmx`), écoute DMX réseau (filtre « local uniquement ») | `connect_wing`/`cycle_dmx`/`full_init` monkeypatchés en réassignation complète par `smoke_test.py` |
 | `wing_handler.py` | **La classe `Handler`** : toutes les routes `/api/...` et la page d'accueil. Lit le corps, valide, appelle, répond | plus de logique métier : validation, désinstallation, dialogues, statut sont sortis (D3) |
 | `wing_validation.py` | Lecture typée d'un corps JSON (`entier`, `hexa`, `reel`, `booleen`, `texte`, `choix`, `groupes_encodeurs`) → `EntreeInvalide` → réponse 400 | ne corrige rien en silence |
 | `wing_desinstall.py` | Plan de désinstallation, résidu manuel, exécution (`plan`/`residu`/`executer`) | — |

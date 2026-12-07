@@ -573,6 +573,27 @@ ils restent dans le code et pas seulement ici.
 📌 Reste à démêler : la re-énumération vient-elle de la MORT du process, ou du
 `release_interface()` ajouté en même temps ?
 
+## Reprise du bridge après un arrachage de câble (07/12/2026)
+
+Deux chemins mènent à la reconnexion automatique, et **les deux** arment
+maintenant `STATE["resume_mode"]` pour que le bridge reparte seul :
+- `WingUnplugged` (`cycle_dmx`, branche de `_usb_boucle`) — arrachage vu comme
+  « device parti / introuvable / pipe (stall) » ;
+- le filet **« flux muet »** (`_flux_muet`, aucun paquet exploitable pendant
+  `FLUX_SEUIL_S`) — sous **Windows** un arrachage donne souvent `errno 5`
+  (erreur d'E/S), jamais `WingUnplugged`. Ce filet reconnectait sans armer la
+  reprise : la wing revenait, `connect_wing` remettait le mode à idle et le
+  bridge restait arrêté (constaté 90 s sur un PC réel). Corrigé (contrôle 57).
+Pas de reprise après un apprentissage, ni si le bridge était arrêté. Mesuré sur
+Windows 11 : 3 arrachages (2 `errno 5`, 1 `WingUnplugged`) → reprise 3/3 ou
+rester arrêté ; sur Mac : 3 arrachages, tous `WingUnplugged`. À noter : le chemin
+`WingUnplugged` peut déclencher un renvoi FORCÉ du firmware à une wing déjà
+opérationnelle (escalade documentée, bien terminée ici, ralentissement 610 ms
+guéri par ENDPOINT UNBLOCK).
+
+`_usb_boucle` : le tour « aucune wing ouverte » est dans `_tour_sans_wing()`
+(extrait tel quel le 07/12/2026).
+
 ## Valeurs fantômes après une reconnexion
 
 À chaque reconnexion, `prev_faders` / `prev_encs` gardaient l'état d'AVANT la

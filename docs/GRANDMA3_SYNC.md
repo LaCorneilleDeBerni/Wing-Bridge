@@ -124,7 +124,7 @@ Contrôle `test_diagnostic_osc`, qui rejoue cette configuration exacte.
 | Réglage | Valeur | Piège |
 |---|---|---|
 | **Enable Input** | activé | **obligatoire** — c'est lui qui autorise la réception |
-| **Interface** | **cohérent avec `Preferred IP` et `Destination IP`**, jamais `<None>` | MA3 sur la même machine : `lo0 (127.0.0.1)` + `Preferred IP 127.0.0.0/8` + destination `127.0.0.1`. ⚠️ Ce réglage **saute parfois au chargement d'un show** — première chose à revérifier si tout marchait hier |
+| **Interface** | **cohérent avec `Preferred IP` et `Destination IP`**, jamais `<None>` | MA3 sur la même machine : `lo0 (127.0.0.1)` (macOS) ou `Loopback Pseudo-Interface 1 (127.0.0.1)` (Windows, mesuré sur grandMA3 2.5.1) + `Preferred IP 127.0.0.0/8` + destination `127.0.0.1`. ⚠️ Ce réglage **saute parfois au chargement d'un show** — première chose à revérifier si tout marchait hier |
 | **Preferred IP** | du même monde que `Interface` | `127.0.0.0/8` avec `lo0` ; le sous-réseau de l'interface active sinon. Incohérent ⇒ **aucun socket**, sans message (cas ci-dessous) |
 | Enable Output | activé | nécessaire seulement pour le retour vers l'app |
 
@@ -577,6 +577,11 @@ non séquentielles, même pleine. `pairs()`, toujours.
 un booléen. Le piège aurait pu faire conclure « impossible », exactement comme
 en OSC.
 
+⚠️ `HasActivePlayback()` est **obsolète depuis grandMA3 2.5** (le System Monitor
+affichait « HasActivePlayback is deprecated. Use IsRunningPlayback instead » 4
+fois par seconde). La sonde v14 ne l'appelle plus : `active` reprend `tourne`
+(`IsRunningPlayback`). Mesuré le 06/12/2026 sur un PC Windows, grandMA3 2.5.1.
+
 ### Méthode qui a débloqué l'affaire
 
 Cinq passes, chacune éliminant du définitif. Ce qui a fait la différence :
@@ -723,7 +728,7 @@ En essayant de comprendre pourquoi le slot 3 « semblait » repartir puis
 retombait, mesure directe : `installer_plugin()` a renvoyé `{"ok": True, …}`
 alors que `tours` était figé depuis **plus de trois minutes**. Cause : sa
 vérification de succès lisait `ma3_etat().get("actif")`, qui ne teste que la
-**fraîcheur du fichier** (`MA3_ETAT_PEREMPTION_S` = 5 s) — pas une vraie
+**fraîcheur du fichier** (jugée sur la DATE DU FICHIER seule depuis le 07/12/2026 : l'instant où MA3 est apparu ne sert plus qu'au message « silence depuis N s » ; avant, un fichier vieux de 2 jours était servi « actif » les ~5 s suivant le lancement de l'app avec MA3 déjà ouvert, constaté sur Windows) (`MA3_ETAT_PEREMPTION_S` = 5 s) — pas une vraie
 progression. Un fichier abandonné mais réécrit une dernière fois dans les 5 s
 précédentes suffit à le faire mentir. C'est **exactement** le piège déjà
 documenté au-dessus de `relancer_plugin()` (§ 6 ter, commentaire
