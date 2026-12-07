@@ -1084,6 +1084,10 @@ def test_shcuts_sonde(wv, wm):
                     echec("l'envoi ne réagit pas à un raccourci non appliqué "
                           "par MA3", str({k: r.get(k) for k in
                                           ("ok", "inchange", "erreur")}))
+                elif not any("Ctrl+Alt+Shift+F12" in f and f.startswith("UPDATE")
+                             for f in (r.get("modifies") or [])):
+                    echec("le journal d'envoi montre l'ancienne valeur du FICHIER, pas celle que MA3 tient",
+                          f"modifies = {r.get('modifies')}")
                 elif not any(c.startswith(attendu) for c in envoyes):
                     echec("« envoyé » renvoyé mais AUCUNE commande Set pour la "
                           "touche que MA3 n'a pas appliquée",

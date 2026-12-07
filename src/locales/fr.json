@@ -286,6 +286,7 @@
   "ui.touches.pastille.renvoyer": "{n} raccourci(s) à renvoyer à MA3 — cliquer pour renvoyer",
   "ui.touches.pastille.inconnu": "Non vérifiable : le plugin MA3 ne répond pas",
   "ui.touches.pastille.absent": "MA3 : aucune table de raccourcis trouvée",
+  "ui.touches.pastille.envoi": "Envoi des raccourcis à MA3…",
   "ui.touches.pastille.tip": "Les raccourcis de l'app sont-ils ceux que grandMA3 tient ? Vérifié par le plugin.",
   "ui.mr.rac.a_renvoyer": "Des raccourcis ne sont plus ceux que grandMA3 tient (changement de show, de version, ou modification dans grandMA3). Renvoie-les.",
   "ui.entete.build_titre": "Moteur : build {srv} ({date})",

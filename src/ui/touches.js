@@ -335,7 +335,12 @@ async function shcutsRafraichir(btnId = "btnShcuts", txtId = "shcutsEtat") {
 // Clic sur la pastille « raccourcis ↔ MA3 » : renvoie s'ils diffèrent, sinon rien.
 function shcutsPastilleClic() {
   const el = document.getElementById("shcutsPastille");
-  if (el && el.dataset.etat === "renvoyer") shcutsEnvoyer();
+  if (el && el.dataset.etat === "renvoyer") {
+    // Retour immédiat : la pastille ne se rafraîchit qu'au prochain sondage.
+    const z = el.querySelector(".hval");
+    if (z) z.textContent = t("ui.touches.pastille.envoi");
+    shcutsEnvoyer();
+  }
 }
 
 async function shcutsEnvoyer(btnId = "btnShcuts", txtId = "shcutsEtat") {

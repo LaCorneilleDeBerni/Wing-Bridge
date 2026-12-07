@@ -565,6 +565,8 @@ def shcuts_envoyer(force: bool = False) -> dict:
     # de changer des valeurs en place — c'est ce qui rend ces numéros stables.
     compteur = {"n": 0}
     commandes = []
+    dans_ma3 = {x["touche"]: ("" if x["dans_ma3"] == "—" else x["dans_ma3"])
+                for x in (constat.get("non_applique") or [])}
 
     def _remplacer(m):
         balise = m.group(0)
@@ -586,6 +588,10 @@ def shcuts_envoyer(force: bool = False) -> dict:
             return balise
         sc = _RE_ATTR_SC.search(balise)
         ancien = sc.group(1) if sc else None
+        # « Ancien » = ce que MA3 TIENT quand la sonde le sait (vidé : « — »), pas
+        # ce que le fichier porte : sinon « Space → Space » alors que MA3 n'avait rien.
+        if kc in dans_ma3:
+            ancien = dans_ma3[kc]
         faits.append(f"{kc} {ancien or '—'} → {neuf}  (n°{no})")
         commandes.append(
             f'Set KeyboardShortcut {no} Property "Shortcut" "{neuf}"')
@@ -637,6 +643,7 @@ def shcuts_envoyer(force: bool = False) -> dict:
         # flot.
         threading.Timer(0.15 * i,
                         lambda c=cmd: etat.E.OSC.send_message("/cmd", c)).start()
+    _RESUME["v"] = None          # la pastille relit tout de suite (pas 3 s plus tard)
     core.log("journal.shcut.applique", n=len(faits), fichier=cible.name,
              m=len(commandes))
     for f in faits[:12]:
