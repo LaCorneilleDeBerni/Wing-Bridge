@@ -159,7 +159,7 @@ shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
    (“Check the configuration” button): `Menu → In & Out → OSC`, port 8000,
    `Enable Input` on, `Receive` and `Receive Command` = `Yes`, and
    **`Interface` consistent with `Preferred IP` and `Destination IP`** — MA3 on
-   this machine: `Interface` = the loopback entry (`lo0 (127.0.0.1)` on macOS, the loopback entry whose address is `127.0.0.1` on Windows (its name varies, e.g. “Loopback Pseudo-Interface 1”)),
+   this machine: `Interface` = the loopback entry — `lo0 (127.0.0.1)` on macOS; on Windows the entry whose address is `127.0.0.1` (its name varies, for example “Loopback Pseudo-Interface 1”) —
    `Preferred IP` = `127.0.0.0/8`, destination `127.0.0.1`; never `<None>`.
    Seen on 2026-11-12: `en0` with `127.0.0.0/8` opens **no** port 8000, with no
    error. Keep any *output* line (Send = Yes) on another port, e.g. 8001, not
@@ -200,12 +200,12 @@ Windows 11 PC for v1.0.2 and v1.0.3). Details in the **Help** tab and in
 
 | Tab | Role |
 |--------|------|
-| **Bridge** | Start/stop the bridge, check the MA3 config, live log, link health |
-| **Keys** | Learn mode: assign each key to an MA3 command or to a keystroke (console mode) |
+| **Bridge** | Start/stop the bridge, check the MA3 config, live log, link health (a **DMX** dot appears at the top, next to *Keyboard*, when the DMX output is on: green = broadcasting, red = nothing is) |
+| **Keys** | Learn mode: assign each key to an MA3 command or to a keystroke (console mode). A dot next to “Assigned keys” says whether grandMA3 really holds the app's shortcuts (green), some must be sent again (amber, click to resend), or it cannot be checked (grey, plugin not answering) |
 | **Faders** | Type and target of the 8 faders (executor, crossfade, GrandMaster, Speed Master…), pickup |
 | **Encoders** | Attribute groups for the 4 wheels, directory of MA3's attributes |
 | **Profiles** | Save/load mappings by name — one profile per wing |
-| **Settings** | 9 cards (two more on Windows: **Desktop shortcut** and a network-access prompt in **DMX output**): **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **Updates** (once-a-day check of GitHub for a newer release, with a banner if there is one; nothing is downloaded or installed, and it is the only outgoing connection of the app — it can be turned off), uninstall |
+| **Settings** | 10 cards (two more on Windows: **Desktop shortcut** and a network-access prompt in **DMX output**): **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **🚀 Launch** (start the bridge by itself when the wing is connected — off by default), **Updates** (once-a-day check of GitHub for a newer release, with a banner if there is one; nothing is downloaded or installed, and it is the only outgoing connection of the app — it can be turned off), uninstall |
 | **Help** | All of the app's help, organised by tab — including installing the MA3 plugin |
 
 ### MA3 plugin — the console's state feedback
@@ -335,7 +335,7 @@ hardware you use alongside Wing Bridge.
 - **Not notarised (no paid Apple account).** The macOS app is ad-hoc signed;
   first launch needs *System Settings → Privacy & Security → “Open Anyway”*
   (Windows: *More info → Run anyway*). See [“First launch”](#first-launch).
-- **grandMA3: tested with versions 2.4.x and 2.5.x** (2.5.0.3 included; 2.5.1.0 verified for v1.0.3). The Lua
+- **grandMA3: tested with versions 2.4.2, 2.5.0.3 and 2.5.1.0** (plugin v14 installs, runs and closes without a crash on all three). On grandMA3 1.9.3 the plugin installs and does not crash, but reads the console poorly: not supported. The Lua
   probe runs under Lua 5.5. A newer version may rename a keyword or an
   attribute: Wing Bridge then reads the list from the installed manual and flags
   it in the interface rather than failing silently.
