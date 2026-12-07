@@ -66,10 +66,12 @@ So the first launch takes one manual step:
 1. Unzip and move **Wing Bridge.app** to `/Applications` (or wherever you keep
    it).
 2. Double-click it. macOS refuses: *“Apple could not verify …”* or *“… cannot be
-   opened”*. Click **Done** / **Cancel**.
-3. Open **System Settings → Privacy & Security**, scroll down to the security
-   section: a line mentions *Wing Bridge* was blocked. Click **Open Anyway**,
-   confirm with your password / Touch ID.
+   opened”*. Click **Done** (clicking it is what makes the app appear in the
+   next step) — not Move to Trash.
+3. Open **System Settings → Privacy & Security**, scroll **all the way down** to
+   the security section: a line mentions *Wing Bridge* was blocked. Click **Open
+   Anyway**, confirm with your password / Touch ID. (Seen on macOS 27; earlier
+   versions also accept right-click → Open.)
 4. Launch the app again — this time choose **Open**. It starts, and you won't be
    asked again.
 
@@ -98,8 +100,10 @@ the new folder and use it instead of the old one).
 Your **profiles, firmware copy, settings and logs are not inside the app** — they
 live in `~/Library/Application Support/Wing Bridge/` (macOS) or
 `%APPDATA%\Wing Bridge\` (Windows) — so replacing the app leaves them untouched.
-After an update, macOS may ask again for the first-launch confirmation above (and
-possibly for the Accessibility permission of the keyboard helper), and on Windows
+After an update, macOS may ask again for the first-launch confirmation above (the
+keyboard helper's permission — *Accessibility*, named *Device control and data
+access* on macOS 27 — was kept when updating 1.0.3 → 1.1.0, tested on 2026-12-07, because the helper
+binary did not change; a release that rebuilds the helper makes macOS ask again), and on Windows
 the Desktop shortcut must be recreated if the folder moved (*Settings → Desktop
 shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
 
