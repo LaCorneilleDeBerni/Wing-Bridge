@@ -7,6 +7,24 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-07
+
+Build **#276** on both platforms. Verified between 2026-12-05 and 2026-12-07 on a real
+Windows 11 PC (AZERTY keyboard, wing, grandMA3 2.5.1.0) and on a Mac (macOS 27, wing,
+grandMA3 2.4.2, 2.5.0 and 2.5.1): the network-access card and the firewall prompt, the
+update check, the Desktop shortcut, the setup cards, the plugin v14 and closing grandMA3
+with it running (no crash on any of the three versions), the automatic bridge start,
+unplugging and replugging the wing (the bridge resumes by itself), the new Go+, Go- and
+Pause keys on both platforms, the two shortcut dots and the setup card that read
+grandMA3's real shortcut table, and a firewall Block rule not cutting the DMX of a
+grandMA3 on the same PC. Updating the macOS app from 1.0.3 to 1.1.0 was tested as a user
+would do it: the keyboard helper's permission was kept. **Not verified**: the Desktop
+shortcut on a OneDrive-synced desktop, DMX coming from another computer through the
+firewall, the green state of the DMX dot (it needs incoming DMX), the plugin on
+grandMA3 1.9.3 (it installs and does not crash, but reads the console poorly), and the
+integrated firmware capture on the PCs where it was reported to fail (cause not
+established).
+
 ### Added
 
 - **Two new status dots.** At the top of the window, a **DMX** dot appears next to *Keyboard* only when the DMX output is switched on (*Settings → DMX*): green = DMX is being received and broadcast, red = nothing is broadcasting. In the *Keys* tab, next to “Assigned keys”, a dot says whether grandMA3 really holds the app's keyboard shortcuts (green), some must be sent again (amber, click to resend), or it cannot be checked because the plugin is not answering (grey).

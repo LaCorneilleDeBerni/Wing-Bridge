@@ -10,5 +10,5 @@ builds précèdent chaque version (la v1.0.3 est le build #270).
 `test_recherche_maj` refuse un décalage entre les deux.
 """
 
-VERSION = "1.0.3"
+VERSION = "1.1.0"
 DEPOT = "LaCorneilleDeBerni/Wing-Bridge"
