@@ -312,6 +312,7 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/verbe_cible", "_post_verbe_cible"),
         ("/api/reprise_bridge", "_post_reprise_bridge"),
         ("/api/demarrage_auto", "_post_demarrage_auto"),
+        ("/api/shcuts_auto", "_post_shcuts_auto"),
         ("/api/suivre_ma3", "_post_suivre_ma3"),
         ("/api/encodeurs_ma3", "_post_encodeurs_ma3"),
         ("/api/plugin_slot", "_post_plugin_slot"),
@@ -1238,6 +1239,17 @@ class Handler(BaseHTTPRequestHandler):
         core.save_settings()
         core.log("journal.reglage.demarrage_auto_on" if actif
                  else "journal.reglage.demarrage_auto_off")
+        self._json({"ok": True, "actif": actif})
+
+    def _post_shcuts_auto(self, body):
+        # Réglage MACHINE persistant : renvoyer tout seul les raccourcis à grandMA3
+        # quand il ne les tient plus (bridge démarré, plugin qui répond).
+        import wing_ui as core
+        actif = wv.booleen(body, "actif", True)
+        core.reglage_poser(shcuts_auto=actif)
+        core.save_settings()
+        core.log("journal.reglage.shcuts_auto_on" if actif
+                 else "journal.reglage.shcuts_auto_off")
         self._json({"ok": True, "actif": actif})
 
     def _post_suivre_ma3(self, body):

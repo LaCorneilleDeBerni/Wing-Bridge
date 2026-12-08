@@ -39,6 +39,11 @@ async function saveDemarrageAuto() {
             {actif: document.getElementById("demarrageAuto").checked});
 }
 
+async function saveShcutsAuto() {
+  await api("/api/shcuts_auto",
+            {actif: document.getElementById("shcutsAuto").checked});
+}
+
 function highlightFader(i) {
   hlFader = i;
   document.querySelectorAll(".fader-item").forEach(x => x.classList.remove("hl"));

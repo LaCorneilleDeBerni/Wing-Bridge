@@ -102,7 +102,8 @@ function majCasesReglages(s) {
    ["ledMa3", s.led_ma3], ["verbeCible", s.verbe_cible],
    ["suivreEncMa3", s.encodeurs_ma3],
    ["repriseBridge", s.reprise_bridge_apres_guide],
-   ["demarrageAuto", s.demarrage_auto]].forEach(([id, v]) => {
+   ["demarrageAuto", s.demarrage_auto],
+   ["shcutsAuto", s.shcuts_auto]].forEach(([id, v]) => {
     if (v === undefined) return;
     const cb = document.getElementById(id);
     if (cb && document.activeElement !== cb) cb.checked = !!v;

@@ -43,6 +43,7 @@ def statut() -> dict:
             "verbe_cible": etat.E.SETTINGS.get("verbe_cible", True),
             "reprise_bridge_apres_guide": etat.E.SETTINGS.get("reprise_bridge_apres_guide", True),
             "demarrage_auto": etat.E.SETTINGS.get("demarrage_auto", False),
+            "shcuts_auto": etat.E.SETTINGS.get("shcuts_auto", True),
             "reprise_armee": (etat.E.STATE["mode"] == "learn"
                               and etat.E.STATE["resume_mode"] == "bridge"),
             # `encodeurs_ma3` RÉINTRODUIT : cette fois elle pilote
@@ -87,6 +88,7 @@ def statut() -> dict:
         "verbe_cible": instantane["verbe_cible"],
         "reprise_bridge_apres_guide": instantane["reprise_bridge_apres_guide"],
         "demarrage_auto": instantane["demarrage_auto"],
+        "shcuts_auto": instantane["shcuts_auto"],
         "reprise_armee": instantane["reprise_armee"],
         "encodeurs_ma3": instantane["encodeurs_ma3"],
         "plugin_slot": instantane["plugin_slot"],

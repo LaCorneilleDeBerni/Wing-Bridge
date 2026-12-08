@@ -1054,6 +1054,53 @@ def test_shcuts_sonde(wv, wm):
                 else:
                     ok("shcuts_resume : conforme → à jour ; raccourci vidé → à renvoyer ; "
                        "sans sonde → non vérifiable")
+                # Renvoi AUTOMATIQUE : grandMA3 retrouve ses raccourcis par défaut à chaque
+                # lancement (Go- redevenu Ctrl+Space sous Windows). Seulement bridge
+                # démarré + plugin qui répond + écart ; jamais en boucle.
+                import wing_raccourcis as _wr2
+                appels, envoyer_orig = [], _wr2.shcuts_envoyer
+                mode_orig = etat.E.STATE["mode"]
+                auto_orig = etat.E.SETTINGS.get("shcuts_auto")
+                try:
+                    _wr2.shcuts_envoyer = lambda force=False: appels.append(1) or {"ok": True}
+                    res = {}
+                    for cas_a, mode, auto, st, delai in (
+                            ("bridge + écart", "bridge", True, sonde(frappes_v), 0),
+                            ("bridge arrêté", "idle", True, sonde(frappes_v), 0),
+                            ("réglage coupé", "bridge", False, sonde(frappes_v), 0),
+                            ("conforme", "bridge", True, sonde([sc or "" for _, _, sc in entrees]), 0)):
+                        _wr2._AUTO["essais"] = []
+                        etat.E.STATE["mode"] = mode
+                        etat.E.SETTINGS["shcuts_auto"] = auto
+                        wv.ma3_etat = st
+                        _wr2._RESUME["v"] = None
+                        n0 = len(appels)
+                        _wr2.shcuts_auto_tick(maintenant=1000.0)
+                        res[cas_a] = len(appels) - n0
+                    # limites : pas deux fois à moins de 20 s, pas plus de 3 par fenêtre
+                    _wr2._AUTO["essais"] = []
+                    etat.E.STATE["mode"], etat.E.SETTINGS["shcuts_auto"] = "bridge", True
+                    wv.ma3_etat = sonde(frappes_v)
+                    n1 = len(appels)
+                    for t_ in (2000.0, 2005.0, 2030.0, 2060.0, 2090.0):
+                        _wr2._RESUME["v"] = None
+                        _wr2.shcuts_auto_tick(maintenant=t_)
+                    cadence = len(appels) - n1
+                    if res != {"bridge + écart": 1, "bridge arrêté": 0, "réglage coupé": 0, "conforme": 0} \
+                            or cadence != 3:
+                        echec("renvoi automatique des raccourcis incorrect",
+                              f"{res} ; 5 ticks espacés → {cadence} envois (attendu 3 : pause 20 s, max 3)")
+                    else:
+                        ok("renvoi automatique : seulement bridge démarré + plugin + écart ; "
+                           "pas si coupé / conforme ; pas deux fois en 20 s, 3 au plus par fenêtre")
+                finally:
+                    _wr2.shcuts_envoyer = envoyer_orig
+                    _wr2._AUTO["essais"] = []
+                    etat.E.STATE["mode"] = mode_orig
+                    if auto_orig is None:
+                        etat.E.SETTINGS.pop("shcuts_auto", None)
+                    else:
+                        etat.E.SETTINGS["shcuts_auto"] = auto_orig
                 wv.ma3_etat = sonde(frappes)       # b-bis repart de la sonde du cas (b)
 
             # b-bis) 🐛 LE MÊME CAS, CÔTÉ ENVOI. Constaté en test réel sur

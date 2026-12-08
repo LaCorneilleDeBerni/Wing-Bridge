@@ -324,6 +324,11 @@ def restart_self():
       • la mesure du temps de réponse et le réveil automatique.
     """
     import wing_ui as core
+    # Un onglet est-il ouvert ? Il se rechargera TOUT SEUL quand le moteur sera
+    # reparti (ui/bridge.js, hardReset) : le successeur ne doit pas en ouvrir un
+    # SECOND (constaté : deux onglets Wing Bridge après un redémarrage du moteur).
+    # Variable d'environnement : héritée par l'execv (macOS) comme par le process neuf.
+    os.environ["WING_ONGLET_OUVERT"] = "1" if core._ui_active() else "0"
     arreter_usb()
     # 🪟 Windows : os.execv est ÉMULÉ (spawn+exit), pas un remplacement d'image
     # en place. Il ÉCHOUE quand le chemin de l'exécutable contient un espace

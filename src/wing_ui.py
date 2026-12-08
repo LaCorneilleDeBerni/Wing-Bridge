@@ -1536,6 +1536,9 @@ def main(open_browser: bool = True):
     # fil de fond, silencieux en cas d'échec, jamais bloquant. Voir wing_maj.py.
     import wing_maj
     wing_maj.demarrer()
+    import wing_raccourcis
+    threading.Thread(target=wing_raccourcis.shcuts_auto_boucle, daemon=True,
+                     name="shcuts_auto").start()
 
     # Sauvegarde automatique (récupération après plantage)
     threading.Thread(target=autosave_loop, daemon=True).start()
@@ -1569,7 +1572,9 @@ def main(open_browser: bool = True):
 
     print(f"Interface : {url}")
     print("Ctrl+C pour arrêter.\n")
-    if open_browser:
+    if open_browser and os.environ.get("WING_ONGLET_OUVERT") == "1":
+        log("journal.demarrage.onglet_existant")      # redémarrage du moteur : l'onglet se recharge seul
+    elif open_browser:
         # Le résultat est journalisé (« le navigateur s'est-il ouvert ? » doit être un
         # FAIT du journal) : un échec d'ouverture passait en silence. C'est le SERVEUR
         # qui ouvre le navigateur dans tous les cas (launcher.sh n'en ouvre plus).

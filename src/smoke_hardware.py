@@ -2208,6 +2208,41 @@ def test_get_status_verrou_minimal(ui):
         echec("contrôle « flux muet / reprise du bridge » : exception",
               f"{type(e).__name__}: {e}")
 
+    # Redémarrage du moteur : le successeur n'ouvre PAS un 2e onglet quand un onglet est
+    # ouvert (il se recharge tout seul). Constaté : deux onglets après chaque 🔄.
+    try:
+        import sys
+        import wing_connexion as _wc3
+        env_vu, ui_orig, arret_orig = {}, ui._ui_active, _wc3.arreter_usb
+        relance_orig, os_env = _wc3._relancer_process_neuf, dict(os.environ)
+        plat_orig = sys.platform
+        try:
+            _wc3.arreter_usb = lambda *a, **k: None
+            _wc3._relancer_process_neuf = lambda: env_vu.setdefault("v", os.environ.get("WING_ONGLET_OUVERT"))
+            res_o = []
+            for actif in (True, False):
+                ui._ui_active = lambda a=actif: a
+                env_vu.clear()
+                sys.platform = "win32"        # chemin direct « process neuf » (sans execv)
+                try:
+                    _wc3.restart_self()
+                finally:
+                    sys.platform = plat_orig
+                res_o.append(env_vu.get("v"))
+            src_ui2 = (HERE / "wing_ui.py").read_text(encoding="utf-8")
+            if res_o != ["1", "0"]:
+                echec("restart_self ne signale pas l'onglet ouvert au successeur", str(res_o))
+            elif 'os.environ.get("WING_ONGLET_OUVERT") == "1"' not in src_ui2:
+                echec("main() ne tient plus compte de WING_ONGLET_OUVERT (2e onglet après un 🔄)")
+            else:
+                ok("redémarrage du moteur : onglet ouvert → le successeur n'en ouvre pas un second")
+        finally:
+            ui._ui_active, _wc3.arreter_usb, _wc3._relancer_process_neuf = ui_orig, arret_orig, relance_orig
+            sys.platform = plat_orig
+            os.environ.clear(); os.environ.update(os_env)
+    except Exception as e:
+        echec("contrôle « 2e onglet après redémarrage » : exception", f"{type(e).__name__}: {e}")
+
     # « Démarrer le bridge automatiquement » (demande d'un testeur : lancée par
     # le raccourci Bureau, l'app laissait le bridge arrêté). Réglage machine,
     # DÉCOCHÉ par défaut ; au lancement il ARME `resume_mode` (même mécanisme

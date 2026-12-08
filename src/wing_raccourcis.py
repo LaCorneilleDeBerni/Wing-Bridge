@@ -375,6 +375,57 @@ def shcuts_resume() -> dict:
     return v
 
 
+_AUTO = {"essais": []}
+_AUTO_PAUSE_S = 20.0        # entre deux renvois automatiques
+_AUTO_FENETRE_S = 600.0     # fenêtre de comptage
+_AUTO_MAX = 3               # renvois automatiques max dans la fenêtre
+
+
+def shcuts_auto_tick(maintenant=None) -> bool:
+    """Renvoie TOUT SEUL les raccourcis quand grandMA3 ne les tient plus. Vrai si un
+    renvoi est parti.
+
+    🐛 grandMA3 ne garde pas les `Set KeyboardShortcut` d'une session à l'autre : à chaque
+    lancement il retrouve ses raccourcis par défaut (constaté sous Windows : Go- redevenu
+    `Ctrl+Space`, la touche de la wing ne faisait plus rien tant qu'on ne cliquait pas la
+    pastille). Le bridge DÉMARRÉ dit que l'utilisateur veut sa wing active : on resynchronise.
+
+    Garde-fous : seulement bridge démarré, plugin qui répond (sinon on ne SAIT pas),
+    jamais s'il y a une collision (l'écriture est refusée), au plus 3 fois par 10 minutes
+    et à 20 s d'écart (jamais de boucle d'envois). Réglage `shcuts_auto` (défaut : oui).
+    """
+    import wing_ui as core
+    if not etat.E.SETTINGS.get("shcuts_auto", True):
+        return False
+    if etat.E.STATE["mode"] != "bridge":
+        return False
+    r = shcuts_resume()
+    if not (r["possible"] and r["verifiable"]) or r["a_jour"] or r["collisions"]:
+        return False
+    import time
+    now = time.time() if maintenant is None else maintenant
+    _AUTO["essais"] = [t for t in _AUTO["essais"] if now - t < _AUTO_FENETRE_S]
+    if len(_AUTO["essais"]) >= _AUTO_MAX:
+        return False
+    if _AUTO["essais"] and now - _AUTO["essais"][-1] < _AUTO_PAUSE_S:
+        return False
+    _AUTO["essais"].append(now)
+    core.log("journal.shcut.auto", n=r["a_renvoyer"])
+    shcuts_envoyer()
+    return True
+
+
+def shcuts_auto_boucle():
+    """Fil de fond : un tour toutes les 4 s. Ne lève jamais."""
+    import time
+    while True:
+        time.sleep(4.0)
+        try:
+            shcuts_auto_tick()
+        except Exception:
+            pass
+
+
 def shcuts_etat() -> dict:
     """Compare la table de l'app à celle de MA3. N'écrit rien.
 

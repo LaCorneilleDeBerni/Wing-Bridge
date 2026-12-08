@@ -73,6 +73,9 @@ class Etat:
             # Armer le bridge dès le lancement : il démarre tout seul dès que la
             # wing est connectée (même mécanisme que la reprise après arrachage).
             "demarrage_auto": False,
+            # Renvoyer tout seul les raccourcis à grandMA3 quand il ne les tient plus
+            # (bridge démarré, plugin qui répond).
+            "shcuts_auto": True,
             # Défaut FALSE : pilotage de l'Encoder Bar jamais éprouvé sur console.
             "encodeurs_ma3": False,
             # DMX réseau « local uniquement » : défaut FALSE (norme du métier).

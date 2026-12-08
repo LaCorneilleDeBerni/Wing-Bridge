@@ -224,7 +224,7 @@ def load_settings():
             for cle in ("suivre_ma3", "fader_pickup", "verbe_cible",
                         "encodeurs_ma3", "dmx_local",
                         "reprise_bridge_apres_guide", "verifier_maj",
-                        "demarrage_auto"):
+                        "demarrage_auto", "shcuts_auto"):
                 if cle in d:
                     core.reglage_poser(**{cle: bool(d[cle])})
             # `plugin_slot` : entier, pas un booléen — bornes 1..9999 (borne
