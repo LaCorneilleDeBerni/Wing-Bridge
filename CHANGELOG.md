@@ -7,6 +7,19 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-09
+
+Build **#277** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
+and launched it several times (see below). Verified on 2026-12-09 on a real Windows 11 PC
+(data of the user, files extracted by Explorer from a marked download, Windows restarted
+beforehand): the page opens in 1 to 2 seconds instead of 12 to 28; three launches within
+68 ms leave a single copy listening, the other two show a message and stop; a second
+launch with a tab open does nothing, with the tab closed it reopens the browser; the
+engine restart brings the app back in 3 seconds; the keyboard helper is accepted and the
+wing's keys reach grandMA3. **Not yet verified on a real machine**: the automatic shortcut
+resend and the no-second-tab fix (both covered by the test suite only), and the cold start
+time measured *inside* the background manual read (its duration was not measured).
+
 ### Fixed
 
 - **The shortcuts are sent to grandMA3 again by themselves when it no longer holds them.** grandMA3 does not keep the shortcuts the app sets between two sessions: at every launch it gets its default ones back (seen on Windows: the wing's *Go-* key did nothing after restarting grandMA3 until you clicked the amber dot). While the bridge is running and the plugin answers, the app now notices and sends them again (at most 3 times in 10 minutes, never when a shortcut collides). *Settings → Launch* has a switch for it (on by default).
