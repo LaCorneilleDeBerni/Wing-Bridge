@@ -568,6 +568,7 @@
   "journal.demarrage.navigateur_ko": "⚠️ Couldn't auto-open the browser ({err}) — open {url} by hand",
   "journal.demarrage.deja_lance_onglet": "Wing Bridge is already running with a tab open — this launch stops here, nothing was touched.",
   "journal.demarrage.deja_lance_fantome": "Wing Bridge was already running with no tab open — the browser is reopened, no second server started.",
+  "journal.demarrage.deja_en_cours": "Wing Bridge is already starting (or already running). Please wait a few seconds: the page will open by itself in your browser. This second launch stops here.",
   "journal.demarrage.port_occupe": "Port {port} busy — waiting for it to free up…",
   "journal.demarrage.port_toujours_occupe": "✗ Port {port} still busy after 10 s. Is another instance of Wing Bridge already running?",
   "journal.demarrage.port_libere": "Port {port} freed after {s} s",

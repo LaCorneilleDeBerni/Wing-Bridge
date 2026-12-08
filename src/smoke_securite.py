@@ -43,6 +43,7 @@ rien — chacun réinjecte le défaut qu'il garde et exige de le voir échouer.
 
 import etat
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -1073,6 +1074,66 @@ global.fetch = async (path, opt) => {
             else:
                 echec("jeton périmé : le clic est perdu ou la page boucle",
                       f"cas 1 {a} ; cas 2 {R['r2']} {R['appels2']} rech={R['rech2']}")
+
+    # (c3) Jeton : nom temporaire UNIQUE par écriture. Trois instances Windows
+    # lancées coup sur coup se disputaient « api_jeton.part » (O_EXCL → « File
+    # exists »), l'assistant clavier restait sans jeton valide.
+    import wing_jeton as _wj
+    _dj = Path(tempfile.mkdtemp(prefix="wingjeton-"))
+    _noms, _repl = [], os.replace
+    try:
+        os.replace = lambda a, b: (_noms.append(os.path.basename(a)), _repl(a, b))[1]
+        for _ in range(3):
+            _wj.ecrire_jeton("jeton-test", _dj / "api_jeton")
+    finally:
+        os.replace = _repl
+        shutil.rmtree(_dj, ignore_errors=True)
+    if len(set(_noms)) != 3 or any(not n.endswith(".part") for n in _noms):
+        echec("le fichier temporaire du jeton a un nom FIXE (deux instances se le disputent)",
+              str(_noms))
+    else:
+        ok("jeton : nom temporaire unique à chaque écriture (plus de « File exists » entre instances)")
+
+    # (c4) Instance unique SOUS WINDOWS : verrou noyau (mutex nommé) pris AVANT la sonde
+    # HTTP. Un premier lancement lent ne répond pas encore : sans verrou, trois
+    # double-clics donnaient trois instances sur le même port (constaté sur un PC réel).
+    import wing_ui as _core
+    _creer_orig, _v_orig = _core._creer_mutex, _core._VERROU_INSTANCE
+    try:
+        pb = []
+        _core._creer_mutex = lambda nom: (11, False)
+        if _core.prendre_verrou_instance(8765, windows=True) is not True:
+            pb.append("verrou libre : devrait être pris")
+        _core._creer_mutex = lambda nom: (12, True)
+        if _core.prendre_verrou_instance(8765, windows=True) is not False:
+            pb.append("verrou tenu par une autre instance : devrait refuser (False)")
+        seq = iter([(1, True), (1, True), (13, False)])
+        _core._creer_mutex = lambda nom: next(seq)
+        if _core.prendre_verrou_instance(8765, attente_s=3.0, windows=True) is not True:
+            pb.append("successeur d'un redémarrage : devrait attendre la mort de l'ancienne instance")
+        def _boum(nom): raise OSError("erreur système")
+        _core._creer_mutex = _boum
+        if _core.prendre_verrou_instance(8765, windows=True) is not True:
+            pb.append("erreur système : ne doit JAMAIS bloquer l'app")
+        if _core.prendre_verrou_instance(8765, windows=False) is not True:
+            pb.append("hors Windows : toujours True")
+        src_ui = (HERE / "wing_ui.py").read_text(encoding="utf-8")
+        i_v = src_ui.find("_verrou = prendre_verrou_instance(")
+        i_s = src_ui.find("_autre = _instance_deja_active(url)")
+        if not (0 < i_v < i_s) or '_autre = "demarrage"' not in src_ui \
+                or "_signaler_instance_en_cours()" not in src_ui:
+            pb.append("main() ne prend plus le verrou AVANT la sonde, ou ne signale plus le 2e lancement")
+        for lang in ("fr", "en"):
+            if "journal.demarrage.deja_en_cours" not in json.loads(
+                    (HERE / "locales" / f"{lang}.json").read_text(encoding="utf-8")):
+                pb.append(f"texte « déjà en cours » absent de {lang}.json")
+        if pb:
+            echec("instance unique Windows (verrou noyau) mal câblée", " ; ".join(pb))
+        else:
+            ok("instance unique Windows : verrou noyau pris avant la sonde (libre → pris, tenu → refus, "
+               "successeur → attend, erreur système → n'empêche pas de démarrer)")
+    finally:
+        _core._creer_mutex, _core._VERROU_INSTANCE = _creer_orig, _v_orig
 
     # (d) Réinjection : plus de vérification du jeton.
     sauve = wing_handler.Handler._jeton_valide

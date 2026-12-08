@@ -7,6 +7,10 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows: launching the app several times in a row no longer starts several copies.** The first launch of a freshly downloaded, unsigned `.exe` can take half a minute (the antivirus scans it); with no sign of life, a second and a third double-click started two more copies, all listening on the same port. The keyboard helper then reached a copy that did not know its token and refused to type into grandMA3. The app now takes a system-level lock before anything else; a second launch shows a message (“already starting”) and stops. The temporary file used to publish the API token also has a unique name now, so two copies can no longer collide on it.
+
 ## [1.1.0] — 2026-12-07
 
 Build **#276** on both platforms. Verified between 2026-12-05 and 2026-12-07 on a real

@@ -1243,6 +1243,74 @@ def _ouvrir_url(url: str) -> bool:
         return False
 
 
+_VERROU_INSTANCE = None        # poignée gardée vivante pendant toute la vie du process
+ERROR_ALREADY_EXISTS = 183
+
+
+def _creer_mutex(nom: str):
+    """Crée (ou ouvre) le mutex nommé `nom`. Renvoie (poignée, existait_déjà).
+    Seul point qui touche à Windows : remplacé par le test de fumée."""
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    h = k32.CreateMutexW(None, False, nom)
+    existait = ctypes.get_last_error() == ERROR_ALREADY_EXISTS
+    if existait and h:
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle(h)         # on ne tient pas celui d'un autre : on le lâche
+    return h, existait
+
+
+def prendre_verrou_instance(port: int, attente_s: float = 0.0, windows=None) -> bool:
+    """Windows : verrou d'instance au niveau du SYSTÈME (mutex nommé), pris AVANT
+    tout. True = on est la seule instance ; False = une autre le tient.
+
+    🐛 Pourquoi pas la seule sonde HTTP : un premier lancement LENT (constaté :
+    ~29 s, probablement l'analyse de l'antivirus sur un .exe non signé tout
+    juste téléchargé) ne répond pas encore. L'utilisateur, sans signe de vie, double-
+    clique de nouveau : la sonde ne voyait personne, 3 instances démarraient, et sous
+    Windows elles écoutaient TOUTES sur le même port (SO_REUSEADDR le permet) :
+    l'assistant clavier tombait sur une instance dont il n'avait pas le jeton.
+
+    `attente_s` : le successeur d'un redémarrage du moteur attend la mort de
+    l'ancienne instance, qui tient encore le verrou. Hors Windows : toujours True
+    (le port est refusé nativement). Ne bloque JAMAIS l'app sur une erreur système.
+    """
+    global _VERROU_INSTANCE
+    if windows is None:
+        windows = sys.platform.startswith("win")
+    if not windows:
+        return True
+    nom = f"Local\\WingBridge-{port}"
+    fin = time.time() + attente_s
+    while True:
+        try:
+            h, existait = _creer_mutex(nom)
+        except Exception:
+            return True                      # pas de verrou possible : on ne bloque pas
+        if not existait:
+            _VERROU_INSTANCE = h             # gardé jusqu'à la mort du process
+            return True
+        if time.time() >= fin:
+            return False
+        time.sleep(0.2)
+
+
+def _signaler_instance_en_cours():
+    """Signe de vie du 2ᵉ lancement (Windows distribué, sans console) : une boîte de
+    message, convention du système. Sans elle, l'utilisateur ne voit rien et reclique."""
+    if not (sys.platform.startswith("win") and getattr(sys, "frozen", False)):
+        return
+    try:
+        import ctypes
+        import wing_i18n
+        ctypes.windll.user32.MessageBoxW(
+            None, wing_i18n.L("journal.demarrage.deja_en_cours"), "Wing Bridge", 0x40)
+    except Exception:
+        pass
+
+
 def _instance_deja_active(url: str):
     """Sonde une instance de Wing Bridge déjà en écoute sur le port.
 
@@ -1334,7 +1402,18 @@ def main(open_browser: bool = True):
     # DÉJÀ en place (elle tient le fichier) puis on ressort.
     import wing_i18n
     url = f"http://127.0.0.1:{UI_PORT}"
+    # Windows : le verrou noyau d'abord (voir prendre_verrou_instance) ; la sonde
+    # HTTP ne sert plus qu'à savoir QUE faire (onglet ouvert ou non) quand une autre
+    # instance existe, et reste la seule défense face à une ancienne version.
+    _verrou = prendre_verrou_instance(
+        UI_PORT, attente_s=15.0 if os.environ.get("WING_ATTENDRE_PID") else 0.0)
     _autre = _instance_deja_active(url)
+    if _autre is None and not _verrou:
+        _autre = "demarrage"        # elle tient le verrou mais ne sert pas encore le HTTP
+    if _autre == "demarrage":
+        print(wing_i18n.L("journal.demarrage.deja_en_cours"))
+        _signaler_instance_en_cours()
+        sys.exit(0)
     if _autre == "onglet":
         print(wing_i18n.L("journal.demarrage.deja_lance_onglet"))
         log("journal.demarrage.deja_lance_onglet")

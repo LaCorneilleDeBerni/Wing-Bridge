@@ -75,11 +75,10 @@ def ecrire_jeton(jeton: str, chemin: Path = None) -> Path:
     """
     chemin = Path(chemin or chemin_jeton())
     chemin.parent.mkdir(parents=True, exist_ok=True)
-    tmp = chemin.with_name(chemin.name + ".part")
-    try:
-        tmp.unlink()
-    except FileNotFoundError:
-        pass
+    # Nom UNIQUE par appel : deux instances qui écrivent en même temps ne doivent
+    # pas se disputer un nom fixe (O_EXCL → « File exists », constaté sous Windows
+    # avec trois instances lancées coup sur coup).
+    tmp = chemin.with_name(f"{chemin.name}.{os.getpid()}.{secrets.token_hex(4)}.part")
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         os.write(fd, jeton.encode("ascii"))
