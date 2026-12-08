@@ -1112,6 +1112,73 @@ def _lire_motscles_ma3():
     return (sorted(noms), str(rep)) if noms else None
 
 
+# 🐛 DÉMARRAGE : lire les ~360 pages du manuel MA3 (`keyword_*.html`) prend de 12 à
+# 60 s à FROID sous Windows (constaté : analyse de l'antivirus à la 1re lecture),
+# et `migrate_profile` le faisait pour corriger la casse des commandes du profil,
+# AVANT d'ouvrir le port : l'app semblait morte, l'utilisateur relançait. Pendant
+# le démarrage, `ma3_motscles()` rend donc tout de suite le repli (mots que l'app
+# connaît) ; un fil de fond lit le manuel puis re-corrige le profil courant.
+_MOTSCLES_DIFFERE = {"actif": False}
+
+
+def differer_lecture_manuel(actif: bool):
+    _MOTSCLES_DIFFERE["actif"] = bool(actif)
+
+
+def _motscles_repli() -> dict:
+    import wing_ui as core
+    replis = set(wm.CONSOLE_KEY_DEFAULTS) | core.VERBES_CIBLE | set(core.EXEC_FUNCS)
+    data = {"source": "repli", "chemin": None,
+            "mots": sorted(m for m in replis if m and m[0].isalpha())}
+    data["index"] = {m.lower(): m for m in data["mots"]}
+    return data
+
+
+def recorriger_profil_courant() -> int:
+    """Repasse la correction de casse sur le profil DÉJÀ chargé (commandes des
+    touches et double-appuis). Ne remplace une valeur que si elle n'a pas changé
+    entre-temps. Renvoie le nombre de corrections."""
+    import wing_ui as core
+    with etat.E.LOCK:
+        boutons = dict(etat.E.PROFILE.get("buttons", {}))
+        dbl = dict(etat.E.PROFILE.get("double_clic") or {})
+    chg = []
+    for section, table in (("buttons", boutons), ("double_clic", dbl)):
+        for k, v in table.items():
+            if not v:
+                continue
+            neuf, _ = corriger_casse(str(v))
+            if neuf != v:
+                chg.append((section, k, v, neuf))
+    n = 0
+    if chg:
+        with etat.E.LOCK:
+            for section, k, vieux, neuf in chg:
+                cible = etat.E.PROFILE.get(section)
+                if isinstance(cible, dict) and cible.get(k) == vieux:
+                    cible[k] = neuf
+                    n += 1
+        if n:
+            core.mark_dirty()
+    return n
+
+
+def terminer_demarrage_motscles():
+    """Fil de fond du démarrage : lit le manuel (lent à froid), lève le différé,
+    puis re-corrige le profil courant avec la liste complète."""
+    import wing_ui as core
+    try:
+        _MOTSCLES_CACHE["data"], _MOTSCLES_CACHE["t"] = None, 0.0
+        differer_lecture_manuel(False)       # ce fil lit ; les autres appels aussi désormais
+        ma3_motscles()
+        n = recorriger_profil_courant()
+        if n:
+            core.log("journal.ma3.casse_recorrigee", n=n)
+    except Exception as e:
+        differer_lecture_manuel(False)
+        core.log("journal.ma3.motscles_ko", err=e)
+
+
 def ma3_motscles():
     """Mots-clés valides, pour l'interface. Jamais d'exception.
 
@@ -1120,6 +1187,8 @@ def ma3_motscles():
     complet, mais tous vérifiés.
     """
     import wing_ui as core
+    if _MOTSCLES_DIFFERE["actif"]:
+        return _motscles_repli()        # démarrage : ne PAS lire le manuel maintenant
     now = time.time()
     cache = _MOTSCLES_CACHE["data"]
     if cache and cache["source"] == "ma3":

@@ -1510,7 +1510,13 @@ def main(open_browser: bool = True):
     #
     # ⚠️ Un favori introuvable ou illisible ne doit JAMAIS empêcher le
     # démarrage : on le signale et on continue sur les défauts.
+    # Lecture du manuel MA3 (lente à froid) DIFFÉRÉE : le port s'ouvre sans l'attendre,
+    # un fil de fond lit le manuel puis re-corrige la casse du profil chargé.
+    import wing_ma3
+    wing_ma3.differer_lecture_manuel(True)
     charger_favori()
+    threading.Thread(target=wing_ma3.terminer_demarrage_motscles, daemon=True,
+                     name="motscles").start()
 
     # Récupération éventuelle d'une session précédente mal terminée — AVANT de
     # lancer la sauvegarde automatique, qui écraserait le fichier.

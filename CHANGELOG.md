@@ -9,6 +9,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- **The app no longer waits for the grandMA3 manual before opening its page.** At launch it read the ~360 keyword pages of the installed manual to fix the capitalisation of the profile's commands, *before* opening its port. With a cold disk cache and an antivirus scanning each page that took 12 to 60 seconds on a Windows PC: the app looked dead and people launched it again. The manual is now read in the background right after startup, and the loaded profile's commands are corrected as soon as it is read.
 - **Windows: launching the app several times in a row no longer starts several copies.** The first launch of a freshly downloaded, unsigned `.exe` can take half a minute (the antivirus scans it); with no sign of life, a second and a third double-click started two more copies, all listening on the same port. The keyboard helper then reached a copy that did not know its token and refused to type into grandMA3. The app now takes a system-level lock before anything else; a second launch shows a message (“already starting”) and stops. The temporary file used to publish the API token also has a unique name now, so two copies can no longer collide on it.
 
 ## [1.1.0] — 2026-12-07

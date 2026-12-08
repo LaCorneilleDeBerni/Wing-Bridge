@@ -524,6 +524,7 @@
   "journal.ma3.attrs_ko": "⚠️ lecture des attributs MA3 impossible ({err}) — liste réduite",
   "journal.ma3.fader_funcs_ko": "⚠️ lecture des fonctions de fader impossible ({err})",
   "journal.ma3.motscles_ko": "⚠️ lecture des mots-clés MA3 impossible ({err}) — liste réduite",
+  "journal.ma3.casse_recorrigee": "Casse de {n} commande(s) du profil corrigée d'après le manuel MA3 (lu en tâche de fond après le démarrage)",
   "journal.init.repete.one": "   ↑ répété {n} fois",
   "journal.init.repete.other": "   ↑ répété {n} fois",
   "journal.init.repete_total.one": "   ↑ message précédent répété {n} fois au total",

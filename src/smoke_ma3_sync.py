@@ -630,6 +630,54 @@ def test_ma3_etat_transitoire(wm3):
         ok("fichier de sonde périmé + MA3 qui vient d'apparaître → sonde "
            "inactive (la péremption ne dépend que du fichier)")
 
+        # 4c) DÉMARRAGE : la lecture du manuel MA3 (~360 pages, 12 à 60 s à froid sous
+        #     Windows) ne doit PAS retarder l'ouverture du port. Pendant le démarrage,
+        #     ma3_motscles() rend le repli sans lire ; un fil de fond lit puis
+        #     re-corrige le profil chargé. Constaté : 3 double-clics, 3 instances.
+        import threading as _th
+        lu_n, lec_orig = [0], wm3._lire_motscles_ma3
+        cache_orig, diff_orig = dict(wm3._MOTSCLES_CACHE), dict(wm3._MOTSCLES_DIFFERE)
+        prof_orig = json.loads(json.dumps(etat.E.PROFILE))
+        try:
+            def _lent():
+                lu_n[0] += 1
+                _t.sleep(0.4)
+                return (["Zorglub"], "manuel-test")
+            wm3._lire_motscles_ma3 = _lent
+            wm3._MOTSCLES_CACHE.update(t=0.0, data=None)
+            etat.E.PROFILE.setdefault("buttons", {})["0xfe"] = "zorglub"
+            etat.E.PROFILE.setdefault("double_clic", {})["TestToken"] = "zorglub"
+            wm3.differer_lecture_manuel(True)
+            t0 = _t.time()
+            avant_c, _ = wm3.corriger_casse("zorglub")
+            duree = _t.time() - t0
+            fil = _th.Thread(target=wm3.terminer_demarrage_motscles)
+            fil.start()
+            fil.join(10)
+            apres = (etat.E.PROFILE["buttons"].get("0xfe"),
+                     etat.E.PROFILE["double_clic"].get("TestToken"))
+            src = (HERE / "wing_ui.py").read_text(encoding="utf-8")
+            i_d = src.find("wing_ma3.differer_lecture_manuel(True)")
+            i_f = src.find("    charger_favori()\n    threading.Thread(target=wing_ma3.terminer_demarrage_motscles")
+            pb = []
+            if lu_n[0] != 1 or duree > 0.2 or avant_c != "zorglub":
+                pb.append(f"pendant le démarrage le manuel est lu de façon synchrone "
+                          f"(lectures={lu_n[0]}, {duree:.2f} s)")
+            if apres != ("Zorglub", "Zorglub"):
+                pb.append(f"le profil n'est pas re-corrigé après la lecture du manuel : {apres}")
+            if not (0 < i_d < i_f):
+                pb.append("main() ne diffère plus la lecture avant charger_favori / ne lance plus le fil")
+            if pb:
+                echec("démarrage : la lecture du manuel MA3 bloque l'ouverture du port", " ; ".join(pb))
+            else:
+                ok("démarrage : le manuel MA3 n'est plus lu avant l'ouverture du port (repli immédiat, "
+                   "fil de fond, profil re-corrigé ensuite)")
+        finally:
+            wm3._lire_motscles_ma3 = lec_orig
+            wm3._MOTSCLES_CACHE.clear(); wm3._MOTSCLES_CACHE.update(cache_orig)
+            wm3._MOTSCLES_DIFFERE.clear(); wm3._MOTSCLES_DIFFERE.update(diff_orig)
+            etat.E.PROFILE.clear(); etat.E.PROFILE.update(prof_orig)
+
         # 5) LED d'un executor VIDE (chantier 2) : éteinte, mais SEULEMENT si la
         #    sonde prouve le vide. Cas (a) sonde vivante qui balaie et ne liste
         #    pas le numéro → 0 ; (b) pas de sonde / sans page / liste vide

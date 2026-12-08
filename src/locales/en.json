@@ -523,6 +523,7 @@
   "journal.ma3.attrs_ko": "⚠️ reading MA3 attributes failed ({err}) — reduced list",
   "journal.ma3.fader_funcs_ko": "⚠️ reading fader functions failed ({err})",
   "journal.ma3.motscles_ko": "⚠️ reading MA3 keywords failed ({err}) — reduced list",
+  "journal.ma3.casse_recorrigee": "Case of {n} profile command(s) corrected from the MA3 manual (read in the background after startup)",
   "journal.init.repete.one": "   ↑ repeated {n} time",
   "journal.init.repete.other": "   ↑ repeated {n} times",
   "journal.init.repete_total.one": "   ↑ previous message repeated {n} time in total",
