@@ -54,7 +54,13 @@ window.addEventListener("pagehide", () => {
   if (arretVolontaire) return;
   // `?jeton=` : sendBeacon ne sait pas poser d'en-tête (voir api(), ui/core.js).
   try { navigator.sendBeacon("/api/fermeture-onglet?jeton="
-                             + encodeURIComponent(jetonApi())); } catch (e) {}
+                             + encodeURIComponent(jetonApi())
+                             + "&page=" + encodeURIComponent(pageId)); } catch (e) {}
+});
+// Page restaurée du cache avant/arrière (pagehide l'a mise en veille sans la
+// détruire) : c'est une NOUVELLE vie de la page — son poll doit annuler l'arrêt.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 });
 
 function demarrerInterface() {

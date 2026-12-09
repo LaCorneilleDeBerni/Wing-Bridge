@@ -445,13 +445,22 @@ la session graphique de l'utilisateur en repli admin/root).
 
 Côté serveur, `POST /api/fermeture-onglet` **arme** un arrêt différé
 (`UI_VIE["arret_t"] = monotonic()`). Le fil `vie_loop` (0,5 s) applique
-`_vie_verdict(now, arret_t, dernier_ping, grace≈5 s)` :
+`_vie_verdict(now, arret_t, ping_autre, grace≈5 s)` :
 
 | Verdict | Quand | Effet |
 |---|---|---|
 | `arret` | grâce écoulée, échéance dépassée | `wing_ui.arret_propre()` |
-| `annule` | un ping d'onglet est arrivé **après** l'armement (= F5, la page est revenue) | désarme, log « rechargement détecté » |
+| `annule` | un ping d'une **AUTRE page** est arrivé après l'armement (= F5, 2ᵉ onglet) | désarme, log « rechargement détecté » |
 | `rien` | rien d'armé, ou on attend encore | — |
+
+⚠️ **Identifiant de page (v1.1.1).** Chaque chargement de page porte un `pageId`
+(`ui/core.js`), envoyé avec chaque requête (`X-Wing-Page`) et avec le beacon
+(`?page=`). `wing_ui.vie_ping` ne fait battre `ping_autre` que pour une page
+différente de celle dont la fermeture est armée. Avant, le dernier poll de la page
+mourante, déjà parti dans le navigateur, arrivait après son propre beacon et
+annulait l'arrêt (mesuré sur l'Asus avec Opera : ~25 arrêts sur 27 annulés, l'app
+restait en fond). Un retour du cache avant/arrière (`pageshow.persisted`) renouvelle
+l'identifiant. Un ping sans identifiant (ancien client) compte comme « autre page ».
 
 `arret_propre()` est **le chemin d'arrêt unique** : rend la wing en vol
 (`arreter_usb`), coupe l'assistant clavier, `os._exit(0)`. « ⏻ Quitter »

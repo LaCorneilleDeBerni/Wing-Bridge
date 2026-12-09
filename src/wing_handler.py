@@ -25,6 +25,7 @@ partout qui l'importe — pas besoin de `core.wb`/`core.wm`.
 import etat
 import hmac
 import json
+import os
 import re
 import subprocess
 import sys
@@ -441,7 +442,10 @@ class Handler(BaseHTTPRequestHandler):
         # un rechargement F5). Un simple arrêt du poll (veille, réseau coupé) ne
         # passe PAS par ici : la veille ne doit pas tuer l'app.
         import wing_ui as core
-        etat.E.UI_VIE["arret_t"] = time.monotonic()
+        # La page qui part se nomme (?page=…) : ses derniers polls, encore en
+        # route dans le navigateur, n'annuleront pas son propre arrêt.
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        core.vie_fermeture((q.get("page") or [""])[0])
         core.log("journal.vie.fermeture_armee", s=f"{core.FERMETURE_GRACE_S:.0f}")
         self._json({"ok": True})
 
@@ -451,7 +455,8 @@ class Handler(BaseHTTPRequestHandler):
         # les 400 ms, et RIEN d'autre ne l'appelle (l'assistant clavier ne sonde
         # que /api/keystrokes). C'est donc ici, et seulement ici, qu'on sait
         # qu'un vrai onglet est ouvert — voir wing_ui.UI_VIE / _ui_active.
-        etat.E.UI_VIE["dernier_ping"] = time.monotonic()
+        ent = getattr(self, "headers", None)
+        core.vie_ping((ent.get("X-Wing-Page") or "").strip() if ent else "")
         self._json(wing_statut.statut())
 
     def _get_profile(self):
@@ -1683,6 +1688,12 @@ class Handler(BaseHTTPRequestHandler):
         import wing_ui as core
         core.log("journal.moteur.redemarrage_demande")
         with etat.E.LOCK:
+            # Le bridge tournait-il ? Le successeur le relance (WING_BRIDGE_REPRISE,
+            # lu par wing_ui.reprendre_bridge_apres_redemarrage) : le texte de
+            # confirmation promet « tout reprendra automatiquement ».
+            os.environ["WING_BRIDGE_REPRISE"] = "1" if (
+                etat.E.STATE["mode"] == "bridge"
+                or etat.E.STATE["resume_mode"] == "bridge") else "0"
             etat.E.STATE["mode"] = "idle"
             etat.E.STATE["want_connected"] = False   # pas d'auto-reconnexion pendant l'arrêt
             etat.E.STATE["resume_mode"] = None

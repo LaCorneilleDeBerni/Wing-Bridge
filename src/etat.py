@@ -168,7 +168,8 @@ class Etat:
 
         # ── MA3, interface, profils ──
         self.MA3_CHECK = {"t": 0.0, "alive": False, "listening": False}
-        self.UI_VIE = {"dernier_ping": 0.0, "arret_t": 0.0}
+        self.UI_VIE = {"dernier_ping": 0.0, "arret_t": 0.0,
+                       "arret_page": "", "ping_autre": 0.0}
         self.RECOVERY = {"available": None}
 
 

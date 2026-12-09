@@ -168,6 +168,45 @@ def _ui_active() -> bool:
     return bool(dp) and (time.monotonic() - dp) < UI_PING_FRAIS_S
 
 
+def reprendre_bridge_apres_redemarrage() -> bool:
+    """Successeur d'un « 🔄 Redémarrer le moteur » : relance le bridge s'il
+    tournait (variable posée par `_post_hard_reset`). Même mécanisme que
+    « Démarrer automatiquement » : on arme `resume_mode`, le bridge part à la
+    connexion de la wing. Variable consommée : un redémarrage ultérieur par un
+    autre chemin ne doit pas hériter d'un « 1 » périmé."""
+    voulu = os.environ.pop("WING_BRIDGE_REPRISE", "") == "1"
+    if voulu:
+        with etat.E.LOCK:
+            etat.E.STATE["resume_mode"] = "bridge"
+        log("journal.demarrage.reprise_bridge")
+    return voulu
+
+
+def vie_ping(page: str = "", now: float = None):
+    """Un poll d'onglet est arrivé (`GET /api/status`). `page` = identifiant du
+    chargement de page qui l'envoie (en-tête X-Wing-Page).
+
+    `dernier_ping` bat pour tout appel. `ping_autre` ne bat que pour une page
+    DIFFÉRENTE de celle dont la fermeture est armée : c'est lui qui annule
+    l'arrêt. Sans ça, le dernier poll de la page mourante, déjà en route dans le
+    navigateur, arrivait après son propre signal de fermeture et l'annulait —
+    constaté sur l'Asus (Opera) : ~25 arrêts sur 27 annulés à tort."""
+    now = time.monotonic() if now is None else now
+    v = etat.E.UI_VIE
+    v["dernier_ping"] = now
+    if v["arret_t"] and (not page or page != v["arret_page"]):
+        v["ping_autre"] = now
+
+
+def vie_fermeture(page: str = "", now: float = None):
+    """L'onglet `page` se ferme (`POST /api/fermeture-onglet`) : arme l'arrêt
+    différé. Un F5 crée une NOUVELLE page (nouvel identifiant) ; la fermeture
+    réelle n'en laisse aucune."""
+    now = time.monotonic() if now is None else now
+    v = etat.E.UI_VIE
+    v["arret_t"], v["arret_page"], v["ping_autre"] = now, page, 0.0
+
+
 def _vie_verdict(now: float, arret_t: float, dernier_ping: float,
                  grace: float) -> str:
     """Que faire d'un arrêt différé ? → 'rien' | 'annule' | 'arret'. PUR.
@@ -1372,9 +1411,10 @@ def vie_loop():
     while True:
         time.sleep(0.5)
         verdict = _vie_verdict(time.monotonic(), etat.E.UI_VIE["arret_t"],
-                               etat.E.UI_VIE["dernier_ping"], FERMETURE_GRACE_S)
+                               etat.E.UI_VIE["ping_autre"], FERMETURE_GRACE_S)
         if verdict == "annule":
             etat.E.UI_VIE["arret_t"] = 0.0
+            etat.E.UI_VIE["arret_page"] = ""
             log("journal.vie.rechargement")
         elif verdict == "arret":
             log("journal.vie.fermeture_arret")
@@ -1481,6 +1521,8 @@ def main(open_browser: bool = True):
         with etat.E.LOCK:
             etat.E.STATE["resume_mode"] = "bridge"
         log("journal.demarrage.auto_arme")
+    else:
+        reprendre_bridge_apres_redemarrage()
     log(f"OSC → {wb.MA3_IP}:{wb.MA3_PORT}")
 
     # Windows : aucun launcher.sh ne crée le dossier des profils en amont (macOS

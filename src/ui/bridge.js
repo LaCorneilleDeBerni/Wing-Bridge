@@ -712,7 +712,7 @@ async function hardReset() {
   document.body.innerHTML = tHtml("ui.bridge.reset_page");
   const tryReload = async () => {
     try {
-      const r = await fetch("/api/status", {cache: "no-store"});
+      const r = await fetch("/api/status", {cache: "no-store", headers: {"X-Wing-Page": pageId}});
       if (r.ok) { location.reload(); return; }
     } catch (e) { /* moteur pas encore reparti */ }
     setTimeout(tryReload, 700);

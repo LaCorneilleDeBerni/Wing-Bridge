@@ -66,8 +66,13 @@ function jetonApi() {
     return (typeof v === "string") ? v : "";
   } catch (e) { return ""; }
 }
+// Identifiant de CE chargement de page, envoyé avec chaque requête (X-Wing-Page)
+// et avec le signal de fermeture : le moteur sait ainsi qu'un dernier poll de la
+// page qui se ferme n'est PAS un rechargement. Un F5 recharge ce fichier, donc
+// crée un nouvel identifiant. `let` : renouvelé au retour du cache avant/arrière.
+let pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 async function api(path, body, _reessai) {
-  const entetes = {"X-Wing-Jeton": jetonApi()};
+  const entetes = {"X-Wing-Jeton": jetonApi(), "X-Wing-Page": pageId};
   const opt = body
     ? {method:"POST", headers:Object.assign({"Content-Type":"application/json"}, entetes),
        body: JSON.stringify(body)}

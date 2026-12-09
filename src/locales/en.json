@@ -627,6 +627,7 @@
   "journal.reglage.reprise_bridge_off": "Bridge restart after guided setup disabled",
   "journal.reglage.demarrage_auto_on": "Automatic bridge start at launch ENABLED",
   "journal.reglage.demarrage_auto_off": "Automatic bridge start at launch disabled",
+  "journal.demarrage.reprise_bridge": "Engine restart: the bridge was running, it will start again as soon as the wing is connected",
   "journal.demarrage.auto_arme": "Automatic start: the bridge will start as soon as the wing is connected",
   "journal.shcut.auto": "↻ Shortcuts sent again to grandMA3 automatically: {n} no longer matched (grandMA3 gets its default shortcuts back at every launch)",
   "journal.reglage.shcuts_auto_on": "Automatic shortcut resend ENABLED",

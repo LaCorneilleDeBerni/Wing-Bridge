@@ -628,6 +628,7 @@
   "journal.reglage.reprise_bridge_off": "Reprise du bridge après configuration guidée désactivée",
   "journal.reglage.demarrage_auto_on": "Démarrage automatique du bridge au lancement ACTIVÉ",
   "journal.reglage.demarrage_auto_off": "Démarrage automatique du bridge au lancement désactivé",
+  "journal.demarrage.reprise_bridge": "Redémarrage du moteur : le bridge tournait, il redémarrera dès que la wing sera connectée",
   "journal.demarrage.auto_arme": "Démarrage automatique : le bridge démarrera dès que la wing sera connectée",
   "journal.shcut.auto": "↻ Raccourcis renvoyés automatiquement à grandMA3 : {n} ne correspondaient plus (grandMA3 retrouve ses raccourcis par défaut à chaque lancement)",
   "journal.reglage.shcuts_auto_on": "Renvoi automatique des raccourcis ACTIVÉ",

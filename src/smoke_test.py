@@ -252,6 +252,86 @@ def test_cycle_de_vie(ui):
     ok("arrêt différé : annulé si la page revient, honoré sinon "
        "(réinjection grâce=0 vue rouge)")
 
+    # 3b. 🐛 CORRIGÉ (v1.1.1, Asus/Opera) : le DERNIER poll de la page qui se
+    # ferme arrivait APRÈS son propre signal de fermeture et l'annulait (~25
+    # arrêts sur 27 annulés à tort, l'app restait en fond). La page se nomme
+    # désormais (identifiant par chargement) : seul un ping d'une AUTRE page
+    # (F5 = nouvelle page, 2ᵉ onglet) annule.
+    import etat
+    from smoke_core import HERE as _H
+    def _scenario(armer_page, pings, grace=5.0, ancien=False):
+        """Rejoue : beacon à t=100, puis `pings` [(t, page)] ; verdict à t=102."""
+        with etat.injecter() as E:
+            E.UI_VIE.update({"dernier_ping": 0.0, "arret_t": 0.0,
+                             "arret_page": "", "ping_autre": 0.0})
+            ui.vie_fermeture(armer_page, now=100.0)
+            for t, pg in pings:
+                ui.vie_ping(pg, now=t)
+            champ = "dernier_ping" if ancien else "ping_autre"
+            return ui._vie_verdict(102.0, E.UI_VIE["arret_t"],
+                                   E.UI_VIE[champ], grace)
+    cas = {
+        "dernier poll de la page mourante": _scenario("A", [(100.3, "A")]),
+        "F5 (nouvelle page B)":             _scenario("A", [(101.0, "B")]),
+        "2ᵉ onglet qui bat":                _scenario("A", [(100.3, "A"), (100.8, "C")]),
+        "ping sans identifiant (ancien client)": _scenario("A", [(101.0, "")]),
+        "aucun ping":                       _scenario("A", []),
+    }
+    attendu = {"dernier poll de la page mourante": "rien",
+               "F5 (nouvelle page B)": "annule",
+               "2ᵉ onglet qui bat": "annule",
+               "ping sans identifiant (ancien client)": "annule",
+               "aucun ping": "rien"}
+    if cas != attendu:
+        echec("l'arrêt à la fermeture se laisse annuler par la page qui part",
+              f"obtenu {cas} — attendu {attendu}")
+    else:
+        # grâce écoulée : le dernier poll de la page mourante ne sauve plus rien
+        fin = _scenario("A", [(100.3, "A")], grace=1.0)
+        if fin != "arret":
+            echec("fermeture réelle : l'arrêt n'est pas honoré après la grâce",
+                  f"verdict {fin!r}")
+        else:
+            ok("fermeture : le dernier poll de la page qui part n'annule plus "
+               "l'arrêt ; F5, 2ᵉ onglet ou ancien client l'annulent")
+        # RÉINJECTION ROUGE : l'ancienne logique (n'importe quel ping annule)
+        vieux = _scenario("A", [(100.3, "A")], ancien=True)
+        if vieux != "annule":
+            echec("réinjection NON détectée — contrôle aveugle",
+                  f"avec l'ancien critère, le poll de la page mourante donne "
+                  f"{vieux!r} au lieu de 'annule'")
+        else:
+            ok("réinjection (n'importe quel ping annule) → le bug est bien vu "
+               "rouge par le scénario")
+    # La boucle réelle doit juger sur `ping_autre` (pas `dernier_ping`) : c'est
+    # elle, et non la fonction pure, qui éteignait ou non l'app.
+    import inspect
+    if 'UI_VIE["ping_autre"]' not in inspect.getsource(ui.vie_loop):
+        echec("vie_loop ne juge plus l'arrêt sur le ping d'une AUTRE page",
+              "retour du bug : le dernier poll de la page qui part annule sa "
+              "propre fermeture")
+    else:
+        ok("vie_loop juge l'annulation sur le ping d'une autre page")
+    # Les clients envoient l'identifiant (sans lui, le moteur retombe sur l'ancien
+    # comportement : ping sans identifiant = autre page).
+    core_js = (_H / "ui" / "core.js").read_text(encoding="utf-8")
+    init_js = (_H / "ui" / "init.js").read_text(encoding="utf-8")
+    bridge_js = (_H / "ui" / "bridge.js").read_text(encoding="utf-8")
+    pb = []
+    if '"X-Wing-Page": pageId' not in core_js:
+        pb.append("ui/core.js : api() n'envoie plus l'identifiant de page")
+    if '"&page=" + encodeURIComponent(pageId)' not in init_js:
+        pb.append("ui/init.js : le beacon n'envoie plus l'identifiant")
+    if "e.persisted" not in init_js:
+        pb.append("ui/init.js : pas de nouvel identifiant au retour du cache")
+    if '"X-Wing-Page": pageId' not in bridge_js:
+        pb.append("ui/bridge.js : le poll après 🔄 n'envoie plus l'identifiant")
+    if pb:
+        echec("identifiant de page non envoyé", " ; ".join(pb))
+    else:
+        ok("clients : api(), beacon, poll de reprise et retour de cache gèrent "
+           "l'identifiant de page")
+
     # 4. 🐛 CORRIGÉ (27/09/2026) : launcher.sh sondait /api/status pour savoir
     # si un serveur tournait déjà — cette route est aussi le battement de
     # cœur de l'onglet (`_get_status` pose `UI_VIE["dernier_ping"]` à CHAQUE

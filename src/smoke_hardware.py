@@ -2243,6 +2243,57 @@ def test_get_status_verrou_minimal(ui):
     except Exception as e:
         echec("contrôle « 2e onglet après redémarrage » : exception", f"{type(e).__name__}: {e}")
 
+    # 🔄 Redémarrer le moteur : si le bridge tournait, le successeur le relance
+    # (le texte de confirmation promet « tout reprendra automatiquement » ; vu sur
+    # l'Asus : bridge resté arrêté après chaque 🔄).
+    try:
+        os_env = dict(os.environ)
+        sauv_r = (ui.restart_self, ui.restart_keyboard_helper, ui.log,
+                  dict(etat.E.STATE))
+        try:
+            import threading as _th
+            ui.restart_self = lambda *a, **k: None
+            ui.restart_keyboard_helper = lambda *a, **k: None
+            ui.log = lambda *a, **k: None
+            vu = {}
+            for nom, mode, resume in (("bridge", "bridge", None),
+                                      ("repris", "idle", "bridge"),
+                                      ("idle", "idle", None),
+                                      ("learn", "learn", None)):
+                os.environ.pop("WING_BRIDGE_REPRISE", None)
+                with etat.E.LOCK:
+                    etat.E.STATE["mode"], etat.E.STATE["resume_mode"] = mode, resume
+                _poster(ui, "/api/hard_reset", {})
+                vu[nom] = os.environ.get("WING_BRIDGE_REPRISE")
+            # côté successeur
+            suiv = {}
+            for val in ("1", "0", None):
+                os.environ.pop("WING_BRIDGE_REPRISE", None)
+                if val is not None:
+                    os.environ["WING_BRIDGE_REPRISE"] = val
+                with etat.E.LOCK:
+                    etat.E.STATE["resume_mode"] = None
+                r = ui.reprendre_bridge_apres_redemarrage()
+                suiv[val] = (r, etat.E.STATE["resume_mode"],
+                             "WING_BRIDGE_REPRISE" in os.environ)
+        finally:
+            ui.restart_self, ui.restart_keyboard_helper, ui.log = sauv_r[:3]
+            etat.E.STATE.clear(); etat.E.STATE.update(sauv_r[3])
+            os.environ.clear(); os.environ.update(os_env)
+        att_vu = {"bridge": "1", "repris": "1", "idle": "0", "learn": "0"}
+        att_suiv = {"1": (True, "bridge", False), "0": (False, None, False),
+                    None: (False, None, False)}
+        if vu != att_vu or suiv != att_suiv:
+            echec("🔄 : l'état du bridge n'est pas transmis au successeur",
+                  f"émis {vu} (attendu {att_vu}) ; reçu {suiv} (attendu {att_suiv})")
+        elif 'reprendre_bridge_apres_redemarrage()' not in (HERE / "wing_ui.py").read_text(encoding="utf-8").split("def main(")[1]:
+            echec("main() n'appelle plus reprendre_bridge_apres_redemarrage")
+        else:
+            ok("🔄 redémarrage du moteur : bridge en marche (ou en reprise) → le "
+               "successeur le relance ; arrêté → il reste arrêté ; variable consommée")
+    except Exception as e:
+        echec("contrôle « 🔄 relance le bridge » : exception", f"{type(e).__name__}: {e}")
+
     # « Démarrer le bridge automatiquement » (demande d'un testeur : lancée par
     # le raccourci Bureau, l'app laissait le bridge arrêté). Réglage machine,
     # DÉCOCHÉ par défaut ; au lancement il ARME `resume_mode` (même mécanisme
