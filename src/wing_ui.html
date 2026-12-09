@@ -587,11 +587,9 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     </div>
   </div>
 
-  <!-- Cycle de vie : fermer la fenêtre éteint le moteur (ui/init.js →
-       /api/fermeture-onglet → wing_ui.vie_loop). Encart PERMANENT et discret :
-       le dialogue bloquant du navigateur dit « on va fermer », celui-ci dit la
-       conséquence (wing → bootloader, comme « ⏻ Quitter »). -->
-  <p class="muted" style="margin-top:14px;font-size:12px" data-i18n="ui.bridge.vie.encart">ⓘ Fermer cette fenêtre éteint Wing Bridge et libère la wing (renvoi du firmware au prochain lancement).</p>
+  <!-- Cycle de vie : fermer l'onglet ne coupe rien, seul « ⏻ Quitter » éteint
+       l'app (décision de l'auteur, v1.1.1). Encart PERMANENT et discret. -->
+  <p class="muted" style="margin-top:14px;font-size:12px" data-i18n="ui.bridge.vie.encart">ⓘ Fermer cet onglet ne coupe pas Wing Bridge : il continue de tourner. Pour l'arrêter, utilise ⏻ Quitter.</p>
 </section>
 
 <!-- ═══ TOUCHES ═══ -->

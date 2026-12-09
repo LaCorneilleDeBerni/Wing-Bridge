@@ -717,19 +717,17 @@ async function discardRecovery() {
 async function wingAction() { await api("/api/wing/connect", {}); }
 async function quitApp() {
   if (!confirm(t("ui.bridge.confirm.quitter"))) return;
-  arretVolontaire = true;   // l'arrêt vient de NOUS : pas de 2ᵉ dialogue, pas de beacon
   await api("/api/quit", {});
   document.body.innerHTML = tHtml("ui.bridge.arrete_page");
 }
 
 async function hardReset() {
   if (!confirm(t("ui.bridge.confirm.hard_reset"))) return;
-  arretVolontaire = true;   // redémarrage moteur voulu : l'onglet doit rester, sans prompt
   await api("/api/hard_reset", {});
   document.body.innerHTML = tHtml("ui.bridge.reset_page");
   const tryReload = async () => {
     try {
-      const r = await fetch("/api/status", {cache: "no-store", headers: {"X-Wing-Page": pageId}});
+      const r = await fetch("/api/status", {cache: "no-store"});
       if (r.ok) { location.reload(); return; }
     } catch (e) { /* moteur pas encore reparti */ }
     setTimeout(tryReload, 700);

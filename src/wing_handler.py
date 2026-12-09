@@ -225,10 +225,7 @@ class Handler(BaseHTTPRequestHandler):
         import wing_ui as core
         chemin = urllib.parse.urlparse(self.path).path
         maintenant = time.monotonic()
-        # Le signal de fermeture refusé se journalise TOUJOURS : un 2ᵉ refus masqué
-        # par la limite de 30 s cachait pourquoi l'app ne s'éteignait pas.
-        if (chemin == "/api/fermeture-onglet"
-                or maintenant - Handler._JETON_REFUS_VU.get(chemin, -1e9) >= 30.0):
+        if maintenant - Handler._JETON_REFUS_VU.get(chemin, -1e9) >= 30.0:
             Handler._JETON_REFUS_VU[chemin] = maintenant
             core.log("journal.http.jeton_refuse", methode=self.command,
                      chemin=chemin)
@@ -255,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
         """Méthode qui traite ce chemin, ou None. Premier match gagnant.
 
         Comparé SANS la chaîne de requête : `?jeton=…` (sendBeacon) ne doit
-        pas empêcher `/api/fermeture-onglet` de trouver sa route. Les routes
+        pas empêcher une route de se trouver. Les routes
         qui lisent leurs paramètres (`/api/keystrokes`) relisent `self.path`."""
         chemin = self.path.split("?", 1)[0]
         for cible, nom in table:
@@ -339,8 +336,6 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/firmware/remove_capture_component", "_post_firmware_remove_capture_component"),
         ("/api/plugin/install", "_post_plugin_install"),
         ("/api/plugin/relaunch", "_post_plugin_relaunch"),
-        ("/api/fermeture-onglet", "_post_fermeture_onglet"),
-        ("/api/page-diag", "_post_page_diag"),
         ("/api/quit", "_post_quit"),
         ("/api/hard_reset", "_post_hard_reset"),
         ("/api/uninstall", "_post_uninstall"),
@@ -439,40 +434,13 @@ class Handler(BaseHTTPRequestHandler):
                     "ui_active": core._ui_active(),
                     "build": core.BUILD})
 
-    def _post_page_diag(self, body):
-        # Diagnostic (v1.1.1) : au chargement suivant, la page dit si le `pagehide`
-        # de la précédente a tourné et quelles voies d'envoi ont été tentées
-        # (b = beacon, f = fetch, x = XHR). Écrit au journal, rien d'autre.
-        import wing_ui as core
-        age = body.get("age_s")
-        voies = str(body.get("voies", ""))[:8]
-        core.log("journal.vie.diag_page",
-                 s=(f"{int(age)}" if isinstance(age, (int, float)) else "?"),
-                 voies=("".join(c for c in voies if c in "bfx") or "—"))
-        self._json({"ok": True})
-
-    def _post_fermeture_onglet(self, body):
-        # `navigator.sendBeacon` depuis `pagehide` (ui/init.js) : l'onglet se
-        # ferme. On ARME un arrêt différé — `vie_loop` l'exécutera dans
-        # FERMETURE_GRACE_S, SAUF si un ping d'onglet revient d'ici là (= c'était
-        # un rechargement F5). Un simple arrêt du poll (veille, réseau coupé) ne
-        # passe PAS par ici : la veille ne doit pas tuer l'app.
-        import wing_ui as core
-        # La page qui part se nomme (?page=…) : ses derniers polls, encore en
-        # route dans le navigateur, n'annuleront pas son propre arrêt.
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        core.vie_fermeture((q.get("page") or [""])[0])
-        core.log("journal.vie.fermeture_armee", s=f"{core.FERMETURE_GRACE_S:.0f}")
-        self._json({"ok": True})
-
     def _get_status(self):
         import wing_ui as core
         # 💓 Battement de cœur de l'onglet : ui/init.js appelle /api/status toutes
         # les 400 ms, et RIEN d'autre ne l'appelle (l'assistant clavier ne sonde
         # que /api/keystrokes). C'est donc ici, et seulement ici, qu'on sait
         # qu'un vrai onglet est ouvert — voir wing_ui.UI_VIE / _ui_active.
-        ent = getattr(self, "headers", None)
-        core.vie_ping((ent.get("X-Wing-Page") or "").strip() if ent else "")
+        etat.E.UI_VIE["dernier_ping"] = time.monotonic()
         self._json(wing_statut.statut())
 
     def _get_profile(self):
@@ -1691,8 +1659,7 @@ class Handler(BaseHTTPRequestHandler):
         # ⚠️ `core.arret_propre()` DOIT être atteint quoi qu'il arrive : un arrêt
         # qui refuse de s'arrêter serait pire que le bug corrigé ici. C'est LE
         # chemin d'arrêt unique (rend la wing en vol, tue l'assistant clavier,
-        # `os._exit`) — partagé mot pour mot avec la fermeture d'onglet
-        # (`wing_ui.vie_loop`).
+        # `os._exit`).
         threading.Timer(0.3, core.arret_propre).start()
 
     def _post_hard_reset(self, body):

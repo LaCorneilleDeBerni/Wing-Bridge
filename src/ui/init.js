@@ -27,64 +27,15 @@ I18N_PRET.then(demarrerInterface);
 // de bouton → les gros boutons enflent puis rétrécissent au chargement.
 void [poll, pollDMX];
 
-// ── Fermer la fenêtre = éteindre Wing Bridge ─────────────────────────────────
+// ── Fermer l'onglet ne coupe PAS Wing Bridge ─────────────────────────────────
 //
-// 🎯 Décision de l'auteur : plus jamais de process serveur en fond. Fermer
-// l'onglet coupe le moteur — comme « ⏻ Quitter » (même chemin d'arrêt côté
-// serveur, la wing repart en bootloader). L'encart permanent de l'onglet Bridge
-// (ui.bridge.vie.encart) l'explique.
-//
-// ⚠️ Deux écouteurs, deux rôles :
-//   • beforeunload : déclenche le dialogue GÉNÉRIQUE du navigateur (« quitter le
-//     site ? »). Son texte n'est PAS personnalisable — limite navigateur, on ne
-//     cherche pas à la contourner.
-//   • pagehide : la page s'en va pour de bon → on prévient le serveur par
-//     sendBeacon (part à la fermeture sous Chrome/Edge/Firefox/Safari). Le
-//     serveur arme un arrêt différé ; si c'était un rechargement (F5), le poll
-//     qui revient l'annule dans la fenêtre de grâce.
-//
-// Un simple arrêt du poll (veille de l'ordi, coupure réseau) ne passe PAS par
-// là : SEUL le beacon explicite éteint l'app. La veille ne tue rien.
-window.addEventListener("beforeunload", (e) => {
-  if (arretVolontaire) return;          // quitApp / hardReset : on gère nous-mêmes
-  e.preventDefault();
-  e.returnValue = "";                   // requis par Chrome / anciens navigateurs
-});
-window.addEventListener("pagehide", () => {
-  if (arretVolontaire) return;
-  // `?jeton=` : sendBeacon ne sait pas poser d'en-tête (voir api(), ui/core.js).
-  // Trois envois du MÊME signal (le moteur ignore les doublons) : sous Safari, une
-  // page qui se ferme après la boîte « Quitter la page ? » perd parfois le
-  // beacon seul (constaté : fermeture à la main sans effet, alors que la
-  // même fermeture par script partait). Un seul des trois suffit.
-  const url = "/api/fermeture-onglet?jeton=" + encodeURIComponent(jetonApi())
-              + "&page=" + encodeURIComponent(pageId);
-  let voies = "";
-  try { navigator.sendBeacon(url); voies += "b"; } catch (e) {}
-  try { fetch(url, {method: "POST", keepalive: true}); voies += "f"; } catch (e) {}
-  try { const x = new window.XMLHttpRequest(); x.open("POST", url, false); x.send(); voies += "x"; } catch (e) {}
-  // Trace pour le diagnostic : relue (et effacée) par la page suivante.
-  try { localStorage.setItem("wingPagehide", JSON.stringify({t: Date.now(), v: voies})); } catch (e) {}
-});
-// Page restaurée du cache avant/arrière (pagehide l'a mise en veille sans la
-// détruire) : c'est une NOUVELLE vie de la page — son poll doit annuler l'arrêt.
-window.addEventListener("pageshow", (e) => {
-  if (e.persisted) pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
-});
-
-// Diagnostic : la page précédente a-t-elle vu son `pagehide` ? Une ligne au journal.
-function diagPagePrecedente() {
-  try {
-    const brut = localStorage.getItem("wingPagehide");
-    if (!brut) return;
-    localStorage.removeItem("wingPagehide");
-    const d = JSON.parse(brut);
-    api("/api/page-diag", {age_s: (Date.now() - d.t) / 1000, voies: d.v});
-  } catch (e) { /* stockage indisponible : sans importance */ }
-}
+// 🎯 Décision de l'auteur (v1.1.1) : seul « ⏻ Quitter » éteint l'app. Le signal de
+// fermeture envoyé par la page (requête sur pagehide) n'est pas fiable — Safari
+// le perd — et il risquait de couper l'app en plein show (F5, onglet ralenti).
+// Aucun écouteur de fermeture de page : pas de boîte « quitter la page ? ».
+// L'encart de l'onglet Bridge (ui.bridge.vie.encart) l'explique.
 
 function demarrerInterface() {
-  diagPagePrecedente();
   appliquerLangue(LANG);   // pose la langue + traduit le DOM statique
   initHelp();
   construireAide();   // la page Aide, bâtie depuis ui/aides.js

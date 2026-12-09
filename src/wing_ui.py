@@ -137,15 +137,17 @@ INSTANCE_ID = f"{os.getpid()}-{int(time.time() * 1000)}"
 os.environ["WING_API_JETON"] = API_JETON
 
 
-# ── Cycle de vie : instance unique, réutilisation d'onglet, arrêt à la fermeture
+# ── Cycle de vie : instance unique, réutilisation d'onglet ────────────────────
 #
-# 🎯 Deux comportements voulus, universels (aucune dépendance à Chrome/--app,
-#    identiques sous Safari/Firefox) :
+# 🎯 Comportement voulu, universel (aucune dépendance à Chrome/--app, identique
+#    sous Safari/Firefox) :
 #   1. Relancer l'app pendant qu'un onglet est déjà ouvert ⇒ AUCUN nouvel
 #      onglet, aucun 2ᵉ serveur — le nouveau process ressort.
-#   2. Fermer la fenêtre/onglet ⇒ extinction PROPRE du serveur (plus de process
-#      fantôme). Comme « ⏻ Quitter » : la wing repart en bootloader (assumé,
-#      documenté dans docs/HARDWARE.md).
+#   2. Fermer l'onglet ne coupe RIEN (décision de l'auteur, v1.1.1) : seul
+#      « ⏻ Quitter » éteint Wing Bridge. Un signal de fermeture envoyé par la
+#      page n'est pas fiable (Safari perd le beacon à la fermeture), et un arrêt
+#      sur simple fermeture risquait de couper l'app en plein show (F5, onglet
+#      ralenti). Relancer l'app ou rouvrir l'adresse rouvre la page.
 #
 # Battement de cœur : l'onglet ouvert appelle `/api/status` toutes les 400 ms
 # (ui/init.js). C'est le SEUL appelant de cette route — vérifié : l'assistant
@@ -153,22 +155,12 @@ os.environ["WING_API_JETON"] = API_JETON
 # `UI_VIE["dernier_ping"]`, et `ui_active` n'est vrai que si ce ping est frais.
 # Un assistant clavier qui tourne seul ne le rend jamais vrai.
 UI_PING_FRAIS_S    = 6.0   # au-delà, plus aucun onglet n'est considéré ouvert
-FERMETURE_GRACE_S  = 5.0   # délai entre le beacon `pagehide` et l'arrêt réel :
-                           # le temps qu'un rechargement (F5) fasse revenir la page
 
 
 def _ui_active() -> bool:
-    """Un vrai onglet est-il ouvert et STABLE ? (≠ « l'assistant clavier tourne »)
-
-    Faux si une fermeture est en cours (`arret_t` armé par `pagehide`) : l'onglet
-    qui vient de partir ne compte plus. Sans ça, relancer l'app pendant les
-    `FERMETURE_GRACE_S` de battement verrait encore `ui_active` vrai, ne rouvrirait
-    rien, et le serveur s'éteindrait juste après — l'utilisateur se retrouve sans
-    rien. Vu ainsi, la relance tombe sur « fantôme » → rouvre le navigateur → le
-    ping du nouvel onglet désarme l'arrêt.
+    """Un onglet est-il ouvert (a-t-il battu il y a moins de `UI_PING_FRAIS_S`) ?
+    (≠ « l'assistant clavier tourne »)
     """
-    if etat.E.UI_VIE["arret_t"]:
-        return False
     dp = etat.E.UI_VIE["dernier_ping"]
     return bool(dp) and (time.monotonic() - dp) < UI_PING_FRAIS_S
 
@@ -185,55 +177,6 @@ def reprendre_bridge_apres_redemarrage() -> bool:
             etat.E.STATE["resume_mode"] = "bridge"
         log("journal.demarrage.reprise_bridge")
     return voulu
-
-
-def vie_ping(page: str = "", now: float = None):
-    """Un poll d'onglet est arrivé (`GET /api/status`). `page` = identifiant du
-    chargement de page qui l'envoie (en-tête X-Wing-Page).
-
-    `dernier_ping` bat pour tout appel. `ping_autre` ne bat que pour une page
-    DIFFÉRENTE de celle dont la fermeture est armée : c'est lui qui annule
-    l'arrêt. Sans ça, le dernier poll de la page mourante, déjà en route dans le
-    navigateur, arrivait après son propre signal de fermeture et l'annulait —
-    constaté sur l'Asus (Opera) : ~25 arrêts sur 27 annulés à tort."""
-    now = time.monotonic() if now is None else now
-    v = etat.E.UI_VIE
-    v["dernier_ping"] = now
-    if v["arret_t"] and (not page or page != v["arret_page"]):
-        v["ping_autre"] = now
-
-
-def vie_fermeture(page: str = "", now: float = None):
-    """L'onglet `page` se ferme (`POST /api/fermeture-onglet`) : arme l'arrêt
-    différé. Un F5 crée une NOUVELLE page (nouvel identifiant) ; la fermeture
-    réelle n'en laisse aucune."""
-    now = time.monotonic() if now is None else now
-    v = etat.E.UI_VIE
-    if v["arret_t"] and page and v["arret_page"] == page:
-        return           # doublon du même signal (3 envois côté page) : on garde le 1er
-    v["arret_t"], v["arret_page"], v["ping_autre"] = now, page, 0.0
-
-
-def _vie_verdict(now: float, arret_t: float, dernier_ping: float,
-                 grace: float) -> str:
-    """Que faire d'un arrêt différé ? → 'rien' | 'annule' | 'arret'. PUR.
-
-    `vie_loop` n'est qu'une boucle autour de cette fonction ; le test de fumée
-    l'appelle directement (réinjection ROUGE : grâce = 0 ⇒ l'annulation ne peut
-    plus se produire, le verdict doit basculer sur 'arret').
-
-    Ordre voulu : une fois la grâce écoulée avec l'échéance dépassée, on
-    S'ENGAGE — un rechargement qui prendrait plus de `grace` secondes en local
-    est pathologique. Sinon, un ping postérieur à l'armement = la page est
-    revenue (F5) ⇒ on annule.
-    """
-    if not arret_t:
-        return "rien"
-    if now - arret_t >= grace:
-        return "arret"
-    if dernier_ping > arret_t:
-        return "annule"
-    return "rien"
 
 
 # ── État partagé ───────────────────────────────────────────────────────────────
@@ -1383,7 +1326,7 @@ def _instance_deja_active(url: str):
 def arret_propre():
     """LE chemin d'arrêt unique : rend la wing, coupe l'assistant clavier, puis
     `os._exit(0)`. Partagé par « ⏻ Quitter » (`wing_handler._post_quit`) et par
-    la fermeture d'onglet (`vie_loop`).
+    rien d'autre : fermer l'onglet n'éteint plus l'app.
 
     ⚠️ Identique au corps historique de `_post_quit` (voir sa docstring : Quitter
     ne rendait pas la wing avant). La wing repartira en bootloader — c'est la
@@ -1401,31 +1344,6 @@ def arret_propre():
         log("journal.moteur.kbd_imparfait_arret", err=e)
     vider_journal()          # os._exit saute atexit : le journal est différé
     os._exit(0)
-
-
-def vie_loop():
-    """Surveille l'arrêt différé armé par la fermeture d'un onglet.
-
-    Fenêtre fermée pour de bon → au bout de `FERMETURE_GRACE_S` sans le moindre
-    ping d'onglet, arrêt propre (le chemin de « ⏻ Quitter »).
-    Rechargement (F5) → un ping revient dans la fenêtre de grâce → on désarme.
-
-    ⚠️ Ne réagit QU'À l'armement explicite (`POST /api/fermeture-onglet`, via
-    `navigator.sendBeacon` sur `pagehide`). Un simple arrêt du poll — veille de
-    l'ordinateur, coupure réseau — ne déclenche RIEN : la veille ne doit pas
-    tuer l'app.
-    """
-    while True:
-        time.sleep(0.5)
-        verdict = _vie_verdict(time.monotonic(), etat.E.UI_VIE["arret_t"],
-                               etat.E.UI_VIE["ping_autre"], FERMETURE_GRACE_S)
-        if verdict == "annule":
-            etat.E.UI_VIE["arret_t"] = 0.0
-            etat.E.UI_VIE["arret_page"] = ""
-            log("journal.vie.rechargement")
-        elif verdict == "arret":
-            log("journal.vie.fermeture_arret")
-            arret_propre()
 
 
 def main(open_browser: bool = True):
@@ -1603,10 +1521,6 @@ def main(open_browser: bool = True):
 
     # Chenillard de test LED
     threading.Thread(target=vegas_loop, daemon=True).start()
-
-    # Cycle de vie : surveille l'arrêt différé armé par la fermeture d'un onglet
-    # (POST /api/fermeture-onglet). Ne fait rien tant que rien n'est armé.
-    threading.Thread(target=vie_loop, daemon=True, name="vie_loop").start()
 
     # Réconciliation au démarrage (une seule fois, avant le premier essai) : un
     # blocage PÉRIMÉ dans wing_hw_state.json — posé lors d'un échec, jamais

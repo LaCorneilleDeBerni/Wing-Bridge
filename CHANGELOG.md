@@ -20,9 +20,13 @@ wing's keys reach grandMA3. **Not yet verified on a real machine**: the automati
 resend and the no-second-tab fix (both covered by the test suite only), and the cold start
 time measured *inside* the background manual read (its duration was not measured).
 
+### Changed
+
+- **Closing the browser tab no longer stops Wing Bridge; only ⏻ Quit does.** The signal the page sent when closing could not be relied on: Safari drops it (measured on macOS 27; known WebKit bugs), so on Safari the app almost never stopped, while on other browsers a reload or a slowed background tab could stop it in the middle of a show. One behaviour on every browser is safer. The Bridge tab says so, and the browser's generic "leave this page?" box is gone. Relaunching the app or typing the address again brings the page back.
+
 ### Fixed
 
-- **Closing the browser tab now really stops Wing Bridge.** The last status request of the closing page could reach the engine *after* its own "closing" signal and cancel the shutdown, so the app stayed running in the background with the wing held (measured on Windows with Opera: about 25 of 27 closings cancelled since September; not a Windows-only mechanism). Each page load now carries an identifier; only a request from *another* page (a reload, a second tab) cancels the shutdown.
+- **A page left open from before an engine restart reloads itself.** Its token was out of date, so its clicks were refused while it still looked alive.
 - **"Restart the engine" (🔄) brings the bridge back.** The confirmation text promised that everything would resume, but the bridge stayed stopped. If it was running, the new engine starts it again as soon as the wing is connected.
 - **The shortcuts are sent to grandMA3 again by themselves when it no longer holds them.** grandMA3 does not keep the shortcuts the app sets between two sessions: at every launch it gets its default ones back (seen on Windows: the wing's *Go-* key did nothing after restarting grandMA3 until you clicked the amber dot). While the bridge is running and the plugin answers, the app now notices and sends them again (at most 3 times in 10 minutes, never when a shortcut collides). *Settings → Launch* has a switch for it (on by default).
 - **No second browser tab after an engine restart.** The open tab reloads by itself; the new engine used to open another one.

@@ -149,9 +149,11 @@ shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
    Run anyway* (SmartScreen) — once only. No admin rights needed.
 4. The interface opens in the browser at `http://127.0.0.1:8765`. Relaunching
    the app while that tab is open does nothing — it reuses the existing tab.
-   **Closing the window shuts Wing Bridge down** (no server left running in the
-   background); the wing then goes back to its bootloader, exactly as with the
-   **⏻ Quit** button.
+   **Closing the tab does not stop Wing Bridge**: it keeps running in the
+   background (and keeps the wing), so an accidental close or a browser reload
+   never cuts a show. Relaunch the app, or type the address again, to get the
+   page back. To stop it, use the **⏻ Quit** button; the wing then goes back to
+   its bootloader.
 5. **Set up the firmware.** Without firmware, the **Bridge** tab shows a
    “Firmware not configured” banner; its **Setup** button points to **Settings →
    🧩 Wing firmware**, where the **Setup** assistant is (see below).

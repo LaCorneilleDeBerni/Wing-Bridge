@@ -12,11 +12,6 @@ let currentMode = "idle";
 let currentRepriseArmee = false;   // learn lancé bridge actif : le bridge repartira à la fin
 let hlFader = -1, hlTimer = null;
 
-// Fermeture volontaire (quitApp / hardReset) : ne PAS re-déclencher le dialogue
-// « voulez-vous fermer ? » ni le beacon d'extinction pendant qu'on quitte ou
-// qu'on relance nous-mêmes. Voir les écouteurs beforeunload/pagehide (ui/init.js).
-let arretVolontaire = false;
-
 // ── Tabs ──────────────────────────────────────────────────────────────
 document.querySelectorAll("nav button").forEach(b => {
   b.onclick = () => {
@@ -66,13 +61,8 @@ function jetonApi() {
     return (typeof v === "string") ? v : "";
   } catch (e) { return ""; }
 }
-// Identifiant de CE chargement de page, envoyé avec chaque requête (X-Wing-Page)
-// et avec le signal de fermeture : le moteur sait ainsi qu'un dernier poll de la
-// page qui se ferme n'est PAS un rechargement. Un F5 recharge ce fichier, donc
-// crée un nouvel identifiant. `let` : renouvelé au retour du cache avant/arrière.
-let pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 async function api(path, body, _reessai) {
-  const entetes = {"X-Wing-Jeton": jetonApi(), "X-Wing-Page": pageId};
+  const entetes = {"X-Wing-Jeton": jetonApi()};
   const opt = body
     ? {method:"POST", headers:Object.assign({"Content-Type":"application/json"}, entetes),
        body: JSON.stringify(body)}

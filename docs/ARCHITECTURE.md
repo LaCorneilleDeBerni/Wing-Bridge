@@ -435,38 +435,29 @@ le rend jamais vrai.
 non le navigateur » vient uniquement du moteur (`_ouvrir_url`, qui détourne par
 la session graphique de l'utilisateur en repli admin/root).
 
-**2. Fermer la fenêtre = éteindre l'app proprement.** `ui/init.js` :
+**2. Fermer l'onglet ne coupe RIEN (décision de l'auteur, v1.1.1).** Seul
+« ⏻ Quitter » éteint l'app. Avant la v1.1.1, la page envoyait un signal à la
+fermeture (`pagehide` → `sendBeacon`) et le moteur s'éteignait 5 s plus tard sauf
+rechargement. Ce mécanisme a été **retiré** : le signal n'est pas fiable (Safari le
+perd — mesuré sur macOS 27 : la requête n'arrive jamais ; bugs WebKit connus), et
+il risquait de couper l'app en plein show (F5, onglet ralenti en arrière-plan). Il
+reste donc un seul comportement, identique sur tous les navigateurs. Plus de route
+`/api/fermeture-onglet`, plus de boucle `vie_loop`, plus d'écouteur
+`beforeunload`/`pagehide`, plus de boîte « quitter la page ? ». Un encart permanent
+de l'onglet Bridge (`ui.bridge.vie.encart`) l'explique.
 
-- `beforeunload` → déclenche le dialogue **générique** du navigateur (texte non
-  personnalisable, limite navigateur assumée) ;
-- `pagehide` → `navigator.sendBeacon("/api/fermeture-onglet")` ;
-- un encart permanent de l'onglet Bridge (`ui.bridge.vie.encart`) explique la
-  conséquence : la wing repart en **bootloader**, comme « ⏻ Quitter ».
+Ce qui reste du cycle de vie : le battement de l'onglet (`/api/status` toutes les
+400 ms → `UI_VIE["dernier_ping"]`, lu par `_ui_active()` pour décider si un 2ᵉ
+lancement doit rouvrir le navigateur) et le verrou d'instance.
 
-Côté serveur, `POST /api/fermeture-onglet` **arme** un arrêt différé
-(`UI_VIE["arret_t"] = monotonic()`). Le fil `vie_loop` (0,5 s) applique
-`_vie_verdict(now, arret_t, ping_autre, grace≈5 s)` :
-
-| Verdict | Quand | Effet |
-|---|---|---|
-| `arret` | grâce écoulée, échéance dépassée | `wing_ui.arret_propre()` |
-| `annule` | un ping d'une **AUTRE page** est arrivé après l'armement (= F5, 2ᵉ onglet) | désarme, log « rechargement détecté » |
-| `rien` | rien d'armé, ou on attend encore | — |
-
-⚠️ **Identifiant de page (v1.1.1).** Chaque chargement de page porte un `pageId`
-(`ui/core.js`), envoyé avec chaque requête (`X-Wing-Page`) et avec le beacon
-(`?page=`). `wing_ui.vie_ping` ne fait battre `ping_autre` que pour une page
-différente de celle dont la fermeture est armée. Avant, le dernier poll de la page
-mourante, déjà parti dans le navigateur, arrivait après son propre beacon et
-annulait l'arrêt (mesuré sur l'Asus avec Opera : ~25 arrêts sur 27 annulés, l'app
-restait en fond). Un retour du cache avant/arrière (`pageshow.persisted`) renouvelle
-l'identifiant. Un ping sans identifiant (ancien client) compte comme « autre page ».
+⚠️ **Page d'avant un redémarrage.** `/api/status` annonce `instance` (identité du
+lancement, ≠ jeton secret). La page qui la voit changer se recharge (jeton neuf,
+au plus une fois toutes les 10 s) : sans ça, une page restée ouverte battait
+encore (le poll n'exige pas de jeton) mais ses écritures étaient refusées.
 
 `arret_propre()` est **le chemin d'arrêt unique** : rend la wing en vol
 (`arreter_usb`), coupe l'assistant clavier, `os._exit(0)`. « ⏻ Quitter »
-(`wing_handler._post_quit`) le partage mot pour mot.
+(`wing_handler._post_quit`) est le seul à l'appeler.
 
-⚠️ **Seul le beacon explicite éteint l'app.** Un simple arrêt du poll — veille de
-l'ordinateur, coupure réseau — ne passe pas par là : la veille ne tue rien.
-`quitApp` / `hardReset` posent `arretVolontaire = true` pour ne pas redéclencher
-le dialogue ni le beacon quand c'est **nous** qui quittons/relançons.
+⚠️ **Seul « ⏻ Quitter » éteint l'app** (la veille de l'ordinateur ou une coupure
+réseau ne tuent rien non plus).

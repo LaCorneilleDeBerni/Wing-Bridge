@@ -188,198 +188,79 @@ def test_imports():
 
 
 def test_cycle_de_vie(ui):
-    """Chantier « cycle de vie » : réutilisation d'onglet + arrêt à la fermeture.
+    """Cycle de vie : réutilisation d'onglet ; fermer l'onglet NE coupe PAS l'app.
 
-    Trois pannes possibles, une assertion chacune :
-      • une route disparaît de la table de routage → le navigateur poste dans le
-        vide (l'onglet ne se réutilise plus, la fermeture n'éteint plus rien) ;
-      • la logique d'arrêt différé est fausse → soit F5 tue l'app, soit un
-        process serveur fantôme survit à la fermeture ;
-      • RÉINJECTION ROUGE : sans fenêtre de grâce (grace=0), l'annulation d'un
-        rechargement ne peut plus se produire — le verdict DOIT basculer sur
-        'arret', sinon le contrôle serait vert sur du code qui ne s'annule
-        jamais dans le temps imparti.
+    Décision de l'auteur (v1.1.1) : seul « ⏻ Quitter » éteint Wing Bridge. Le
+    signal de fermeture envoyé par la page n'était pas fiable (Safari le perd) et
+    risquait de couper l'app en plein show. Pannes surveillées :
+      • la route /api/instance disparaît → l'onglet ne se réutilise plus ;
+      • un mécanisme d'arrêt sur fermeture revient (route, boucle, écouteur) ;
+      • une page ouverte avant un redémarrage garde un jeton périmé sans se
+        recharger.
     """
     import wing_handler
-    section("53. Cycle de vie : réutilisation d'onglet, arrêt à la fermeture")
+    import re as _re0
+    section("53. Cycle de vie : réutilisation d'onglet, fermer l'onglet ne coupe rien")
 
-    # 1. Les deux routes existent, câblées à une méthode RÉELLE.
+    # 1. La route de sonde existe, câblée à une méthode RÉELLE.
     gets = dict(wing_handler.Handler.ROUTES_GET)
-    posts = dict(wing_handler.Handler.ROUTES_POST)
-    manque = []
-    for table, chemin, methode in (
-            (gets, "/api/instance", "_get_instance"),
-            (posts, "/api/fermeture-onglet", "_post_fermeture_onglet")):
-        if table.get(chemin) != methode:
-            manque.append(f"{chemin} → table : {table.get(chemin)!r}")
-        elif not callable(getattr(wing_handler.Handler, methode, None)):
-            manque.append(f"{chemin} → méthode {methode} absente")
-    if manque:
-        echec("route(s) du cycle de vie manquante(s)", " ; ".join(manque)
-              + " — sans elles, ni la réutilisation d'onglet ni l'extinction "
-              "à la fermeture ne fonctionnent")
+    if gets.get("/api/instance") != "_get_instance" \
+            or not callable(getattr(wing_handler.Handler, "_get_instance", None)):
+        echec("route /api/instance manquante", "sans elle, un 2ᵉ lancement ne "
+              "sait pas qu'un onglet est ouvert")
     else:
-        ok("routes /api/instance (GET) et /api/fermeture-onglet (POST) câblées")
+        ok("route /api/instance (GET) câblée")
 
-    # 2. La décision d'arrêt différé (fonction pure _vie_verdict).
-    v = getattr(ui, "_vie_verdict", None)
-    if not callable(v):
-        echec("wing_ui._vie_verdict absente",
-              "la décision d'arrêt différé doit être pure et testable")
-        return
-    #  armé à t0=100 ; grâce 5 s.
-    cas = {
-        "désarmé":            v(999.0, 0.0,   0.0,   5.0),   # rien d'armé
-        "en attente":         v(100.2, 100.0, 0.0,   5.0),   # ni ping ni échéance
-        "page revenue (F5)":  v(101.0, 100.0, 100.5, 5.0),   # ping après l'armement
-        "grâce écoulée":      v(106.0, 100.0, 0.0,   5.0),   # échéance dépassée
-    }
-    attendu = {"désarmé": "rien", "en attente": "rien",
-               "page revenue (F5)": "annule", "grâce écoulée": "arret"}
-    if cas != attendu:
-        echec("la logique d'arrêt différé est fausse",
-              f"obtenu {cas} — attendu {attendu}")
-        return
-
-    #  RÉINJECTION ROUGE : grâce = 0 → un F5 ne peut plus sauver l'app.
-    rouge = v(101.0, 100.0, 100.5, 0.0)
-    if rouge != "arret":
-        echec("le contrôle d'annulation ne voit pas sa propre panne",
-              f"avec grâce=0, un rechargement a donné '{rouge}' au lieu de "
-              "'arret' — l'annulation resterait verte alors qu'elle n'a plus "
-              "aucune fenêtre pour s'exercer")
-        return
-    ok("arrêt différé : annulé si la page revient, honoré sinon "
-       "(réinjection grâce=0 vue rouge)")
-
-    # 3b. 🐛 CORRIGÉ (v1.1.1, Asus/Opera) : le DERNIER poll de la page qui se
-    # ferme arrivait APRÈS son propre signal de fermeture et l'annulait (~25
-    # arrêts sur 27 annulés à tort, l'app restait en fond). La page se nomme
-    # désormais (identifiant par chargement) : seul un ping d'une AUTRE page
-    # (F5 = nouvelle page, 2ᵉ onglet) annule.
-    import etat
+    # 2. Plus aucun chemin ne coupe l'app sur la simple fermeture d'un onglet.
     from smoke_core import HERE as _H
-    def _scenario(armer_page, pings, grace=5.0, ancien=False):
-        """Rejoue : beacon à t=100, puis `pings` [(t, page)] ; verdict à t=102."""
-        with etat.injecter() as E:
-            E.UI_VIE.update({"dernier_ping": 0.0, "arret_t": 0.0,
-                             "arret_page": "", "ping_autre": 0.0})
-            ui.vie_fermeture(armer_page, now=100.0)
-            for t, pg in pings:
-                ui.vie_ping(pg, now=t)
-            champ = "dernier_ping" if ancien else "ping_autre"
-            return ui._vie_verdict(102.0, E.UI_VIE["arret_t"],
-                                   E.UI_VIE[champ], grace)
-    # doublon du signal (3 envois) : ne repousse pas l'échéance, n'efface rien
-    with etat.injecter() as E:
-        E.UI_VIE.update({"dernier_ping": 0.0, "arret_t": 0.0, "arret_page": "",
-                         "ping_autre": 0.0})
-        ui.vie_fermeture("A", now=100.0)
-        ui.vie_ping("B", now=100.5)
-        ui.vie_fermeture("A", now=100.6)        # le doublon arrive après un ping
-        doublon_ok = (E.UI_VIE["arret_t"] == 100.0 and E.UI_VIE["ping_autre"] == 100.5)
-    if not doublon_ok:
-        echec("un doublon du signal de fermeture réarme l'arrêt et efface l'annulation",
-              "le ping de la page B (F5) serait perdu")
-    cas = {
-        "dernier poll de la page mourante": _scenario("A", [(100.3, "A")]),
-        "F5 (nouvelle page B)":             _scenario("A", [(101.0, "B")]),
-        "2ᵉ onglet qui bat":                _scenario("A", [(100.3, "A"), (100.8, "C")]),
-        "ping sans identifiant (ancien client)": _scenario("A", [(101.0, "")]),
-        "aucun ping":                       _scenario("A", []),
-    }
-    attendu = {"dernier poll de la page mourante": "rien",
-               "F5 (nouvelle page B)": "annule",
-               "2ᵉ onglet qui bat": "annule",
-               "ping sans identifiant (ancien client)": "annule",
-               "aucun ping": "rien"}
-    if cas != attendu:
-        echec("l'arrêt à la fermeture se laisse annuler par la page qui part",
-              f"obtenu {cas} — attendu {attendu}")
-    else:
-        # grâce écoulée : le dernier poll de la page mourante ne sauve plus rien
-        fin = _scenario("A", [(100.3, "A")], grace=1.0)
-        if fin != "arret":
-            echec("fermeture réelle : l'arrêt n'est pas honoré après la grâce",
-                  f"verdict {fin!r}")
-        else:
-            ok("fermeture : le dernier poll de la page qui part n'annule plus "
-               "l'arrêt ; F5, 2ᵉ onglet ou ancien client l'annulent")
-        # RÉINJECTION ROUGE : l'ancienne logique (n'importe quel ping annule)
-        vieux = _scenario("A", [(100.3, "A")], ancien=True)
-        if vieux != "annule":
-            echec("réinjection NON détectée — contrôle aveugle",
-                  f"avec l'ancien critère, le poll de la page mourante donne "
-                  f"{vieux!r} au lieu de 'annule'")
-        else:
-            ok("réinjection (n'importe quel ping annule) → le bug est bien vu "
-               "rouge par le scénario")
-    # La boucle réelle doit juger sur `ping_autre` (pas `dernier_ping`) : c'est
-    # elle, et non la fonction pure, qui éteignait ou non l'app.
-    import inspect
-    if 'UI_VIE["ping_autre"]' not in inspect.getsource(ui.vie_loop):
-        echec("vie_loop ne juge plus l'arrêt sur le ping d'une AUTRE page",
-              "retour du bug : le dernier poll de la page qui part annule sa "
-              "propre fermeture")
-    else:
-        ok("vie_loop juge l'annulation sur le ping d'une autre page")
-    # Les clients envoient l'identifiant (sans lui, le moteur retombe sur l'ancien
-    # comportement : ping sans identifiant = autre page).
-    core_js = (_H / "ui" / "core.js").read_text(encoding="utf-8")
     init_js = (_H / "ui" / "init.js").read_text(encoding="utf-8")
-    bridge_js = (_H / "ui" / "bridge.js").read_text(encoding="utf-8")
-    pb = []
-    if '"X-Wing-Page": pageId' not in core_js:
-        pb.append("ui/core.js : api() n'envoie plus l'identifiant de page")
-    if '"&page=" + encodeURIComponent(pageId)' not in init_js:
-        pb.append("ui/init.js : le beacon n'envoie plus l'identifiant")
-    for voie in ("navigator.sendBeacon(url)", "keepalive: true",
-                 'x.open("POST", url, false)'):
-        if voie not in init_js:
-            pb.append(f"ui/init.js : voie d'envoi de la fermeture absente ({voie})")
-    if "e.persisted" not in init_js:
-        pb.append("ui/init.js : pas de nouvel identifiant au retour du cache")
-    if '"X-Wing-Page": pageId' not in bridge_js:
-        pb.append("ui/bridge.js : le poll après 🔄 n'envoie plus l'identifiant")
-    if pb:
-        echec("identifiant de page non envoyé", " ; ".join(pb))
+    src_ui = (_H / "wing_ui.py").read_text(encoding="utf-8")
+    posts = dict(wing_handler.Handler.ROUTES_POST)
+    reste = []
+    if any(isinstance(k, str) and "fermeture" in k for k in posts):
+        reste.append("une route POST de fermeture d'onglet existe")
+    if hasattr(ui, "vie_loop") or "name=\"vie_loop\"" in src_ui:
+        reste.append("la boucle vie_loop existe")
+    if _re0.search(r"addEventListener\(\s*[\"'](beforeunload|pagehide)[\"']", init_js) \
+            or "sendBeacon" in init_js:
+        reste.append("ui/init.js écoute la fermeture de la page")
+    if reste:
+        echec("fermer l'onglet peut de nouveau éteindre l'app", " ; ".join(reste))
     else:
-        ok("clients : api(), beacon, poll de reprise et retour de cache gèrent "
-           "l'identifiant de page")
+        ok("fermer l'onglet ne coupe rien : ni route, ni boucle, ni écouteur de "
+           "fermeture (seul « ⏻ Quitter » éteint l'app)")
+    # RÉINJECTION : un écouteur de fermeture remis dans init.js doit être vu.
+    remis = init_js + '\nwindow.addEventListener("pagehide", () => {});\n'
+    if not _re0.search(r"addEventListener\(\s*[\"'](beforeunload|pagehide)[\"']", remis):
+        echec("réinjection NON détectée — contrôle aveugle",
+              "l'écouteur pagehide remis ne serait pas vu")
+    else:
+        ok("réinjection (écouteur pagehide remis) → détectée")
 
-    # 3c. Page ouverte avant un redémarrage du moteur : jeton périmé. Elle battait
-    # (le poll n'exige pas de jeton) mais son signal de fermeture était refusé,
-    # donc l'app ne s'éteignait jamais. Le moteur annonce son identité ; la page
-    # qui la voit changer se recharge. Et un refus du signal de fermeture se
-    # journalise TOUJOURS (la limite de 30 s en cachait le 2ᵉ).
-    import wing_statut, wing_handler as _wh
+    # 2b. L'encart de l'onglet Bridge dit la vérité (fermer ≠ éteindre).
+    import json as _json
+    enc = {l: _json.loads((_H / "locales" / f"{l}.json").read_text(encoding="utf-8"))
+           ["ui.bridge.vie.encart"] for l in ("fr", "en")}
+    if "ne coupe pas" not in enc["fr"] or "does not stop" not in enc["en"]:
+        echec("l'encart de l'onglet Bridge ne dit plus que fermer l'onglet ne coupe pas l'app",
+              str(enc))
+    else:
+        ok("encart : « fermer l'onglet ne coupe pas Wing Bridge, utiliser ⏻ Quitter » (fr/en)")
+
+    # 3. Page ouverte avant un redémarrage du moteur : jeton périmé. Le moteur
+    # annonce son identité ; la page qui la voit changer se recharge.
+    import wing_statut
     pb = []
     if wing_statut.statut().get("instance") != ui.INSTANCE_ID or not ui.INSTANCE_ID:
         pb.append("/api/status n'annonce pas l'identité du moteur (instance)")
     bridge_js = (_H / "ui" / "bridge.js").read_text(encoding="utf-8")
     if "s.instance !== instanceMoteur" not in bridge_js or "location.reload()" not in bridge_js.split("async function poll()")[1][:900]:
         pb.append("ui/bridge.js : une page d'avant un redémarrage ne se recharge plus")
-    vus = []
-    class _Faux:
-        command, path = "POST", "/api/fermeture-onglet?jeton=x"
-        _vider_corps = lambda self: None
-        _json = lambda self, *a, **k: None
-    log0 = ui.log
-    try:
-        ui.log = lambda *a, **k: vus.append(a[0] if a else "")
-        _wh.Handler._JETON_REFUS_VU.clear()
-        for _ in range(3):
-            _wh.Handler._refuser_jeton(_Faux())
-    finally:
-        ui.log = log0
-        _wh.Handler._JETON_REFUS_VU.clear()
-    if len(vus) != 3:
-        pb.append(f"refus du signal de fermeture : {len(vus)} ligne(s) au journal pour 3 refus (attendu 3)")
     if pb:
-        echec("page périmée : fermeture refusée en silence", " ; ".join(pb))
+        echec("page périmée : jeton refusé sans rechargement", " ; ".join(pb))
     else:
-        ok("page d'avant un redémarrage : identité du moteur annoncée, rechargement "
-           "automatique, refus du signal de fermeture toujours journalisé")
+        ok("page d'avant un redémarrage : identité du moteur annoncée, "
+           "rechargement automatique (jeton neuf)")
 
     # 4. 🐛 CORRIGÉ (27/09/2026) : launcher.sh sondait /api/status pour savoir
     # si un serveur tournait déjà — cette route est aussi le battement de

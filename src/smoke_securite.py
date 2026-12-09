@@ -1004,8 +1004,6 @@ def test_jeton_api(ui):
     manques = []
     if '"X-Wing-Jeton": jetonApi()' not in core_js:
         manques.append("ui/core.js : api() ne joint plus le jeton")
-    if '"/api/fermeture-onglet?jeton=" + encodeURIComponent(jetonApi())' not in init_js:
-        manques.append("ui/init.js : le beacon de fermeture n'a plus le jeton")
     for nom in ("wing_keyboard_macos.py", "wing_keyboard_windows.py"):
         src = (HERE / nom).read_text(encoding="utf-8")
         if "urllib.request.urlopen(" in src:
