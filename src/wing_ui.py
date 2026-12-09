@@ -204,6 +204,8 @@ def vie_fermeture(page: str = "", now: float = None):
     réelle n'en laisse aucune."""
     now = time.monotonic() if now is None else now
     v = etat.E.UI_VIE
+    if v["arret_t"] and page and v["arret_page"] == page:
+        return           # doublon du même signal (3 envois côté page) : on garde le 1er
     v["arret_t"], v["arret_page"], v["ping_autre"] = now, page, 0.0
 
 

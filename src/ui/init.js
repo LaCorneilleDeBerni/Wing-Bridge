@@ -53,9 +53,15 @@ window.addEventListener("beforeunload", (e) => {
 window.addEventListener("pagehide", () => {
   if (arretVolontaire) return;
   // `?jeton=` : sendBeacon ne sait pas poser d'en-tête (voir api(), ui/core.js).
-  try { navigator.sendBeacon("/api/fermeture-onglet?jeton="
-                             + encodeURIComponent(jetonApi())
-                             + "&page=" + encodeURIComponent(pageId)); } catch (e) {}
+  // Trois envois du MÊME signal (le moteur ignore les doublons) : sous Safari, une
+  // page qui se ferme après la boîte « Quitter la page ? » perd parfois le
+  // beacon seul (constaté : fermeture à la main sans effet, alors que la
+  // même fermeture par script partait). Un seul des trois suffit.
+  const url = "/api/fermeture-onglet?jeton=" + encodeURIComponent(jetonApi())
+              + "&page=" + encodeURIComponent(pageId);
+  try { navigator.sendBeacon(url); } catch (e) {}
+  try { fetch(url, {method: "POST", keepalive: true}); } catch (e) {}
+  try { const x = new window.XMLHttpRequest(); x.open("POST", url, false); x.send(); } catch (e) {}
 });
 // Page restaurée du cache avant/arrière (pagehide l'a mise en veille sans la
 // détruire) : c'est une NOUVELLE vie de la page — son poll doit annuler l'arrêt.

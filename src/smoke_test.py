@@ -270,6 +270,17 @@ def test_cycle_de_vie(ui):
             champ = "dernier_ping" if ancien else "ping_autre"
             return ui._vie_verdict(102.0, E.UI_VIE["arret_t"],
                                    E.UI_VIE[champ], grace)
+    # doublon du signal (3 envois) : ne repousse pas l'échéance, n'efface rien
+    with etat.injecter() as E:
+        E.UI_VIE.update({"dernier_ping": 0.0, "arret_t": 0.0, "arret_page": "",
+                         "ping_autre": 0.0})
+        ui.vie_fermeture("A", now=100.0)
+        ui.vie_ping("B", now=100.5)
+        ui.vie_fermeture("A", now=100.6)        # le doublon arrive après un ping
+        doublon_ok = (E.UI_VIE["arret_t"] == 100.0 and E.UI_VIE["ping_autre"] == 100.5)
+    if not doublon_ok:
+        echec("un doublon du signal de fermeture réarme l'arrêt et efface l'annulation",
+              "le ping de la page B (F5) serait perdu")
     cas = {
         "dernier poll de la page mourante": _scenario("A", [(100.3, "A")]),
         "F5 (nouvelle page B)":             _scenario("A", [(101.0, "B")]),
@@ -322,6 +333,10 @@ def test_cycle_de_vie(ui):
         pb.append("ui/core.js : api() n'envoie plus l'identifiant de page")
     if '"&page=" + encodeURIComponent(pageId)' not in init_js:
         pb.append("ui/init.js : le beacon n'envoie plus l'identifiant")
+    for voie in ("navigator.sendBeacon(url)", "keepalive: true",
+                 'x.open("POST", url, false)'):
+        if voie not in init_js:
+            pb.append(f"ui/init.js : voie d'envoi de la fermeture absente ({voie})")
     if "e.persisted" not in init_js:
         pb.append("ui/init.js : pas de nouvel identifiant au retour du cache")
     if '"X-Wing-Page": pageId' not in bridge_js:
