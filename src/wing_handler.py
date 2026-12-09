@@ -337,6 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/plugin/install", "_post_plugin_install"),
         ("/api/plugin/relaunch", "_post_plugin_relaunch"),
         ("/api/fermeture-onglet", "_post_fermeture_onglet"),
+        ("/api/page-diag", "_post_page_diag"),
         ("/api/quit", "_post_quit"),
         ("/api/hard_reset", "_post_hard_reset"),
         ("/api/uninstall", "_post_uninstall"),
@@ -434,6 +435,18 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"vivant": True,
                     "ui_active": core._ui_active(),
                     "build": core.BUILD})
+
+    def _post_page_diag(self, body):
+        # Diagnostic (v1.1.1) : au chargement suivant, la page dit si le `pagehide`
+        # de la précédente a tourné et quelles voies d'envoi ont été tentées
+        # (b = beacon, f = fetch, x = XHR). Écrit au journal, rien d'autre.
+        import wing_ui as core
+        age = body.get("age_s")
+        voies = str(body.get("voies", ""))[:8]
+        core.log("journal.vie.diag_page",
+                 s=(f"{int(age)}" if isinstance(age, (int, float)) else "?"),
+                 voies=("".join(c for c in voies if c in "bfx") or "—"))
+        self._json({"ok": True})
 
     def _post_fermeture_onglet(self, body):
         # `navigator.sendBeacon` depuis `pagehide` (ui/init.js) : l'onglet se

@@ -673,6 +673,7 @@
   "journal.moteur.kbd_imparfait_arret": "⚠️ Keyboard assistant shutdown imperfect ({err}) — quitting anyway",
   "journal.moteur.redemarrage_demande": "🔄 Engine restart requested from the interface…",
   "journal.vie.fermeture_armee": "Tab closing — Wing Bridge will shut down in {s} s (cancelled if the page comes back).",
+  "journal.vie.diag_page": "Diagnostic: the previous page left {s} s ago (sends attempted: {voies})",
   "journal.vie.rechargement": "Reload detected (the page came back) — shutdown cancelled.",
   "journal.vie.fermeture_arret": "Window closed — shutting down Wing Bridge (the wing goes back to its bootloader, like “⏻ Quit”).",
   "journal.desinstall.demandee": "🧹 Uninstall requested: {supp} item(s) to remove, {garde} kept — the app is about to quit",

@@ -59,9 +59,12 @@ window.addEventListener("pagehide", () => {
   // même fermeture par script partait). Un seul des trois suffit.
   const url = "/api/fermeture-onglet?jeton=" + encodeURIComponent(jetonApi())
               + "&page=" + encodeURIComponent(pageId);
-  try { navigator.sendBeacon(url); } catch (e) {}
-  try { fetch(url, {method: "POST", keepalive: true}); } catch (e) {}
-  try { const x = new window.XMLHttpRequest(); x.open("POST", url, false); x.send(); } catch (e) {}
+  let voies = "";
+  try { navigator.sendBeacon(url); voies += "b"; } catch (e) {}
+  try { fetch(url, {method: "POST", keepalive: true}); voies += "f"; } catch (e) {}
+  try { const x = new window.XMLHttpRequest(); x.open("POST", url, false); x.send(); voies += "x"; } catch (e) {}
+  // Trace pour le diagnostic : relue (et effacée) par la page suivante.
+  try { localStorage.setItem("wingPagehide", JSON.stringify({t: Date.now(), v: voies})); } catch (e) {}
 });
 // Page restaurée du cache avant/arrière (pagehide l'a mise en veille sans la
 // détruire) : c'est une NOUVELLE vie de la page — son poll doit annuler l'arrêt.
@@ -69,7 +72,19 @@ window.addEventListener("pageshow", (e) => {
   if (e.persisted) pageId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 });
 
+// Diagnostic : la page précédente a-t-elle vu son `pagehide` ? Une ligne au journal.
+function diagPagePrecedente() {
+  try {
+    const brut = localStorage.getItem("wingPagehide");
+    if (!brut) return;
+    localStorage.removeItem("wingPagehide");
+    const d = JSON.parse(brut);
+    api("/api/page-diag", {age_s: (Date.now() - d.t) / 1000, voies: d.v});
+  } catch (e) { /* stockage indisponible : sans importance */ }
+}
+
 function demarrerInterface() {
+  diagPagePrecedente();
   appliquerLangue(LANG);   // pose la langue + traduit le DOM statique
   initHelp();
   construireAide();   // la page Aide, bâtie depuis ui/aides.js

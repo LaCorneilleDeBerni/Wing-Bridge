@@ -674,6 +674,7 @@
   "journal.moteur.kbd_imparfait_arret": "⚠️ Arrêt assistant clavier imparfait ({err}) — on quitte quand même",
   "journal.moteur.redemarrage_demande": "🔄 Redémarrage du moteur demandé depuis l'interface…",
   "journal.vie.fermeture_armee": "Onglet en cours de fermeture — arrêt de Wing Bridge dans {s} s (annulé si la page revient).",
+  "journal.vie.diag_page": "Diagnostic : la page précédente a quitté il y a {s} s (envois tentés : {voies})",
   "journal.vie.rechargement": "Rechargement détecté (la page est revenue) — arrêt annulé.",
   "journal.vie.fermeture_arret": "Fenêtre fermée — extinction de Wing Bridge (la wing repart en bootloader, comme « ⏻ Quitter »).",
   "journal.desinstall.demandee": "🧹 Désinstallation demandée : {supp} élément(s) à supprimer, {garde} conservé(s) — l'app va se fermer",
