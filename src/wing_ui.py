@@ -129,6 +129,11 @@ UI_PORT = 8765
 # garderaient l'ancien et toutes leurs requêtes seraient refusées jusqu'au
 # rechargement. Un NOUVEAU lancement de l'app (launcher) n'hérite de rien.
 API_JETON = os.environ.get("WING_API_JETON") or wing_jeton.nouveau_jeton()
+# Identité de CE lancement (≠ le jeton, qui est secret) : une page ouverte avant un
+# redémarrage la voit changer et se recharge (jeton neuf). Sans ça, elle battait
+# encore (/api/status n'exige pas de jeton) mais son signal de fermeture était
+# refusé : le moteur la croyait vivante pour toujours.
+INSTANCE_ID = f"{os.getpid()}-{int(time.time() * 1000)}"
 os.environ["WING_API_JETON"] = API_JETON
 
 

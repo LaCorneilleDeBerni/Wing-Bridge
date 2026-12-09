@@ -155,6 +155,7 @@ def statut() -> dict:
         "raccourci":  raccourci_statut(),
         "maj":        wing_maj.statut(),
         "reseau":     wing_reseau.statut(),
+        "instance":   core.INSTANCE_ID,
         "build":      {"server": core.BUILD, "date": core.BUILD_DATE,
                        "keyboard": etat.E.WS["helper_build"]},
         "reference":  core.reference_info(),

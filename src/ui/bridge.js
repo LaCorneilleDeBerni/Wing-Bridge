@@ -457,9 +457,26 @@ async function traiterEvenementApprentissage(s) {
   }
 }
 
+let instanceMoteur = "";   // identité du moteur vue au 1er poll de cette page
 async function poll() {
   try {
     const s = await api("/api/status");
+    // Le moteur a été relancé depuis le chargement de cette page : son jeton est
+    // périmé (clics et fermeture refusés). On se recharge (jeton neuf), au plus
+    // une fois toutes les 10 s.
+    if (s.instance) {
+      if (!instanceMoteur) instanceMoteur = s.instance;
+      else if (s.instance !== instanceMoteur) {
+        try {
+          const avant = +(sessionStorage.getItem("wingRechargeInstance") || 0);
+          if (Date.now() - avant > 10000) {
+            sessionStorage.setItem("wingRechargeInstance", String(Date.now()));
+            location.reload();
+            return;
+          }
+        } catch (e) { /* stockage indisponible : on garde la page */ }
+      }
+    }
     currentMode = s.mode;
     if (!ongletInitialVerifie) {
       ongletInitialVerifie = true;

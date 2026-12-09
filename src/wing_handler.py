@@ -225,7 +225,10 @@ class Handler(BaseHTTPRequestHandler):
         import wing_ui as core
         chemin = urllib.parse.urlparse(self.path).path
         maintenant = time.monotonic()
-        if maintenant - Handler._JETON_REFUS_VU.get(chemin, -1e9) >= 30.0:
+        # Le signal de fermeture refusé se journalise TOUJOURS : un 2ᵉ refus masqué
+        # par la limite de 30 s cachait pourquoi l'app ne s'éteignait pas.
+        if (chemin == "/api/fermeture-onglet"
+                or maintenant - Handler._JETON_REFUS_VU.get(chemin, -1e9) >= 30.0):
             Handler._JETON_REFUS_VU[chemin] = maintenant
             core.log("journal.http.jeton_refuse", methode=self.command,
                      chemin=chemin)

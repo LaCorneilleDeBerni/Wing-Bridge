@@ -347,6 +347,40 @@ def test_cycle_de_vie(ui):
         ok("clients : api(), beacon, poll de reprise et retour de cache gèrent "
            "l'identifiant de page")
 
+    # 3c. Page ouverte avant un redémarrage du moteur : jeton périmé. Elle battait
+    # (le poll n'exige pas de jeton) mais son signal de fermeture était refusé,
+    # donc l'app ne s'éteignait jamais. Le moteur annonce son identité ; la page
+    # qui la voit changer se recharge. Et un refus du signal de fermeture se
+    # journalise TOUJOURS (la limite de 30 s en cachait le 2ᵉ).
+    import wing_statut, wing_handler as _wh
+    pb = []
+    if wing_statut.statut().get("instance") != ui.INSTANCE_ID or not ui.INSTANCE_ID:
+        pb.append("/api/status n'annonce pas l'identité du moteur (instance)")
+    bridge_js = (_H / "ui" / "bridge.js").read_text(encoding="utf-8")
+    if "s.instance !== instanceMoteur" not in bridge_js or "location.reload()" not in bridge_js.split("async function poll()")[1][:900]:
+        pb.append("ui/bridge.js : une page d'avant un redémarrage ne se recharge plus")
+    vus = []
+    class _Faux:
+        command, path = "POST", "/api/fermeture-onglet?jeton=x"
+        _vider_corps = lambda self: None
+        _json = lambda self, *a, **k: None
+    log0 = ui.log
+    try:
+        ui.log = lambda *a, **k: vus.append(a[0] if a else "")
+        _wh.Handler._JETON_REFUS_VU.clear()
+        for _ in range(3):
+            _wh.Handler._refuser_jeton(_Faux())
+    finally:
+        ui.log = log0
+        _wh.Handler._JETON_REFUS_VU.clear()
+    if len(vus) != 3:
+        pb.append(f"refus du signal de fermeture : {len(vus)} ligne(s) au journal pour 3 refus (attendu 3)")
+    if pb:
+        echec("page périmée : fermeture refusée en silence", " ; ".join(pb))
+    else:
+        ok("page d'avant un redémarrage : identité du moteur annoncée, rechargement "
+           "automatique, refus du signal de fermeture toujours journalisé")
+
     # 4. 🐛 CORRIGÉ (27/09/2026) : launcher.sh sondait /api/status pour savoir
     # si un serveur tournait déjà — cette route est aussi le battement de
     # cœur de l'onglet (`_get_status` pose `UI_VIE["dernier_ping"]` à CHAQUE
