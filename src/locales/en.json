@@ -1258,5 +1258,11 @@
   "ui.param.reseau.bouton": "Ask for network access",
   "ui.param.reseau.ok": "✓ Request sent: answer “Allow access” in the Windows window.",
   "ui.param.reseau.echec": "✗ The engine did not answer. Restart Wing Bridge and try again.",
-  "journal.reseau.demande": "Network access requested by the user: opening the DMX ports (Art-Net, sACN)"
+  "journal.reseau.demande": "Network access requested by the user: opening the DMX ports (Art-Net, sACN)",
+  "ui.icone.titre": "Wing Bridge",
+  "ui.icone.info": "Wing Bridge is running",
+  "ui.icone.ouvrir": "Open Wing Bridge",
+  "ui.icone.quitter": "Quit",
+  "journal.icone.ok": "🖥️ App icon shown (menu bar / notification area)",
+  "journal.icone.ko": "⚠️ App icon unavailable ({err}) — the app keeps running"
 }

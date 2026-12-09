@@ -1595,8 +1595,21 @@ def main(open_browser: bool = True):
         threading.Thread(target=_keyboard_watchdog, daemon=True,
                          name="kbd_watchdog").start()
 
+    # Icône « l'app tourne » (barre de menus / zone de notification) : fermer
+    # l'onglet ne coupe plus rien, il faut un endroit où VOIR l'app et l'arrêter.
+    # Sur macOS l'icône exige le fil principal : le serveur HTTP passe alors sur
+    # un autre fil. Toute erreur d'icône laisse l'ancien comportement (jamais
+    # bloquante) — voir wing_icone.py.
+    import wing_icone
+    boucle_icone = wing_icone.preparer(
+        ouvrir=lambda: _ouvrir_url(url), quitter=arret_propre, log=log)
     try:
-        server.serve_forever()
+        if boucle_icone is not None:
+            threading.Thread(target=server.serve_forever, daemon=True,
+                             name="http_serveur").start()
+            boucle_icone()
+        else:
+            server.serve_forever()
     except KeyboardInterrupt:
         print("\nArrêt.")
 

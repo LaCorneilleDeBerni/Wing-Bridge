@@ -120,6 +120,7 @@ fi
   --add-data "$SRC/vendor/licences:licences" \
   --add-binary "$LIBUSB:." \
   --collect-data certifi \
+  --hidden-import objc --hidden-import AppKit --hidden-import Foundation \
   "$SRC/wing_ui.py" > "$TMP/pyinstaller.log" 2>&1 || {
     echo "✗ Échec build — log :"; tail -20 "$TMP/pyinstaller.log"; exit 1
   }
