@@ -30,7 +30,7 @@ tested by the author, but most of the code was not hand-written.
 
 In practice:
 
-- There is an 85-check test suite, and every feature was verified against a
+- There is an 86-check test suite, and every feature was verified against a
   real wing and a real grandMA3 onPC before release.
 - The USB protocol was reverse-engineered and checked byte-for-byte against
   packet captures.
@@ -152,8 +152,10 @@ shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
    **Closing the tab does not stop Wing Bridge**: it keeps running in the
    background (and keeps the wing), so an accidental close or a browser reload
    never cuts a show. Relaunch the app, or type the address again, to get the
-   page back. To stop it, use the **⏻ Quit** button; the wing then goes back to
-   its bootloader.
+   page back. An icon tells you it is still running: the **Dock icon with its
+   white dot** on macOS, the **notification-area icon** on Windows — click it to
+   reopen the page, or right-click → **Quit** to stop. The **⏻ Quit** button
+   does the same; the wing then goes back to its bootloader.
 5. **Set up the firmware.** Without firmware, the **Bridge** tab shows a
    “Firmware not configured” banner; its **Setup** button points to **Settings →
    🧩 Wing firmware**, where the **Setup** assistant is (see below).
@@ -389,7 +391,7 @@ Wing 2 vers 3/
 │   ├── wing_*.py           the engine's modules (see docs/ARCHITECTURE.md)
 │   ├── wing_firmware_extract.py  reconstructs the firmware from a capture (pure Python)
 │   ├── wing_keyboard*.py   console-mode keyboard helper (macOS / Windows)
-│   ├── smoke_test.py       85 checks, run before every build
+│   ├── smoke_test.py       86 checks, run before every build
 │   ├── build_server.sh     rebuild of the engine only (the normal case)
 │   ├── build_app.sh        full rebuild (keyboard helper included)
 │   ├── build_zip_macos.sh  package the signed .app into the release .zip
@@ -455,7 +457,7 @@ of the code). On the build Mac, after the `python3 -m venv` from
 
 ```bash
 cd src
-~/wing-env/bin/python3 smoke_test.py   # ~85 checks, ~45 s, no hardware
+~/wing-env/bin/python3 smoke_test.py   # ~86 checks, ~45 s, no hardware
 ./build_server.sh                      # rebuild of the ENGINE only — the normal case (95 %)
 ```
 

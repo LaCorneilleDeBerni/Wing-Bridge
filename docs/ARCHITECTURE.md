@@ -461,3 +461,44 @@ encore (le poll n'exige pas de jeton) mais ses écritures étaient refusées.
 
 ⚠️ **Seul « ⏻ Quitter » éteint l'app** (la veille de l'ordinateur ou une coupure
 réseau ne tuent rien non plus).
+
+### Icône « l'app tourne » : Dock (macOS), zone de notification (Windows) — `wing_icone.py`
+
+**Pourquoi.** Fermer l'onglet ne coupe plus rien (voir ci-dessus) : il faut un endroit où
+VOIR que l'app tourne encore, et d'où la rouvrir ou l'arrêter sans retrouver l'onglet.
+Décision de l'auteur (v1.1.1, publiée avec les autres correctifs : pas de mise à jour
+tous les deux jours).
+
+| | macOS | Windows |
+|---|---|---|
+| Forme | icône du **Dock**, avec son point blanc tant que le moteur tourne | icône de la **zone de notification** (`Shell_NotifyIconW`, ctypes, aucune dépendance) |
+| Fil | **fil principal** : la boucle `NSApplication` l'exige. `main()` déplace donc `server.serve_forever` sur un fil (`http_serveur`) et exécute `boucle_icone()` sur le principal | un fil à elle (`icone_zone_notif`) : fenêtre cachée + boucle de messages ; le serveur reste sur le principal |
+| Clic | clic sur l'icône (app déjà lancée) → `applicationShouldHandleReopen` rouvre/actualise la page | double-clic → rouvre la page |
+| Menu | clic droit : « Ouvrir Wing Bridge » + « Quitter » (⌘Q compris : `applicationShouldTerminate_` **annule** le terminate de macOS et lance `arret_propre`) | clic droit : « Ouvrir Wing Bridge » + « Quitter » |
+
+⚠️ **Le point du Dock n'existe que parce que le MOTEUR est une vraie application.** `launcher`
+rend la main aussitôt : il ne peut pas le porter. C'est `wing_server` lui-même qui passe en
+politique « Regular » (`setActivationPolicy_`), prend l'icône du bundle (`icon.icns`) et
+disparaît avec le process (donc le point s'éteint à « Quitter »). Une première forme, une
+icône de barre de menus, a été essayée puis remplacée à la demande de l'auteur.
+
+**« Quitter » = `arret_propre()`**, jamais un `terminate`/`exit` brut (la wing doit être
+rendue, l'assistant clavier arrêté). Contrôle `test_icone_app` : aucun `terminate_(`,
+`sys.exit(`, `os._exit(`, `os.kill(` dans `wing_icone.py`.
+
+🔒 **Fail-safe : l'icône ne bloque JAMAIS le démarrage.** `wing_icone.preparer()` renvoie
+`None` — et `main()` sert comme avant — si : la variable d'environnement
+**`WING_SANS_ICONE=1`** est posée (secours / diagnostic) ; le process tourne en **root**
+(repli administrateur macOS : pas de session graphique de l'utilisateur) ; la
+bibliothèque (pyobjc) est absente ; ou toute exception survient en préparant l'icône
+(journal `journal.icone.ko`). Un appel de `🔄` (`os.execv`) remplace le process : l'icône
+disparaît avec lui et la nouvelle instance en pose une neuve.
+
+⚠️ **Piège macOS** : la classe du délégué (`_Delegue`) est enregistrée auprès d'Objective-C
+au premier `_preparer_macos()` ; un second appel dans le même process lèverait une erreur
+(absorbée par le fail-safe). Le moteur ne l'appelle qu'une fois par process.
+
+**Non vérifié (à la date de ce paragraphe)** : tout le côté Windows (`Shell_NotifyIconW`,
+boucle de messages, icône tirée de l'exécutable) — écrit mais jamais exécuté sur une
+vraie machine ; la visibilité sous la flèche « ^ » (icônes masquées par défaut) ; le
+comportement de l'antivirus face à l'exécutable qui ajoute une icône.

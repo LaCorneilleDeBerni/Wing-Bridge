@@ -60,7 +60,7 @@ python3 -m venv ~/wing-env
 brew install libusb                       # macOS
 
 cd src
-~/wing-env/bin/python3 smoke_test.py      # ~85 checks, ~45 s, no hardware
+~/wing-env/bin/python3 smoke_test.py      # ~86 checks, ~45 s, no hardware
 ```
 
 | Script | When | Effect |

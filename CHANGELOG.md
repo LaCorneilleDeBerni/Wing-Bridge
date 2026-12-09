@@ -20,6 +20,10 @@ wing's keys reach grandMA3. **Not yet verified on a real machine**: the automati
 resend and the no-second-tab fix (both covered by the test suite only), and the cold start
 time measured *inside* the background manual read (its duration was not measured).
 
+### Added
+
+- **An icon shows that Wing Bridge is running, and lets you reopen or quit it.** On macOS the app now has its icon in the Dock, with the white dot under it while it runs; a click brings the page back, and right-click → **Quit** stops it cleanly (the wing is handed back first). On Windows the same role is played by an icon in the notification area (double-click opens the page, right-click → *Open Wing Bridge* / *Quit*). It goes with the change below: since closing the tab no longer stops the app, you need somewhere to see that it is still running. If the icon cannot be shown for any reason, the app starts without it as before (`WING_SANS_ICONE=1` turns it off). **Verified on a Mac (macOS 27, Safari)**: icon and dot, click, right-click menu, Quit removes the dot. **Not yet verified on a real Windows machine** — the code is written but has only been checked by reading and by the test suite; the notification-area icon may sit under the “^” arrow until it is dragged out.
+
 ### Changed
 
 - **Closing the browser tab no longer stops Wing Bridge; only ⏻ Quit does.** The signal the page sent when closing could not be relied on: Safari drops it (measured on macOS 27; known WebKit bugs), so on Safari the app almost never stopped, while on other browsers a reload or a slowed background tab could stop it in the middle of a show. One behaviour on every browser is safer. The Bridge tab says so, and the browser's generic "leave this page?" box is gone. Relaunching the app or typing the address again brings the page back.
