@@ -486,6 +486,8 @@ icône de barre de menus, a été essayée puis remplacée à la demande de l'au
 rendue, l'assistant clavier arrêté). Contrôle `test_icone_app` : aucun `terminate_(`,
 `sys.exit(`, `os._exit(`, `os.kill(` dans `wing_icone.py`.
 
+**Windows : fenêtre dédiée.** `_ouvrir_url` essaie d'abord `wing_icone.ouvrir_fenetre_dediee()` : le navigateur par défaut en mode application (Chromium) ou en nouvelle fenêtre (Firefox), pour que le bouton de la barre des tâches retrouve toujours la fenêtre par son titre ; sinon `webbrowser.open` comme avant (détails : `docs/WINDOWS.md`). Fermer cette fenêtre n'arrête pas l'app, comme un onglet.
+
 🔒 **Fail-safe : l'icône ne bloque JAMAIS le démarrage.** `wing_icone.preparer()` renvoie
 `None` — et `main()` sert comme avant — si : la variable d'environnement
 **`WING_SANS_ICONE=1`** est posée (secours / diagnostic) ; le process tourne en **root**

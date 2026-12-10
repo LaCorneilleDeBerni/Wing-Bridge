@@ -1227,6 +1227,13 @@ def _ouvrir_url(url: str) -> bool:
         if sys.platform == "darwin" and os.geteuid() == 0:
             open_in_user_session(url)
             return True
+        if sys.platform.startswith("win"):
+            # Fenêtre d'application sans onglets (navigateur Chromium) ; sinon
+            # l'onglet habituel (Firefox, aucun Chromium, erreur).
+            import wing_icone
+            if wing_icone.ouvrir_fenetre_dediee(url, log=log):
+                return True
+            log("journal.fenetre.repli")
         return bool(webbrowser.open(url))
     except Exception:
         return False

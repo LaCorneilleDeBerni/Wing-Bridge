@@ -1263,6 +1263,8 @@
   "ui.icone.ouvrir": "Ouvrir Wing Bridge",
   "ui.icone.quitter": "Quitter",
   "journal.icone.ok": "🖥️ Icône de l'app affichée (icône du Dock / barre des tâches)",
+  "journal.fenetre.dediee": "🪟 Fenêtre dédiée ouverte ({nav})",
+  "journal.fenetre.repli": "🪟 Aucun navigateur Chromium trouvé : la page s'ouvre dans un onglet",
   "journal.icone.ko": "⚠️ Icône de l'app indisponible ({err}) — l'app tourne quand même",
   "journal.moteur.arret_icone": "Arrêt demandé depuis l'icône de l'app (Dock / barre des tâches)",
   "ui.bridge.arrete.titre": "Wing Bridge est arrêté",

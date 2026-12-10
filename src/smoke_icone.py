@@ -337,6 +337,9 @@ def test_icone_app(ui):
     # (l) macOS : App Nap désactivé AVANT app.run() (sans quoi la boucle USB tombe à ~7,7 Hz)
     _controle_app_nap(HERE)
 
+    # (n) Windows : fenêtre dédiée (navigateur Chromium en mode application)
+    _controle_fenetre_dediee(HERE, ui)
+
 
 _SCRIPT_VOILE = r'''
 const fs = require("fs");
@@ -733,3 +736,175 @@ def _controle_pastille_bridge_sans_wing(HERE_):
     else:
         ok("pastille Bridge : wing débranchée → orange « en attente de la wing » sans cadence ; "
            "wing branchée saine/lente, thread mort et repos inchangés (exécuté dans node)")
+
+
+_PF = r"C:\Program Files"
+_PF86 = r"C:\Program Files (x86)"
+_LAD = r"C:\Users\u\AppData\Local"
+_FF = _PF + r"\Mozilla Firefox\firefox.exe"
+_IE = _PF + r"\Internet Explorer\iexplore.exe"
+_EDGE = _PF86 + r"\Microsoft\Edge\Application\msedge.exe"
+_CHROME = _PF + r"\Google\Chrome\Application\chrome.exe"
+_OPERA = _LAD + r"\Programs\Opera\opera.exe"
+_CLE_UC = (r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations"
+           r"\http\UserChoice")
+
+
+def _jouer_fenetre(wing_icone, prog_id, commandes, presents, plat="win32", popen_leve=False):
+    """Exécute `ouvrir_fenetre_dediee` avec un faux registre / faux disque / faux Popen.
+    Renvoie (résultat, appels Popen [(args, kwargs)], traces journal, lectures registre)."""
+    appels, traces, lectures = [], [], []
+
+    def lire(racine, chemin, valeur=""):
+        lectures.append((racine, chemin))
+        if racine == "HKCU" and chemin == _CLE_UC and valeur == "ProgId":
+            return prog_id
+        if racine == "HKCR" and chemin.endswith(r"\shell\open\command"):
+            return commandes.get(chemin[:-len(r"\shell\open\command")])
+        return None
+
+    def popen(args, **kw):
+        if popen_leve:
+            raise OSError("boom")
+        appels.append((args, kw))
+
+    sauv = (wing_icone._lire_registre, wing_icone._existe, wing_icone.subprocess.Popen,
+            sys.platform, {k: os.environ.get(k) for k in
+                           ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData")})
+    try:
+        wing_icone._lire_registre = lire
+        wing_icone._existe = lambda c: c in presents
+        wing_icone.subprocess.Popen = popen
+        sys.platform = plat
+        os.environ["ProgramFiles"], os.environ["ProgramFiles(x86)"] = _PF, _PF86
+        os.environ["LocalAppData"] = _LAD
+        r = wing_icone.ouvrir_fenetre_dediee("http://127.0.0.1:8765",
+                                             log=lambda c, **k: traces.append((c, k)))
+    finally:
+        (wing_icone._lire_registre, wing_icone._existe, wing_icone.subprocess.Popen,
+         sys.platform, env0) = sauv
+        for k, v in env0.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return r, appels, traces, lectures
+
+
+def _controle_fenetre_dediee(HERE_, ui):
+    """Windows : la page s'ouvre dans une fenêtre sans onglets, quel que soit le
+    navigateur ; repli sur l'onglet sinon. Tout est simulé (aucun vrai registre)."""
+    import wing_icone
+    pb = []
+    opera_cmd = '"' + _OPERA + '" -- "%1"'
+    ie_cmd = r'"C:\Program Files\Internet Explorer\iexplore.exe" %1'
+    ff_cmd = r'"C:\Program Files\Mozilla Firefox\firefox.exe" -osint -url "%1"'
+
+    def cas(nom, attendu_exe, **kw):
+        r, ap, tr, _ = _jouer_fenetre(wing_icone, **kw)
+        if attendu_exe is None:
+            if r is not False or ap:
+                pb.append(f"{nom} : attendu repli (False, rien lancé), obtenu {r} {ap}")
+        elif r is not True or not ap or ap[0][0][0] != attendu_exe:
+            pb.append(f"{nom} : attendu {attendu_exe}, obtenu {r} {[a[0] for a in ap]}")
+        return r, ap, tr
+
+    # (1) défaut = Opera installé par utilisateur (OperaStable, commande « -- "%1" »)
+    r, ap, tr = cas("défaut OperaStable", _OPERA, prog_id="OperaStable",
+                    commandes={"OperaStable": opera_cmd}, presents={_OPERA, _EDGE})
+    # arguments exacts
+    if ap:
+        args, kw = ap[0]
+        if args != [_OPERA, "--app=http://127.0.0.1:8765", "--no-first-run"]:
+            pb.append(f"arguments inattendus : {args}")
+        if kw.get("shell"):
+            pb.append("shell=True : interdit")
+        if any("user-data-dir" in a for a in args):
+            pb.append("--user-data-dir : l'app ne doit pas imposer un profil dédié")
+        if not kw.get("creationflags", 0) & 0x08000000:
+            pb.append("pas de CREATE_NO_WINDOW (console qui clignote)")
+    if tr != [("journal.fenetre.dediee", {"nav": "opera"})]:
+        pb.append(f"journal : {tr}")
+    # (2) défaut = Firefox, Edge présent : on lance FIREFOX (jamais Edge) en nouvelle fenêtre
+    r, ap, tr = cas("Firefox par défaut", _FF, prog_id="FirefoxURL-1",
+                    commandes={"FirefoxURL-1": ff_cmd}, presents={_EDGE, _FF})
+    if ap and ap[0][0] != [_FF, "-new-window", "http://127.0.0.1:8765"]:
+        pb.append(f"Firefox : arguments inattendus {ap[0][0]}")
+    # (3) défaut = Internet Explorer (enregistré mais non-Chromium) : repli, PAS Edge
+    cas("iexplore ignoré", None, prog_id="IE.HTTP", commandes={"IE.HTTP": ie_cmd},
+        presents={_EDGE, _IE})
+    # (4) défaut = Edge / Chrome : celui-là
+    cas("défaut Edge", _EDGE, prog_id="MSEdgeHTM", commandes={"MSEdgeHTM": '"' + _EDGE + '" --single-argument %1'},
+        presents={_EDGE, _CHROME})
+    cas("défaut Chrome (Edge présent)", _CHROME, prog_id="ChromeHTML",
+        commandes={"ChromeHTML": '"' + _CHROME + '" -- "%1"'}, presents={_EDGE, _CHROME})
+    # (5) défaut inconnu, illisible ou exécutable disparu : repli onglet, jamais un autre navigateur
+    cas("défaut inconnu", None, prog_id="Autre", commandes={"Autre": r'"C:\x\autre.exe" %1'},
+        presents={_EDGE, _CHROME, r"C:\x\autre.exe"})
+    cas("défaut illisible", None, prog_id=None, commandes={}, presents={_EDGE, _CHROME})
+    cas("défaut disparu", None, prog_id="OperaStable", commandes={"OperaStable": opera_cmd},
+        presents={_EDGE, _CHROME})
+    # (6) Popen qui lève : jamais d'exception, False
+    try:
+        r, ap, tr, _ = _jouer_fenetre(wing_icone, prog_id="OperaStable",
+                                      commandes={"OperaStable": opera_cmd},
+                                      presents={_OPERA}, popen_leve=True)
+        if r is not False or tr:
+            pb.append(f"Popen qui lève : attendu False sans journal, obtenu {r} {tr}")
+    except Exception as e:
+        pb.append(f"Popen qui lève : l'exception remonte ({e!r})")
+    # (7) hors Windows : False, ni registre ni lancement
+    r, ap, tr, lec = _jouer_fenetre(wing_icone, prog_id="OperaStable",
+                                    commandes={"OperaStable": opera_cmd},
+                                    presents={_OPERA}, plat="darwin")
+    if r is not False or ap or lec:
+        pb.append(f"hors Windows : doit être sans effet, obtenu {r} {ap} {lec}")
+
+    # (8) _ouvrir_url : fenêtre dédiée d'abord, sinon webbrowser.open ; Mac inchangé
+    res = {}
+    sauv = (sys.platform, wing_icone.ouvrir_fenetre_dediee, ui.webbrowser.open, ui.log)
+    try:
+        for nom, plat, dediee in (("win_ok", "win32", True), ("win_repli", "win32", False),
+                                  ("mac", "darwin", True)):
+            ouvertes, traces, dediees = [], [], []
+            sys.platform = plat
+            wing_icone.ouvrir_fenetre_dediee = \
+                lambda u, log=None, d=dediee, l=dediees: l.append(u) or d
+            ui.webbrowser.open = lambda u, o=ouvertes: o.append(u) or True
+            ui.log = lambda c, **k: traces.append(c)
+            if plat == "darwin":
+                os_geteuid = getattr(os, "geteuid", None)
+                os.geteuid = lambda: 501
+            try:
+                r = ui._ouvrir_url("http://x")
+            finally:
+                if plat == "darwin":
+                    if os_geteuid is not None:
+                        os.geteuid = os_geteuid
+                    else:
+                        del os.geteuid
+            res[nom] = (r, len(dediees), len(ouvertes), traces)
+    finally:
+        sys.platform, wing_icone.ouvrir_fenetre_dediee, ui.webbrowser.open, ui.log = sauv
+    attendu = {"win_ok": (True, 1, 0, []),
+               "win_repli": (True, 1, 1, ["journal.fenetre.repli"]),
+               "mac": (True, 0, 1, [])}
+    if res != attendu:
+        pb.append(f"_ouvrir_url : {res} (attendu {attendu})")
+
+    # (9) clés de langue
+    for lg in ("fr", "en"):
+        cat = json.loads((HERE_ / "locales" / f"{lg}.json").read_text(encoding="utf-8"))
+        for cle in ("journal.fenetre.dediee", "journal.fenetre.repli"):
+            if cle not in cat:
+                pb.append(f"clé {cle} absente de {lg}.json")
+        if "{nav}" not in cat.get("journal.fenetre.dediee", ""):
+            pb.append(f"{lg}.json : journal.fenetre.dediee sans {{nav}}")
+    if pb:
+        echec("fenêtre dédiée Windows : comportement incorrect", " ; ".join(pb))
+    else:
+        ok("Windows : fenêtre dédiée — toujours le navigateur par défaut (Chromium "
+           "--app, Opera par utilisateur compris ; Firefox -new-window) ; Internet Explorer, inconnu ou illisible "
+           "→ repli, jamais un autre navigateur ; arguments "
+           "exacts, sans shell ni profil ; Popen qui lève → repli ; sans effet hors Windows ; "
+           "_ouvrir_url retombe sur l'onglet (simulé, rien n'a tourné sur un vrai Windows)")

@@ -28,6 +28,7 @@ d'environnement `WING_SANS_ICONE=1` : désactive l'icône (secours / diagnostic)
 """
 
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -339,5 +340,115 @@ def activer_fenetre_page(fragment_titre="Wing \u2192 grandMA3") -> bool:
         if u32.IsIconic(hwnd):
             u32.ShowWindow(hwnd, 9)            # SW_RESTORE
         return bool(u32.SetForegroundWindow(hwnd))
+    except Exception:
+        return False
+
+
+# ─── Fenêtre dédiée (Windows) ────────────────────────────────────────────────
+# Toujours le navigateur PAR DÉFAUT de l'utilisateur. S'il est Chromium, `--app=<url>`
+# ouvre une fenêtre propre sans onglets, titrée par la page — `activer_fenetre_page()` la retrouve toujours (un
+# onglet d'arrière-plan, lui, est invisible : le titre d'une fenêtre est celui de
+# l'onglet AFFICHÉ). Aucun profil dédié (`--user-data-dir`) : on garde celui de
+# l'utilisateur. `--no-first-run` : pas d'écran d'accueil au tout premier lancement.
+# Firefox n'a pas de mode application : `-new-window` (fenêtre à part, un seul onglet).
+_CHROMIUM = ("msedge", "chrome", "opera", "brave", "vivaldi", "chromium")
+_CREATE_NO_WINDOW = 0x08000000
+_CREATE_NEW_PROCESS_GROUP = 0x00000200
+
+
+def _lire_registre(racine, chemin, valeur=""):   # pragma: no cover — Windows seulement
+    """Valeur de registre (chaîne) ou None. Ne lève jamais."""
+    try:
+        import winreg
+        h = {"HKCU": winreg.HKEY_CURRENT_USER, "HKLM": winreg.HKEY_LOCAL_MACHINE,
+             "HKCR": winreg.HKEY_CLASSES_ROOT}[racine]
+        with winreg.OpenKey(h, chemin) as cle:
+            v, _t = winreg.QueryValueEx(cle, valeur)
+        return v if isinstance(v, str) and v else None
+    except Exception:
+        return None
+
+
+def _existe(chemin) -> bool:
+    try:
+        return os.path.isfile(chemin)
+    except Exception:
+        return False
+
+
+def _nom_chromium(exe):
+    """Nom court du navigateur Chromium (« msedge », « chrome »…) ou None."""
+    base = os.path.basename(str(exe).replace("\\", "/")).lower()
+    if base.endswith(".exe"):
+        base = base[:-4]
+    if base in _CHROMIUM:
+        return base
+    # Opera lance parfois via « launcher.exe » dans son propre dossier
+    if base == "launcher" and "opera" in str(exe).lower():
+        return "opera"
+    return None
+
+
+def _exe_de_commande(cmd):
+    """Exécutable d'une ligne de commande de registre (`"C:\\x\\a.exe" -- "%1"`)."""
+    cmd = (cmd or "").strip()
+    if not cmd:
+        return None
+    if cmd[0] == '"':
+        fin = cmd.find('"', 1)
+        return cmd[1:fin] if fin > 1 else None
+    bas = cmd.lower()
+    i = bas.find(".exe")
+    return cmd[:i + 4] if i >= 0 else cmd.split(" ")[0]
+
+
+def _navigateur_par_defaut():
+    """(nom, chemin) du navigateur PAR DÉFAUT de l'utilisateur s'il sait ouvrir une
+    fenêtre à part, ou None. Toujours le navigateur par défaut, jamais un autre :
+    Chromium (Edge, Chrome, Opera, Brave, Vivaldi) → mode application ; Firefox →
+    nouvelle fenêtre. Tout le reste (Internet Explorer enregistré mais non-Chromium,
+    navigateur inconnu, registre illisible, exécutable disparu) : None → l'appelant
+    ouvre l'onglet par défaut comme avant.
+    """
+    prog_id = _lire_registre(
+        "HKCU", r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations"
+                r"\http\UserChoice", "ProgId")
+    if not prog_id:
+        return None
+    exe = _exe_de_commande(_lire_registre("HKCR", prog_id + r"\shell\open\command"))
+    if not exe or not _existe(exe):
+        return None
+    nom = _nom_chromium(exe)
+    if nom:
+        return nom, exe
+    if os.path.basename(exe.replace("\\", "/")).lower() == "firefox.exe":
+        return "firefox", exe
+    return None
+
+
+def ouvrir_fenetre_dediee(url, log=None) -> bool:
+    """Windows : ouvre `url` dans une fenêtre à part du navigateur PAR DÉFAUT
+    (Chromium : mode `--app`, sans onglets ; Firefox : `-new-window`). True si
+    lancée ; False sinon (autre plateforme, autre navigateur, erreur) — l'appelant
+    ouvre alors l'onglet par défaut comme avant.
+    Ne lève jamais.
+    """
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        trouve = _navigateur_par_defaut()
+        if not trouve:
+            return False
+        nom, exe = trouve
+        # Firefox n'a pas de mode application : une fenêtre à part, un seul onglet
+        args = ([exe, "-new-window", url] if nom == "firefox"
+                else [exe, f"--app={url}", "--no-first-run"])
+        subprocess.Popen(args,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True,
+                         creationflags=_CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP)
+        if log:
+            log("journal.fenetre.dediee", nav=nom)
+        return True
     except Exception:
         return False
