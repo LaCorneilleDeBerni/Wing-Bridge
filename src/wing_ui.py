@@ -1232,11 +1232,33 @@ def _ouvrir_url(url: str) -> bool:
             # l'onglet habituel (Firefox, aucun Chromium, erreur).
             import wing_icone
             if wing_icone.ouvrir_fenetre_dediee(url, log=log):
+                # Le succès ne se déclare PAS au lancement : un navigateur peut
+                # avoir « réussi » sans charger la page (Opera + `--app`). Filet :
+                # si aucune page n'a battu le cœur au bout de quelques secondes,
+                # on ouvre l'onglet ordinaire.
+                t = threading.Timer(DELAI_VERIF_FENETRE_S, _verifier_fenetre, args=(url,))
+                t.daemon = True
+                t.start()
                 return True
             log("journal.fenetre.repli")
         return bool(webbrowser.open(url))
     except Exception:
         return False
+
+
+DELAI_VERIF_FENETRE_S = 10.0   # > UI_PING_FRAIS_S : le temps qu'une page batte le cœur
+
+
+def _verifier_fenetre(url: str) -> None:
+    """Filet de la fenêtre dédiée : aucune page connectée → onglet ordinaire.
+    Ne lève jamais (appelée par un Timer)."""
+    try:
+        if _ui_active():
+            return
+        log("journal.fenetre.repli")
+        webbrowser.open(url)
+    except Exception:
+        pass
 
 
 _VERROU_INSTANCE = None        # poignée gardée vivante pendant toute la vie du process

@@ -351,6 +351,7 @@ def activer_fenetre_page(fragment_titre="Wing \u2192 grandMA3") -> bool:
 # l'onglet AFFICHÉ). Aucun profil dédié (`--user-data-dir`) : on garde celui de
 # l'utilisateur. `--no-first-run` : pas d'écran d'accueil au tout premier lancement.
 # Firefox n'a pas de mode application : `-new-window` (fenêtre à part, un seul onglet).
+# Opera non plus (il ignore `--app` s'il tourne déjà) : `--new-window`.
 _CHROMIUM = ("msedge", "chrome", "opera", "brave", "vivaldi", "chromium")
 _CREATE_NO_WINDOW = 0x08000000
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -441,7 +442,10 @@ def ouvrir_fenetre_dediee(url, log=None) -> bool:
             return False
         nom, exe = trouve
         # Firefox n'a pas de mode application : une fenêtre à part, un seul onglet
+        # Opera IGNORE `--app` quand il tourne déjà (constaté sur l'Asus : fenêtre
+        # vide « Accès rapide », aucune page) : `--new-window` comme Firefox.
         args = ([exe, "-new-window", url] if nom == "firefox"
+                else [exe, "--new-window", url] if nom == "opera"
                 else [exe, f"--app={url}", "--no-first-run"])
         subprocess.Popen(args,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

@@ -815,8 +815,11 @@ def _controle_fenetre_dediee(HERE_, ui):
     # arguments exacts
     if ap:
         args, kw = ap[0]
-        if args != [_OPERA, "--app=http://127.0.0.1:8765", "--no-first-run"]:
-            pb.append(f"arguments inattendus : {args}")
+        # Opera IGNORE --app quand il tourne déjà (Asus) : --new-window, JAMAIS --app
+        if args != [_OPERA, "--new-window", "http://127.0.0.1:8765"]:
+            pb.append(f"Opera : arguments inattendus {args}")
+        if any(x.startswith("--app") for x in args):
+            pb.append("Opera ne doit JAMAIS recevoir --app (page jamais chargée)")
         if kw.get("shell"):
             pb.append("shell=True : interdit")
         if any("user-data-dir" in a for a in args):
@@ -834,10 +837,14 @@ def _controle_fenetre_dediee(HERE_, ui):
     cas("iexplore ignoré", None, prog_id="IE.HTTP", commandes={"IE.HTTP": ie_cmd},
         presents={_EDGE, _IE})
     # (4) défaut = Edge / Chrome : celui-là
-    cas("défaut Edge", _EDGE, prog_id="MSEdgeHTM", commandes={"MSEdgeHTM": '"' + _EDGE + '" --single-argument %1'},
+    _r, _ap, _tr = cas("défaut Edge", _EDGE, prog_id="MSEdgeHTM", commandes={"MSEdgeHTM": '"' + _EDGE + '" --single-argument %1'},
         presents={_EDGE, _CHROME})
-    cas("défaut Chrome (Edge présent)", _CHROME, prog_id="ChromeHTML",
+    if _ap and _ap[0][0] != [_EDGE, "--app=http://127.0.0.1:8765", "--no-first-run"]:
+        pb.append(f"Edge : attendu --app, obtenu {_ap[0][0]}")
+    _r, _ap, _tr = cas("défaut Chrome (Edge présent)", _CHROME, prog_id="ChromeHTML",
         commandes={"ChromeHTML": '"' + _CHROME + '" -- "%1"'}, presents={_EDGE, _CHROME})
+    if _ap and _ap[0][0][1] != "--app=http://127.0.0.1:8765":
+        pb.append(f"Chrome : attendu --app, obtenu {_ap[0][0]}")
     # (5) défaut inconnu, illisible ou exécutable disparu : repli onglet, jamais un autre navigateur
     cas("défaut inconnu", None, prog_id="Autre", commandes={"Autre": r'"C:\x\autre.exe" %1'},
         presents={_EDGE, _CHROME, r"C:\x\autre.exe"})
@@ -862,7 +869,15 @@ def _controle_fenetre_dediee(HERE_, ui):
 
     # (8) _ouvrir_url : fenêtre dédiée d'abord, sinon webbrowser.open ; Mac inchangé
     res = {}
-    sauv = (sys.platform, wing_icone.ouvrir_fenetre_dediee, ui.webbrowser.open, ui.log)
+    class _TimerFaux:
+        armes = []
+        def __init__(self, delai, fn, args=()):
+            self.delai, self.fn, self.args, self.daemon = delai, fn, args, False
+        def start(self):
+            _TimerFaux.armes.append((self.delai, self.fn, self.args, self.daemon))
+    sauv = (sys.platform, wing_icone.ouvrir_fenetre_dediee, ui.webbrowser.open, ui.log,
+            ui.threading.Timer)
+    ui.threading.Timer = _TimerFaux
     try:
         for nom, plat, dediee in (("win_ok", "win32", True), ("win_repli", "win32", False),
                                   ("mac", "darwin", True)):
@@ -885,7 +900,40 @@ def _controle_fenetre_dediee(HERE_, ui):
                         del os.geteuid
             res[nom] = (r, len(dediees), len(ouvertes), traces)
     finally:
-        sys.platform, wing_icone.ouvrir_fenetre_dediee, ui.webbrowser.open, ui.log = sauv
+        (sys.platform, wing_icone.ouvrir_fenetre_dediee, ui.webbrowser.open, ui.log,
+         ui.threading.Timer) = sauv
+    # le filet est armé UNE fois (fenêtre dédiée lancée), jamais sur repli ni sur Mac
+    if len(_TimerFaux.armes) != 1 or _TimerFaux.armes[0][1] is not ui._verifier_fenetre \
+            or _TimerFaux.armes[0][3] is not True \
+            or _TimerFaux.armes[0][0] != ui.DELAI_VERIF_FENETRE_S:
+        pb.append(f"filet non armé comme prévu (Timer daemon, _verifier_fenetre) : "
+                  f"{[(a[0], a[1].__name__, a[3]) for a in _TimerFaux.armes]}")
+    if ui.DELAI_VERIF_FENETRE_S <= ui.UI_PING_FRAIS_S:
+        pb.append("délai du filet <= fraîcheur du battement : repli prématuré")
+    # _verifier_fenetre : sans battement → onglet + journal ; avec → rien ; jamais d'exception
+    sv = (ui.webbrowser.open, ui.log, ui._ui_active)
+    try:
+        for nom, actif, leve in (("sans_battement", False, False), ("avec_battement", True, False),
+                                 ("open_leve", False, True)):
+            ouv, tr = [], []
+            def _open(u, o=ouv, l=leve):
+                o.append(u)
+                if l:
+                    raise RuntimeError("boom")
+                return True
+            ui.webbrowser.open = _open
+            ui.log = lambda c, t=tr, **k: t.append(c)
+            ui._ui_active = lambda a=actif: a
+            try:
+                ui._verifier_fenetre("http://x")
+            except Exception as e:
+                pb.append(f"_verifier_fenetre ({nom}) lève : {e!r}")
+            if nom == "sans_battement" and (ouv != ["http://x"] or tr != ["journal.fenetre.repli"]):
+                pb.append(f"sans battement : attendu onglet + log repli, obtenu {ouv} {tr}")
+            if nom == "avec_battement" and (ouv or tr):
+                pb.append(f"avec battement : ne doit rien faire, obtenu {ouv} {tr}")
+    finally:
+        ui.webbrowser.open, ui.log, ui._ui_active = sv
     attendu = {"win_ok": (True, 1, 0, []),
                "win_repli": (True, 1, 1, ["journal.fenetre.repli"]),
                "mac": (True, 0, 1, [])}
@@ -907,4 +955,5 @@ def _controle_fenetre_dediee(HERE_, ui):
            "--app, Opera par utilisateur compris ; Firefox -new-window) ; Internet Explorer, inconnu ou illisible "
            "→ repli, jamais un autre navigateur ; arguments "
            "exacts, sans shell ni profil ; Popen qui lève → repli ; sans effet hors Windows ; "
+           "filet : sans page connectée au bout de 10 s → onglet ordinaire ; Opera en --new-window (il ignore --app) ; "
            "_ouvrir_url retombe sur l'onglet (simulé, rien n'a tourné sur un vrai Windows)")
