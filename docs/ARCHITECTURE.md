@@ -526,6 +526,22 @@ textes `ui.bridge.arrete.*`), retiré au premier sondage réussi ; au redémarra
 changement d'`instance` recharge la page toute seule. Une page ne peut pas fermer son propre
 onglet (le navigateur le refuse) : le voile le dit. Contrôle exécuté dans node (DOM factice).
 
+🪧 **Un SEUL message d'arrêt, qui reste (build #289).** `quitApp()` ne réécrit plus la page
+(la clé `ui.bridge.arrete_page` est supprimée) : après `/api/quit` il pose `arretDemande` puis le
+voile. Tant que `arretDemande` est vrai, un sondage réussi ne retire PAS le voile — le moteur
+répond encore une fraction de seconde avant de s'arrêter (constaté : le voile disparaissait puis
+revenait). `hardReset()` pose `redemarrageEnCours` : la page « redémarrage » a son propre
+message, le voile ne s'y superpose jamais. Contrôles exécutés dans node (3 scénarios : coupure
+venue d'ailleurs, ⏻ Quitter, 🔄), tous vus rouges par réinjection.
+
+⏱ **Démarrage : pas de 2ᵉ onglet.** `_ouvrir_navigateur` (`wing_ui.main`) est différé de **3 s**
+et ne s'exécute pas si `_ui_active()` : un onglet resté ouvert après un « Quitter » se reconnecte
+tout seul au redémarrage (voile → rechargement par changement d'`instance`), l'ouvrir en plus
+donnait deux onglets (constaté sur l'Asus). Contrôle : lecture de source ordonnée + exécution de
+la vraie fonction avec `_ui_active` / `_ouvrir_url` factices. Coût : ~3 s avant l'ouverture à
+froid. Limite connue : un onglet en arrière-plan sonde plus lentement et peut ne pas être revenu
+au bout de 3 s (un 2ᵉ onglet s'ouvre alors).
+
 **Non vérifié (à la date de ce paragraphe)** : tout le côté Windows (fenêtre réduite, bouton et
 trait dans la barre, clic = page sans restaurer, « Fermer la fenêtre » = arrêt propre,
 icône tirée de l'exécutable, `SetCurrentProcessExplicitAppUserModelID`) — écrit mais

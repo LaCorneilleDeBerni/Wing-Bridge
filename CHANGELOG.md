@@ -9,20 +9,27 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [1.1.1] — 2026-12-09
 
-Build **#277** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
-and launched it several times (see below). Verified on 2026-12-09 on a real Windows 11 PC
-(data of the user, files extracted by Explorer from a marked download, Windows restarted
-beforehand): the page opens in 1 to 2 seconds instead of 12 to 28; three launches within
-68 ms leave a single copy listening, the other two show a message and stop; a second
-launch with a tab open does nothing, with the tab closed it reopens the browser; the
-engine restart brings the app back in 3 seconds; the keyboard helper is accepted and the
-wing's keys reach grandMA3. **Not yet verified on a real machine**: the automatic shortcut
-resend and the no-second-tab fix (both covered by the test suite only), and the cold start
-time measured *inside* the background manual read (its duration was not measured).
+Build **#289** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
+and launched it several times, plus the way the app now shows that it runs (see below).
+**Verified on real machines.** Windows 11 PC (data of the user, files extracted from a
+marked download): the page opens in 1 to 2 seconds instead of 12 to 28; three launches
+within a few milliseconds leave a single copy listening; a second launch with a tab open
+does nothing, with the tab closed it reopens the browser; closing the tab and reloading
+never asks "leave the page?" and never stops the app; 🔄 brings the bridge back by itself;
+the taskbar button appears with its underline, a click brings the browser window forward
+without one more tab, "Close window" stops the app cleanly (and is logged), and the open
+tab then shows the "stopped" notice; relaunching with the old tab open adds no second
+tab; the automatic shortcut resend was proved by forcing a wrong shortcut in grandMA3
+(corrected about 2 seconds later). Mac (Safari, macOS 27): Dock icon with its dot, click
+and Cmd+Tab bring the page back, Quit from the Dock or from the page shows the "stopped"
+notice and keeps it, relaunching reloads the old tab. **Not verified**: 🔄 on a Mac with
+the wing plugged in, the page's behaviour after a tab has been hidden for more than about
+five minutes (browsers slow background pages down, so a second tab is then possible after a
+relaunch), and the Windows button with a browser other than Opera.
 
 ### Added
 
-- **An icon shows that Wing Bridge is running, and lets you reopen or quit it.** On macOS the app now has its icon in the Dock, with the white dot under it while it runs; a click brings the page back, and right-click → **Quit** stops it cleanly (the wing is handed back first). On Windows the same role is played by a **button in the taskbar** with the usual underline while the app runs and nothing once it is stopped (no icon hidden under the “^” arrow): clicking it opens the page, and right-click on the button → *Close window* stops the app cleanly. It goes with the change below: since closing the tab no longer stops the app, you need somewhere to see that it is still running. If the icon cannot be shown for any reason, the app starts without it as before (`WING_SANS_ICONE=1` turns it off). **Verified on a Mac (macOS 27, Safari)**: icon and dot, click, right-click menu, Quit removes the dot. **Not yet verified on a real Windows machine** — the code is written but has only been checked by reading and by the test suite; the Windows taskbar button is the second design (the first, a notification-area icon, was dropped at the author's request).
+- **An icon shows that Wing Bridge is running, and lets you reopen or quit it.** On macOS the app now has its icon in the Dock, with the white dot under it while it runs; a click brings the page back, and right-click → **Quit** stops it cleanly (the wing is handed back first). On Windows the same role is played by a **button in the taskbar** with the usual underline while the app runs and nothing once it is stopped (no icon hidden under the “^” arrow): clicking it opens the page, and right-click on the button → *Close window* stops the app cleanly. It goes with the change below: since closing the tab no longer stops the app, you need somewhere to see that it is still running. If the icon cannot be shown for any reason, the app starts without it as before (`WING_SANS_ICONE=1` turns it off). **Verified on a Mac (macOS 27, Safari)**: icon and dot, click, right-click menu, Quit removes the dot. **Verified on a real Windows 11 PC (Opera)**: the button with its underline, nothing under the "^" arrow, click, "Close window" = clean stop. The Windows taskbar button is the second design (the first, a notification-area icon, was dropped at the author's request).
 - **Cmd+Tab brings the page back on macOS.** The app has no window of its own, so switching to it did nothing; it now reopens the page (not within the first seconds after launch, and never twice in a row).
 - **The page says when Wing Bridge has stopped.** After ⏻ Quit (or a crash) the open tab looked as if nothing had happened until you reloaded it; it now shows a full-page "Wing Bridge has stopped" notice after a few failed checks, and reloads by itself when the app is started again.
 
@@ -32,11 +39,13 @@ time measured *inside* the background manual read (its duration was not measured
 
 ### Fixed
 
-- **Windows: clicking the taskbar button brings the browser window forward instead of opening one more tab each time** when the page is already open. **Not yet verified on a real machine** (the click opened a new tab on every press in the first Windows test).
+- **Windows: clicking the taskbar button brings the browser window forward instead of opening one more tab each time** when the page is already open.
 - **Quitting from the app icon is written to the log** (it left no line before).
+- **One single "stopped" message, and it stays.** Quitting from the page used to replace it with its own text while the new "Wing Bridge has stopped" veil piled up on top, and the veil could vanish for a second and come back (the engine still answers a moment after the quit is confirmed). Now ⏻ Quit shows the veil at once, as the only message, and a successful poll no longer removes it; 🔄 (engine restart) never shows it. Verified on macOS (quit from the Dock: veil; relaunch: the open tab reloads by itself).
+- **No second browser tab when the app is relaunched with the old tab still open.** The startup now waits 3 s before opening the browser and skips it if the old tab has reconnected meanwhile (log line "An already-open tab reconnected: no second tab is opened").
 - **A page left open from before an engine restart reloads itself.** Its token was out of date, so its clicks were refused while it still looked alive.
 - **"Restart the engine" (🔄) brings the bridge back.** The confirmation text promised that everything would resume, but the bridge stayed stopped. If it was running, the new engine starts it again as soon as the wing is connected.
-- **The shortcuts are sent to grandMA3 again by themselves when it no longer holds them.** grandMA3 does not keep the shortcuts the app sets between two sessions: at every launch it gets its default ones back (seen on Windows: the wing's *Go-* key did nothing after restarting grandMA3 until you clicked the amber dot). While the bridge is running and the plugin answers, the app now notices and sends them again (at most 3 times in 10 minutes, never when a shortcut collides). *Settings → Launch* has a switch for it (on by default).
+- **The shortcuts are sent to grandMA3 again by themselves when it no longer holds them.** grandMA3 does not always keep the shortcuts the app sets between two sessions (seen on Windows after restarting Windows with grandMA3 open; two clean grandMA3 restarts kept them: the wing's *Go-* key did nothing after restarting grandMA3 until you clicked the amber dot). While the bridge is running and the plugin answers, the app now notices and sends them again (at most 3 times in 10 minutes, never when a shortcut collides). *Settings → Launch* has a switch for it (on by default).
 - **No second browser tab after an engine restart.** The open tab reloads by itself; the new engine used to open another one.
 - **The app no longer waits for the grandMA3 manual before opening its page.** At launch it read the ~360 keyword pages of the installed manual to fix the capitalisation of the profile's commands, *before* opening its port. With a cold disk cache and an antivirus scanning each page that took 12 to 60 seconds on a Windows PC: the app looked dead and people launched it again. The manual is now read in the background right after startup, and the loaded profile's commands are corrected as soon as it is read.
 - **Windows: launching the app several times in a row no longer starts several copies.** The first launch of a freshly downloaded, unsigned `.exe` can take half a minute (the antivirus scans it); with no sign of life, a second and a third double-click started two more copies, all listening on the same port. The keyboard helper then reached a copy that did not know its token and refused to type into grandMA3. The app now takes a system-level lock before anything else; a second launch shows a message (“already starting”) and stops. The temporary file used to publish the API token also has a unique name now, so two copies can no longer collide on it.

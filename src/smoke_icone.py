@@ -327,36 +327,70 @@ def test_icone_app(ui):
     #     DOM factice : pas avant 3 sondages ratés d'affilée, retiré au premier réussi
     _controle_voile_js(HERE)
 
+    # (k) démarrage : pas de 2ᵉ onglet quand l'ancien s'est reconnecté
+    _controle_ouverture_demarrage(HERE)
+
 
 _SCRIPT_VOILE = r'''
 const fs = require("fs");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const m1 = src.match(/let echecsPoll = 0;[\s\S]*?\nfunction voileMoteurArrete[\s\S]*?\n\}\n/);
 const m2 = src.match(/async function poll\(\) \{[\s\S]*?\n\}\n/);
-if (!m1 || !m2) { console.log("@@" + JSON.stringify({erreur: "fonctions introuvables"})); process.exit(0); }
-const corps = m1[0] + m2[0] + `
-return {poll, presente: () => !!document.getElementById("voileMoteurArrete"),
+const m3 = src.match(/async function quitApp\(\) \{[\s\S]*?\n\}\n/);
+const m4 = src.match(/async function hardReset\(\) \{[\s\S]*?\n\}\n/);
+if (!m1 || !m2 || !m3 || !m4) { console.log("@@" + JSON.stringify({erreur: "fonctions introuvables"})); process.exit(0); }
+const corps = m1[0] + m2[0] + m3[0] + m4[0] + `
+return {poll, quitApp, hardReset, presente: () => !!document.getElementById("voileMoteurArrete"),
         texte: () => (document.getElementById("voileMoteurArrete") || {}).texte};`;
-const els = {};
-const document = {
-  getElementById: (id) => els[id] || null,
-  createElement: () => { const e = {style: {}, children: [], setAttribute() {}, remove() { delete els[this.id]; },
-    appendChild(c) { this.children.push(c); } }; return e; },
-  body: { appendChild: (e) => { els[e.id] = e; e.texte = e.children.map(c => c.textContent).join("|"); } },
-  querySelector: () => null,
-};
-let reponse = "echec";
-const api = async () => { if (reponse === "echec") throw new Error("injoignable"); return {}; };
-const sessionStorage = {getItem: () => null, setItem() {}};
-const t = (k) => "T:" + k;
-const outils = new Function("document", "api", "sessionStorage", "t", "location", corps)(
-  document, api, sessionStorage, t, {reload() {}});
+
+// Un monde neuf par scénario : DOM factice, api commandée, confirm accepté.
+function monde() {
+  const els = {};
+  const w = {innerHTML: [], reponse: "echec"};
+  const document = {
+    getElementById: (id) => els[id] || null,
+    createElement: () => { const e = {style: {}, children: [], setAttribute() {}, remove() { delete els[this.id]; },
+      appendChild(c) { this.children.push(c); } }; return e; },
+    body: { appendChild: (e) => { els[e.id] = e; e.texte = e.children.map(c => c.textContent).join("|"); },
+            set innerHTML(v) { w.innerHTML.push(v); } },
+    querySelector: () => null,
+  };
+  const api = async () => { if (w.reponse === "echec") throw new Error("injoignable"); return {}; };
+  const sessionStorage = {getItem: () => null, setItem() {}};
+  const t = (k) => "T:" + k;
+  const tHtml = (k) => "H:" + k;
+  const confirm = () => true;
+  const fetch = async () => { throw new Error("hors ligne"); };
+  const setTimeout = () => 0;
+  w.o = new Function("document", "api", "sessionStorage", "t", "location", "tHtml", "confirm",
+                     "fetch", "setTimeout", corps)(
+    document, api, sessionStorage, t, {reload() {}}, tHtml, confirm, fetch, setTimeout);
+  return w;
+}
+
 (async () => {
-  const etapes = [];
-  for (let i = 0; i < 3; i++) { await outils.poll(); etapes.push(outils.presente()); }
-  const texte = outils.texte();
-  reponse = "ok"; await outils.poll(); etapes.push(outils.presente());
-  console.log("@@" + JSON.stringify({etapes, texte}));
+  const sortie = {};
+  // 1. Coupure venue d'ailleurs (Dock, plantage) : 3 échecs → voile ; un succès le retire.
+  let w = monde(); const etapes = [];
+  for (let i = 0; i < 3; i++) { await w.o.poll(); etapes.push(w.o.presente()); }
+  sortie.texte = w.o.texte();
+  w.reponse = "ok"; await w.o.poll(); etapes.push(w.o.presente());
+  sortie.etapes = etapes;
+  // 2. ⏻ Quitter confirmé : voile TOUT DE SUITE, un seul message, et un sondage réussi
+  //    (le moteur répond encore un instant) ne le retire PAS.
+  w = monde(); w.reponse = "ok";
+  await w.o.quitApp();
+  sortie.quit = {voile: w.o.presente(), innerHTML: w.innerHTML.length};
+  await w.o.poll();
+  sortie.quit.apres_succes = w.o.presente();
+  w.reponse = "echec"; for (let i = 0; i < 4; i++) await w.o.poll();
+  sortie.quit.apres_echecs = w.o.presente();
+  // 3. 🔄 : la page « redémarrage » a son propre message → jamais de voile.
+  w = monde(); w.reponse = "ok";
+  await w.o.hardReset();
+  w.reponse = "echec"; for (let i = 0; i < 5; i++) await w.o.poll();
+  sortie.reset = {voile: w.o.presente(), innerHTML: w.innerHTML.length};
+  console.log("@@" + JSON.stringify(sortie));
 })();
 '''
 
@@ -372,6 +406,14 @@ def _controle_voile_js(HERE_):
     pb = []
     if 't("ui.bridge.arrete.titre")' not in bridge or 't("ui.bridge.arrete.texte")' not in bridge:
         pb.append("les textes du voile ne passent plus par t() (non traduits)")
+    # Un SEUL message d'arrêt : l'ancienne page « Bridge arrêté » (innerHTML) est partie,
+    # clé comprise (sinon deux messages se superposent — constaté sur Mac).
+    if "arrete_page" in bridge:
+        pb.append("bridge.js référence encore ui.bridge.arrete_page (second message d'arrêt)")
+    for lg in ("fr", "en"):
+        cat = json.loads((HERE_ / "locales" / f"{lg}.json").read_text(encoding="utf-8"))
+        if "ui.bridge.arrete_page" in cat:
+            pb.append(f"la clé ui.bridge.arrete_page traîne encore dans {lg}.json")
     if not node:
         if pb:
             echec("voile « moteur arrêté » mal câblé", " ; ".join(pb))
@@ -396,9 +438,63 @@ def _controle_voile_js(HERE_):
                   f"{res.get('etapes')} (attendu [False, False, True, False])")
     if "ui.bridge.arrete.titre" not in str(res.get("texte")):
         pb.append("le voile n'affiche pas le texte traduit")
+    q = res.get("quit") or {}
+    if q != {"voile": True, "innerHTML": 0, "apres_succes": True, "apres_echecs": True}:
+        pb.append(f"⏻ Quitter : {q} (attendu voile posé tout de suite, aucun second message "
+                  f"innerHTML, voile CONSERVÉ par un sondage réussi puis par les échecs)")
+    rz = res.get("reset") or {}
+    if rz.get("voile") is not False or rz.get("innerHTML") != 1:
+        pb.append(f"🔄 : {rz} (attendu : jamais de voile pendant le redémarrage, la page "
+                  f"« redémarrage » écrite une seule fois)")
     if pb:
         echec("voile « moteur arrêté » faux", " ; ".join(pb))
     else:
         ok("page : le voile « Wing Bridge est arrêté » n'apparaît qu'au 3ᵉ sondage raté "
-           "d'affilée, avec ses textes traduits, et disparaît au premier succès "
-           "(exécuté dans node)")
+           "d'affilée (textes traduits) et disparaît au premier succès ; ⏻ Quitter le pose "
+           "tout de suite, SEUL message, et un sondage réussi ne le retire pas ; 🔄 n'en "
+           "montre jamais (exécuté dans node)")
+
+
+def _controle_ouverture_demarrage(HERE_):
+    """Démarrage : le navigateur s'ouvre après 3 s, et PAS si un onglet est revenu."""
+    import re
+    import textwrap
+    src = (HERE_ / "wing_ui.py").read_text(encoding="utf-8")
+    m = re.search(r"^( +)def _ouvrir_navigateur\(\):\n(.*?)^\1threading\.Timer\(([\d.]+), "
+                  r"_ouvrir_navigateur\)\.start\(\)", src, re.S | re.M)
+    if not m:
+        echec("_ouvrir_navigateur introuvable dans wing_ui.py — contrôle aveugle")
+        return
+    corps, delai = m.group(0), m.group(3)
+    pb = []
+    i_actif, i_ouvre = corps.find("_ui_active()"), corps.find("_ouvrir_url(url)")
+    if i_actif < 0 or i_ouvre < 0 or i_actif > i_ouvre:
+        pb.append("_ui_active() n'est plus testé AVANT _ouvrir_url (2ᵉ onglet à la relance)")
+    if float(delai) < 3.0:
+        pb.append(f"ouverture différée de {delai} s (< 3 s : l'ancien onglet n'a pas le temps "
+                  f"de se reconnecter)")
+    # Exécution : vrai corps de la fonction, dépendances factices.
+    fonction = textwrap.dedent(m.group(0)).split("threading.Timer")[0]
+    res = {}
+    for nom, actif in (("onglet_revenu", True), ("aucun_onglet", False)):
+        appels, traces = [], []
+        g = {"_ui_active": lambda a=actif: a,
+             "_ouvrir_url": lambda u, ap=appels: ap.append(u) or True,
+             "log": lambda cle, **k: traces.append(cle), "url": "http://x"}
+        exec(fonction, g)
+        g["_ouvrir_navigateur"]()
+        res[nom] = (len(appels), traces)
+    if res["onglet_revenu"] != (0, ["journal.demarrage.onglet_reconnecte"]):
+        pb.append(f"onglet revenu : {res['onglet_revenu']} (attendu : rien d'ouvert, "
+                  f"journal onglet_reconnecte)")
+    if res["aucun_onglet"] != (1, ["journal.demarrage.navigateur_ok"]):
+        pb.append(f"aucun onglet : {res['aucun_onglet']} (attendu : une ouverture)")
+    for lg in ("fr", "en"):
+        cat = json.loads((HERE_ / "locales" / f"{lg}.json").read_text(encoding="utf-8"))
+        if "journal.demarrage.onglet_reconnecte" not in cat:
+            pb.append(f"clé journal.demarrage.onglet_reconnecte absente de {lg}.json")
+    if pb:
+        echec("ouverture du navigateur au démarrage fausse", " ; ".join(pb))
+    else:
+        ok("démarrage : le navigateur s'ouvre après 3 s, sauf si un onglet déjà ouvert s'est "
+           "reconnecté (exécuté avec _ui_active / _ouvrir_url factices)")

@@ -462,6 +462,8 @@ let instanceMoteur = "";
 // rien n'était jusqu'à un rechargement à la main. Après 3 sondages ratés d'affilée
 // on le DIT en grand ; le premier sondage réussi retire le voile.
 let echecsPoll = 0;
+let redemarrageEnCours = false;
+let arretDemande = false;   // ⏻ Quitter confirmé : le voile ne se retire plus (le moteur répond encore un instant)
 function voileMoteurArrete(afficher) {
   let v = document.getElementById("voileMoteurArrete");
   if (!afficher) { if (v) v.remove(); return; }
@@ -485,7 +487,7 @@ async function poll() {
   try {
     const s = await api("/api/status");
     echecsPoll = 0;
-    voileMoteurArrete(false);
+    if (!arretDemande) voileMoteurArrete(false);
     // Le moteur a été relancé depuis le chargement de cette page : son jeton est
     // périmé (clics et fermeture refusés). On se recharge (jeton neuf), au plus
     // une fois toutes les 10 s.
@@ -531,7 +533,7 @@ async function poll() {
     majTamponEtJournal(s);
     await traiterEvenementApprentissage(s);
   } catch(e) {   // serveur pas prêt, ou arrêté
-    if (++echecsPoll >= 3) voileMoteurArrete(true);
+    if (++echecsPoll >= 3 && !redemarrageEnCours) voileMoteurArrete(true);
   }
 }
 
@@ -745,12 +747,14 @@ async function wingAction() { await api("/api/wing/connect", {}); }
 async function quitApp() {
   if (!confirm(t("ui.bridge.confirm.quitter"))) return;
   await api("/api/quit", {});
-  document.body.innerHTML = tHtml("ui.bridge.arrete_page");
+  arretDemande = true;
+  voileMoteurArrete(true);       // UN seul message d'arrêt (le même que pour une coupure venue du Dock)
 }
 
 async function hardReset() {
   if (!confirm(t("ui.bridge.confirm.hard_reset"))) return;
   await api("/api/hard_reset", {});
+  redemarrageEnCours = true;     // la page « redémarrage » a son propre message : pas de voile « arrêté »
   document.body.innerHTML = tHtml("ui.bridge.reset_page");
   const tryReload = async () => {
     try {
