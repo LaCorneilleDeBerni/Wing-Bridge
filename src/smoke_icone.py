@@ -518,6 +518,7 @@ import sys, json
 sys.path.insert(0, sys.argv[1]); mode = sys.argv[2]
 import AppKit, Foundation, wing_icone
 ordre = []
+options = []
 class App:
     def setActivationPolicy_(self, *a): pass
     def setApplicationIconImage_(self, *a): pass
@@ -529,7 +530,7 @@ class NSApp:
 class Info:
     def beginActivityWithOptions_reason_(self, o, r):
         if mode == "echec": raise RuntimeError("simulé")
-        ordre.append("nap"); return object()
+        ordre.append("nap"); options.append(o); return object()
 class NSPI:
     @staticmethod
     def processInfo(): return Info()
@@ -538,7 +539,7 @@ Foundation.NSProcessInfo = NSPI
 logs = []
 b = wing_icone.preparer(lambda: None, lambda: None, log=lambda *a, **k: logs.append(a[0]))
 b()
-print("@@" + json.dumps({"ordre": ordre, "logs": logs, "garde": hasattr(b, "_activite")}))
+print("@@" + json.dumps({"ordre": ordre, "logs": logs, "garde": hasattr(b, "_activite"), "options": options}))
 '''
 
 
@@ -587,12 +588,22 @@ def _controle_app_nap(HERE_):
         pb.append("référence de l'activité non conservée (boucle._activite)")
     if "journal.icone.ko" in normal.get("logs", []):
         pb.append("journal.icone.ko écrit alors que tout va bien")
+    opts = normal.get("options") or []
+    if len(opts) != 1:
+        pb.append(f"options d'activité non relevées : {opts}")
+    else:
+        if opts[0] & (1 << 20):
+            pb.append("l'activité garde le bit IdleSystemSleepDisabled (1<<20) : l'app empêcherait "
+                      "le Mac de s'endormir")
+        if (opts[0] & (0xFF << 32)) != (0xFF << 32):
+            pb.append("l'activité a perdu LatencyCritical (0xFF<<32)")
     if panne.get("ordre") != ["run"] or "journal.icone.ko" not in panne.get("logs", []):
         pb.append(f"échec d'App Nap : {panne} (attendu : run quand même + journal.icone.ko)")
     if pb:
         echec("App Nap : comportement de boucle() faux", " ; ".join(pb))
     else:
-        ok("App Nap désactivé AVANT app.run(), référence conservée ; si l'appel échoue, "
+        ok("App Nap désactivé AVANT app.run() sans bloquer la veille du Mac (bit 1<<20 absent, "
+           "LatencyCritical présent), référence conservée ; si l'appel échoue, "
            "journal.icone.ko et l'app tourne quand même (boucle() exécutée avec AppKit factice)")
 
 

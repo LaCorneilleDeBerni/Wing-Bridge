@@ -508,6 +508,10 @@ Cause : supposée, non démontrée au sens strict (le correctif la lève). Règl
 modification de l'icône, **vérifier la cadence avec la wing branchée** (bridge démarré, ~31 Hz) ;
 l'app tournait sans wing pendant tous les essais de l'icône, c'est pourquoi rien ne l'a montré
 plus tôt. Contrôle de fumée n°85 (l) : exécute la vraie `boucle()` avec AppKit factice.
+⚠️ Les options de l'activité NE DOIVENT PAS contenir le bit `1<<20` (`IdleSystemSleepDisabled`) :
+`0x00FFFFFF` seul l'incluait et l'app empêchait le Mac de s'endormir (`pmset -g assertions` :
+`PreventUserIdleSystemSleep`). On garde `(0x00FFFFFF & ~(1<<20)) | (0xFF<<32)` : App Nap
+désactivé, veille système permise ; le contrôle (l) vérifie les deux bits.
 
 ⚠️ **Piège macOS** : la classe du délégué (`_Delegue`) est enregistrée auprès d'Objective-C
 au premier `_preparer_macos()` ; un second appel dans le même process lèverait une erreur

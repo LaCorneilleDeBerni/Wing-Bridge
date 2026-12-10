@@ -159,7 +159,11 @@ def _preparer_macos(ouvrir, quitter, log):
         # Référence gardée : l'activité s'arrête si l'objet est libéré.
         try:
             from Foundation import NSProcessInfo
-            options = 0x00FFFFFF | (0xFF << 32)   # UserInitiatedAllowingIdleSystemSleep | LatencyCritical
+            # ⚠️ 0x00FFFFFF contient le bit 1<<20 (NSActivityIdleSystemSleepDisabled) :
+            # l'app empêchait alors le Mac de s'endormir (assertion PreventUserIdleSystemSleep,
+            # vue dans `pmset -g assertions`). On le masque : App Nap reste désactivé, mais la
+            # veille du système reste permise.
+            options = (0x00FFFFFF & ~(1 << 20)) | (0xFF << 32)   # UserInitiatedAllowingIdleSystemSleep | LatencyCritical
             boucle._activite = NSProcessInfo.processInfo().beginActivityWithOptions_reason_(
                 options, "Wing Bridge: real-time USB link to the wing")
         except Exception as e:
