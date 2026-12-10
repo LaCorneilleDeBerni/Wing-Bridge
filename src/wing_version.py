@@ -3,5 +3,5 @@
 # Le moteur et l'assistant clavier embarquent chacun le numéro du build qui les
 # a produits : s'ils diffèrent dans l'interface, c'est qu'un build serveur seul
 # a eu lieu depuis (normal), ou qu'un bundle a été mélangé (à surveiller).
-BUILD = 299
-BUILD_DATE = "10/12/2026 19:50"
+BUILD = 300
+BUILD_DATE = "11/12/2026 00:45"
