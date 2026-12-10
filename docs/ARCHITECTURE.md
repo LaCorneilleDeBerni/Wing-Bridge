@@ -532,7 +532,10 @@ l'icône `_ouvrir_depuis_icone` : si la page est ouverte (`_ui_active()`) et que
 `wing_icone.activer_fenetre_page()` trouve la fenêtre du navigateur dont le titre contient
 « Wing → grandMA3 » (`EnumWindows`, restaure si réduite, `SetForegroundWindow`), on s'arrête
 là ; sinon (onglet en arrière-plan, API en échec, autre plateforme : renvoie `False`, ne lève
-jamais) la page est ouverte normalement. **Non vérifié sur machine réelle.**
+jamais) on tente `wing_icone.activer_onglet_page()` (UI Automation : retrouve l'onglet caché derrière
+d'autres, `Select()`, ramène la fenêtre — voir `docs/WINDOWS.md`) ; en dernier recours la page est
+ouverte normalement (jamais pire qu'avant). **Non vérifié sur machine réelle** (le principe l'a été
+à la main sur Opera).
 
 📝 **L'arrêt depuis l'icône est tracé.** `_quitter_depuis_icone` écrit
 `journal.moteur.arret_icone` AVANT `arret_propre()` (sans cela, l'arrêt par « Fermer la

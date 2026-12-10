@@ -1266,6 +1266,7 @@
   "journal.fenetre.dediee": "🪟 Dedicated window launched ({nav}) — waiting for the page to connect",
   "journal.fenetre.repli": "🪟 The dedicated window did not load the page (or no compatible browser): opening an ordinary tab",
   "journal.icone.ko": "⚠️ App icon unavailable ({err}) — the app keeps running",
+  "journal.icone.onglet_active": "🪟 Wing Bridge tab found behind the others and brought to the front.",
   "journal.moteur.arret_icone": "Stop requested from the app icon (Dock / taskbar)",
   "ui.bridge.arrete.titre": "Wing Bridge has stopped",
   "ui.bridge.arrete.texte": "The application is no longer running. You can close this tab. To resume, start Wing Bridge again: this page will reload by itself.",

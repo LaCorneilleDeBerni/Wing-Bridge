@@ -344,6 +344,84 @@ def activer_fenetre_page(fragment_titre="Wing \u2192 grandMA3") -> bool:
         return False
 
 
+# ─── Onglet caché (Windows) ──────────────────────────────────────────────────
+# Le titre d'une fenêtre de navigateur est celui de l'onglet AFFICHÉ : si la page de
+# l'app est dans un onglet d'arrière-plan, `activer_fenetre_page()` ne la voit pas.
+# UI Automation, elle, expose chaque onglet (TabItem). Vérifié à la main sur Opera
+# (Asus, 10/12/2026) : l'onglet est trouvé même caché, `SelectionItemPattern.Select()`
+# le sélectionne, puis la fenêtre est ramenée devant. `Select()`, JAMAIS `Invoke`
+# (la spécification Microsoft du TabItem ne prévoit que la sélection).
+# ⚠️ Passé par `-EncodedCommand` (UTF-16LE en base64), jamais par un fichier .ps1 :
+# PowerShell 5.1 lit un script UTF-8 SANS BOM en ANSI, et la flèche « → » du titre
+# casse l'analyse. ⚠️ La requête UIA active l'accessibilité de Chromium : on ne
+# l'appelle QUE sur le clic du bouton (jamais au démarrage ni en boucle).
+_JETON_UIA = "WING_UIA_OK"
+
+_SCRIPT_UIA = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace WB -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'
+$ae = [System.Windows.Automation.AutomationElement]
+$pc = [System.Windows.Automation.PropertyCondition]
+$classes = New-Object 'System.Collections.Generic.List[System.Windows.Automation.Condition]'
+foreach ($c in 'Chrome_WidgetWin_1', 'MozillaWindowClass') {
+    $classes.Add((New-Object $pc($ae::ClassNameProperty, $c)))
+}
+$cond = New-Object System.Windows.Automation.OrCondition($classes.ToArray())
+$tab = New-Object $pc($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+$fenetres = $ae::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
+foreach ($f in $fenetres) {
+    $onglets = $f.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tab)
+    foreach ($o in $onglets) {
+        if ($o.Current.Name.StartsWith('__TITRE__')) {
+            $sel = $o.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+            $sel.Select()
+            Start-Sleep -Milliseconds 300
+            $h = [System.IntPtr]$f.Current.NativeWindowHandle
+            if ([WB.U]::IsIconic($h)) { [void][WB.U]::ShowWindow($h, 9) }
+            if ([WB.U]::SetForegroundWindow($h)) { Write-Output '__JETON__' }
+            exit 0
+        }
+    }
+}
+"""
+
+
+def _commande_uia(fragment_titre):
+    """(argv, script) de la commande PowerShell qui sélectionne l'onglet. Pur : testable
+    sur toutes les plateformes."""
+    import base64
+    titre = str(fragment_titre).replace("'", "''")
+    script = _SCRIPT_UIA.replace("__TITRE__", titre).replace("__JETON__", _JETON_UIA)
+    b64 = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-EncodedCommand", b64]
+    return argv, script
+
+
+def activer_onglet_page(fragment_titre="Wing \u2192 grandMA3", log=None) -> bool:
+    """Windows : sélectionne, par UI Automation, l'onglet de la page de l'app même
+    s'il est caché derrière d'autres onglets, puis ramène sa fenêtre devant
+    (restaurée si réduite). True si c'est fait ; False sinon (autre plateforme,
+    onglet introuvable, délai dépassé, erreur) — l'appelant ouvre alors la page.
+    Coût ≈ 1 s (démarrage de PowerShell). Ne lève jamais.
+    """
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        argv, _ = _commande_uia(fragment_titre)
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=6,
+                           creationflags=_CREATE_NO_WINDOW, shell=False)
+        lignes = (r.stdout or "").strip().splitlines()
+        if lignes and lignes[-1].strip() == _JETON_UIA:
+            if log:
+                log("journal.icone.onglet_active")
+            return True
+        return False
+    except Exception:
+        return False
+
+
 # ─── Fenêtre dédiée (Windows) ────────────────────────────────────────────────
 # Toujours le navigateur PAR DÉFAUT de l'utilisateur. S'il est Chromium, `--app=<url>`
 # ouvre une fenêtre propre sans onglets, titrée par la page — `activer_fenetre_page()` la retrouve toujours (un

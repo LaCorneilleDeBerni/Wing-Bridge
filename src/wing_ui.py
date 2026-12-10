@@ -1643,9 +1643,13 @@ def main(open_browser: bool = True):
         # Windows : si la page est déjà ouverte, on ramène SA fenêtre au lieu
         # d'ouvrir un nouvel onglet à chaque clic (constaté sur l'Asus). Sinon, ou si
         # la fenêtre est introuvable (onglet en arrière-plan), on ouvre la page.
-        if sys.platform.startswith("win") and _ui_active() \
-                and wing_icone.activer_fenetre_page():
-            return
+        # Onglet caché derrière d'autres (titre de fenêtre = onglet AFFICHÉ) : UI
+        # Automation le sélectionne. Seulement ici, sur le clic (jamais au démarrage).
+        if sys.platform.startswith("win") and _ui_active():
+            if wing_icone.activer_fenetre_page():
+                return
+            if wing_icone.activer_onglet_page(log=log):
+                return
         _ouvrir_url(url)
 
     def _quitter_depuis_icone():

@@ -340,6 +340,9 @@ def test_icone_app(ui):
     # (n) Windows : fenêtre dédiée (navigateur Chromium en mode application)
     _controle_fenetre_dediee(HERE, ui)
 
+    # (o) Windows : onglet caché derrière d'autres → sélectionné par UI Automation
+    _controle_onglet_cache(HERE)
+
 
 _SCRIPT_VOILE = r'''
 const fs = require("fs");
@@ -957,3 +960,132 @@ def _controle_fenetre_dediee(HERE_, ui):
            "exacts, sans shell ni profil ; Popen qui lève → repli ; sans effet hors Windows ; "
            "filet : sans page connectée au bout de 30 s → onglet ordinaire ; Opera en --new-window (il ignore --app) ; "
            "_ouvrir_url retombe sur l'onglet (simulé, rien n'a tourné sur un vrai Windows)")
+
+
+def _controle_onglet_cache(HERE_):
+    """Windows : le clic sur le bouton retrouve l'onglet de la page même caché
+    (UI Automation, `Select()`), sans jamais être pire qu'avant. Tout est simulé."""
+    import base64
+    import re
+    import textwrap
+    import wing_icone
+    pb = []
+
+    # (1) la commande : -EncodedCommand (UTF-16LE), Select jamais Invoke, pas de shell
+    argv, script = wing_icone._commande_uia("Wing \u2192 grandMA3")
+    if "-EncodedCommand" not in argv or argv[0] != "powershell.exe" \
+            or "-NonInteractive" not in argv:
+        pb.append(f"commande PowerShell inattendue : {argv[:6]}")
+    else:
+        try:
+            decode = base64.b64decode(argv[argv.index("-EncodedCommand") + 1]).decode("utf-16-le")
+        except Exception as e:
+            decode = ""
+            pb.append(f"-EncodedCommand n'est pas de l'UTF-16LE en base64 : {e!r}")
+        for jeton in ("FindAll", "TabItem", "SelectionItemPattern", ".Select()",
+                      "Wing \u2192 grandMA3", "SetForegroundWindow", "IsIconic",
+                      "Chrome_WidgetWin_1", "MozillaWindowClass", wing_icone._JETON_UIA):
+            if jeton not in decode:
+                pb.append(f"le script UIA ne contient plus « {jeton} »")
+        if "InvokePattern" in decode:
+            pb.append("le script UIA utilise InvokePattern (un onglet se SÉLECTIONNE)")
+        if "__TITRE__" in decode or "__JETON__" in decode:
+            pb.append("marqueur non remplacé dans le script UIA")
+
+    # (2) activer_onglet_page : jeton → True ; tout le reste → False ; jamais d'exception
+    plat0, run0 = sys.platform, wing_icone.subprocess.run
+    appels = []
+
+    class _R:
+        def __init__(self, out):
+            self.stdout = out
+
+    def jouer(plat, comportement):
+        appels.clear()
+        traces = []
+
+        def faux_run(argv_, **kw):
+            appels.append((argv_, kw))
+            if isinstance(comportement, Exception):
+                raise comportement
+            return _R(comportement)
+        wing_icone.subprocess.run = faux_run
+        sys.platform = plat
+        try:
+            return wing_icone.activer_onglet_page(log=lambda c, **k: traces.append(c)), traces
+        except Exception as e:
+            return f"A LEVÉ {e!r}", traces
+        finally:
+            sys.platform = plat0
+            wing_icone.subprocess.run = run0
+
+    try:
+        r, tr = jouer("win32", wing_icone._JETON_UIA + "\n")
+        if r is not True or tr != ["journal.icone.onglet_active"]:
+            pb.append(f"jeton UIA reçu : attendu True + journal, obtenu {r} {tr}")
+        kw = appels[0][1] if appels else {}
+        if not kw.get("timeout") or kw.get("shell"):
+            pb.append(f"subprocess.run sans timeout ou avec shell : {kw}")
+        if not kw.get("creationflags"):
+            pb.append("subprocess.run sans CREATE_NO_WINDOW (fenêtre noire à chaque clic)")
+        for nom, comp in (("sortie vide", ""), ("autre sortie", "OK\n"),
+                          ("erreur PowerShell", "Exception...\n"),
+                          ("délai dépassé", wing_icone.subprocess.TimeoutExpired("p", 6)),
+                          ("exception", OSError("introuvable"))):
+            r, tr = jouer("win32", comp)
+            if r is not False or tr:
+                pb.append(f"{nom} : attendu False sans journal, obtenu {r} {tr}")
+        r, tr = jouer("darwin", wing_icone._JETON_UIA + "\n")
+        if r is not False or appels:
+            pb.append(f"hors Windows : doit renvoyer False sans rien lancer ({r}, {len(appels)} appel(s))")
+    finally:
+        sys.platform = plat0
+        wing_icone.subprocess.run = run0
+
+    # (3) le câblage : titre → UIA → _ouvrir_url, UIA seulement si la page est vivante
+    src = (HERE_ / "wing_ui.py").read_text(encoding="utf-8")
+    m = re.search(r"^( +)def _ouvrir_depuis_icone\(\):\n(.*?)^\1def _quitter_depuis_icone",
+                  src, re.S | re.M)
+    if not m:
+        pb.append("_ouvrir_depuis_icone introuvable dans wing_ui.py — contrôle aveugle")
+    else:
+        fonction = textwrap.dedent("".join(m.group(0).splitlines(True)[:-1]))
+        cas = {}
+        for nom, actif, titre, uia in (("titre_ok", True, True, True), ("uia_ok", True, False, True),
+                                       ("rien_ne_marche", True, False, False),
+                                       ("page_morte", False, True, True)):
+            ordre = []
+
+            class _W:
+                @staticmethod
+                def activer_fenetre_page(*a, **k):
+                    ordre.append("titre")
+                    return titre
+
+                @staticmethod
+                def activer_onglet_page(*a, **k):
+                    ordre.append("uia")
+                    return uia
+            g = {"sys": type("S", (), {"platform": "win32"}), "_ui_active": lambda a=actif: a,
+                 "wing_icone": _W, "_ouvrir_url": lambda u, o=ordre: o.append("url") or True,
+                 "log": lambda *a, **k: None, "url": "http://x"}
+            exec(fonction, g)
+            g["_ouvrir_depuis_icone"]()
+            cas[nom] = ordre
+        attendu = {"titre_ok": ["titre"], "uia_ok": ["titre", "uia"],
+                   "rien_ne_marche": ["titre", "uia", "url"], "page_morte": ["url"]}
+        if cas != attendu:
+            pb.append(f"ordre des essais du clic : {cas} (attendu {attendu})")
+
+    # (4) clés de langue
+    for lg in ("fr", "en"):
+        cat = json.loads((HERE_ / "locales" / f"{lg}.json").read_text(encoding="utf-8"))
+        if "journal.icone.onglet_active" not in cat:
+            pb.append(f"clé journal.icone.onglet_active absente de {lg}.json")
+    if pb:
+        echec("onglet caché (UI Automation) : comportement incorrect", " ; ".join(pb))
+    else:
+        ok("Windows : onglet caché → UI Automation (-EncodedCommand, Select jamais Invoke, "
+           "sans shell, avec délai) ; seul le jeton donne True, tout le reste False sans lever ; "
+           "clic : titre → UIA → onglet, UIA jamais si la page est morte (simulé, rien n'a "
+           "tourné sur un vrai Windows)")

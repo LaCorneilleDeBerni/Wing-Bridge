@@ -1266,6 +1266,7 @@
   "journal.fenetre.dediee": "🪟 Fenêtre dédiée lancée ({nav}) — en attente de la connexion de la page",
   "journal.fenetre.repli": "🪟 La fenêtre dédiée n'a pas chargé la page (ou aucun navigateur compatible) : ouverture dans un onglet ordinaire",
   "journal.icone.ko": "⚠️ Icône de l'app indisponible ({err}) — l'app tourne quand même",
+  "journal.icone.onglet_active": "🪟 Onglet de Wing Bridge retrouvé derrière les autres et ramené au premier plan.",
   "journal.moteur.arret_icone": "Arrêt demandé depuis l'icône de l'app (Dock / barre des tâches)",
   "ui.bridge.arrete.titre": "Wing Bridge est arrêté",
   "ui.bridge.arrete.texte": "L'application ne tourne plus. Tu peux fermer cet onglet. Pour reprendre, relance Wing Bridge : cette page se rechargera toute seule.",
