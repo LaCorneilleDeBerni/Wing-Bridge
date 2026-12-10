@@ -457,10 +457,35 @@ async function traiterEvenementApprentissage(s) {
   }
 }
 
-let instanceMoteur = "";   // identité du moteur vue au 1er poll de cette page
+let instanceMoteur = "";
+// Moteur arrêté (⏻ Quitter, icône, plantage) : la page restait affichée comme si de
+// rien n'était jusqu'à un rechargement à la main. Après 3 sondages ratés d'affilée
+// on le DIT en grand ; le premier sondage réussi retire le voile.
+let echecsPoll = 0;
+function voileMoteurArrete(afficher) {
+  let v = document.getElementById("voileMoteurArrete");
+  if (!afficher) { if (v) v.remove(); return; }
+  if (v) return;
+  v = document.createElement("div");
+  v.id = "voileMoteurArrete";
+  v.setAttribute("role", "alert");
+  v.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;"
+    + "align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;"
+    + "background:rgba(10,10,14,.9);color:#fff;font:16px/1.5 system-ui,sans-serif";
+  const h = document.createElement("div");
+  h.style.cssText = "font-size:22px;font-weight:600";
+  h.textContent = t("ui.bridge.arrete.titre");
+  const p = document.createElement("div");
+  p.style.maxWidth = "32em";
+  p.textContent = t("ui.bridge.arrete.texte");
+  v.appendChild(h); v.appendChild(p);
+  document.body.appendChild(v);
+}   // identité du moteur vue au 1er poll de cette page
 async function poll() {
   try {
     const s = await api("/api/status");
+    echecsPoll = 0;
+    voileMoteurArrete(false);
     // Le moteur a été relancé depuis le chargement de cette page : son jeton est
     // périmé (clics et fermeture refusés). On se recharge (jeton neuf), au plus
     // une fois toutes les 10 s.
@@ -505,7 +530,9 @@ async function poll() {
     majZoneApprentissage(s);
     majTamponEtJournal(s);
     await traiterEvenementApprentissage(s);
-  } catch(e) { /* serveur pas prêt */ }
+  } catch(e) {   // serveur pas prêt, ou arrêté
+    if (++echecsPoll >= 3) voileMoteurArrete(true);
+  }
 }
 
 // ── Bridge ────────────────────────────────────────────────────────────

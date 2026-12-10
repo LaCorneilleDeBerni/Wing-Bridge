@@ -1545,12 +1545,19 @@ def main(open_browser: bool = True):
         # `_ouvrir_url` passe par la session graphique de l'utilisateur.
         def _ouvrir_navigateur():
             try:
+                # Un onglet resté ouvert après un « Quitter » se reconnecte tout seul
+                # dès que le moteur répond (voile « arrêté » puis rechargement) : on
+                # laisse passer quelques secondes et, s'il est revenu, on n'en ouvre
+                # PAS un second (constaté sur l'Asus : 2 onglets après relance).
+                if _ui_active():
+                    log("journal.demarrage.onglet_reconnecte")
+                    return
                 ouvert = _ouvrir_url(url)
                 log("journal.demarrage.navigateur_ok" if ouvert
                     else "journal.demarrage.navigateur_manuel", url=url)
             except Exception as e:
                 log("journal.demarrage.navigateur_ko", err=e, url=url)
-        threading.Timer(0.8, _ouvrir_navigateur).start()
+        threading.Timer(3.0, _ouvrir_navigateur).start()
 
     # Le port peut être encore occupé quelques secondes après l'arrêt de
     # l'instance précédente (constaté : redémarrage de l'app juste
@@ -1601,8 +1608,23 @@ def main(open_browser: bool = True):
     # un autre fil. Toute erreur d'icône laisse l'ancien comportement (jamais
     # bloquante) — voir wing_icone.py.
     import wing_icone
+    def _ouvrir_depuis_icone():
+        # Windows : si la page est déjà ouverte, on ramène SA fenêtre au lieu
+        # d'ouvrir un nouvel onglet à chaque clic (constaté sur l'Asus). Sinon, ou si
+        # la fenêtre est introuvable (onglet en arrière-plan), on ouvre la page.
+        if sys.platform.startswith("win") and _ui_active() \
+                and wing_icone.activer_fenetre_page():
+            return
+        _ouvrir_url(url)
+
+    def _quitter_depuis_icone():
+        # Même chemin d'arrêt propre que ⏻ Quitter, mais TRACÉ : sans cette ligne,
+        # l'arrêt demandé depuis l'icône ne laissait aucune trace dans le journal.
+        log("journal.moteur.arret_icone")
+        arret_propre()
+
     boucle_icone = wing_icone.preparer(
-        ouvrir=lambda: _ouvrir_url(url), quitter=arret_propre, log=log)
+        ouvrir=_ouvrir_depuis_icone, quitter=_quitter_depuis_icone, log=log)
     try:
         if boucle_icone is not None:
             threading.Thread(target=server.serve_forever, daemon=True,

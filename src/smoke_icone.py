@@ -21,7 +21,8 @@ import time
 from smoke_core import HERE, ok, echec, note, section
 
 _CLES_UI = ("ui.icone.titre", "ui.icone.info", "ui.icone.ouvrir", "ui.icone.quitter")
-_CLES_JOURNAL = ("journal.icone.ok", "journal.icone.ko")
+_CLES_JOURNAL = ("journal.icone.ok", "journal.icone.ko", "journal.moteur.arret_icone")
+_CLES_VOILE = ("ui.bridge.arrete.titre", "ui.bridge.arrete.texte")
 
 
 def test_icone_app(ui):
@@ -103,8 +104,29 @@ def test_icone_app(ui):
     pb = []
     if "wing_icone.preparer(" not in src:
         pb.append("main() n'appelle plus wing_icone.preparer")
-    if not re.search(r"quitter\s*=\s*arret_propre\b", src):
-        pb.append("« Quitter » de l'icône ne passe plus par arret_propre")
+    if not re.search(r"quitter\s*=\s*_quitter_depuis_icone\b", src):
+        pb.append("« Quitter » de l'icône n'est plus branché sur _quitter_depuis_icone")
+    if not re.search(r"ouvrir\s*=\s*_ouvrir_depuis_icone\b", src):
+        pb.append("« Ouvrir » de l'icône n'est plus branché sur _ouvrir_depuis_icone")
+    # « Quitter » = le MÊME arrêt propre que ⏻ Quitter, journalisé AVANT (sans cette
+    # ligne l'arrêt depuis l'icône ne laissait aucune trace — constaté sur l'Asus).
+    mq = re.search(r"def _quitter_depuis_icone\(\):\s*\n(?P<c>(?:[ \t]+[^\n]*\n|\s*\n)+)", src)
+    if not mq:
+        pb.append("_quitter_depuis_icone a disparu de main()")
+    else:
+        corps = "\n".join(l.split("#")[0] for l in mq.group("c").splitlines())
+        i_log = corps.find('log("journal.moteur.arret_icone")')
+        i_arret = corps.find("arret_propre()")
+        if i_log < 0 or i_arret < 0 or i_log > i_arret:
+            pb.append("_quitter_depuis_icone ne journalise plus AVANT arret_propre()")
+    mo = re.search(r"def _ouvrir_depuis_icone\(\):\s*\n(?P<c>(?:[ \t]+[^\n]*\n|\s*\n)+)", src)
+    if not mo:
+        pb.append("_ouvrir_depuis_icone a disparu de main()")
+    else:
+        corps = "\n".join(l.split("#")[0] for l in mo.group("c").splitlines())
+        for jeton in ("_ui_active()", "activer_fenetre_page()", "_ouvrir_url(url)"):
+            if jeton not in corps:
+                pb.append(f"_ouvrir_depuis_icone n'utilise plus {jeton}")
     if not re.search(r"if boucle_icone is not None:\s*\n\s*threading\.Thread\("
                      r"target=server\.serve_forever", src):
         pb.append("avec une boucle d'icône, serve_forever ne passe plus sur un fil")
@@ -112,7 +134,8 @@ def test_icone_app(ui):
         pb.append("sans icône, l'ancien serve_forever sur le fil principal a disparu")
     if src and not pb:
         ok("main() : avec boucle d'icône → serveur sur un fil + boucle sur le principal ; "
-           "sans icône → serve_forever comme avant ; « Quitter » = arret_propre")
+           "sans icône → serve_forever comme avant ; « Quitter » = arret_propre journalisé "
+           "avant ; « Ouvrir » ramène la fenêtre de la page (Windows) avant d'ouvrir un onglet")
     elif src:
         echec("câblage de l'icône dans main() faussé", " ; ".join(pb))
     if not callable(getattr(ui, "arret_propre", None)):
@@ -134,7 +157,7 @@ def test_icone_app(ui):
     manque = []
     for lg in ("fr", "en"):
         d = json.loads((HERE / "locales" / f"{lg}.json").read_text(encoding="utf-8"))
-        for cle in _CLES_UI + _CLES_JOURNAL:
+        for cle in _CLES_UI + _CLES_JOURNAL + _CLES_VOILE:
             if not str(d.get(cle, "")).strip():
                 manque.append(f"{lg}:{cle}")
         if "{err}" not in str(d.get("journal.icone.ko", "")):
@@ -142,8 +165,8 @@ def test_icone_app(ui):
     if manque:
         echec("clés de langue de l'icône manquantes", " ; ".join(manque))
     else:
-        ok("les 4 libellés ui.icone.* et les 2 messages journal.icone.* existent en "
-           "fr ET en")
+        ok("les 4 libellés ui.icone.*, les messages journal.icone.* / arret_icone et les "
+           "2 textes du voile « moteur arrêté » existent en fr ET en")
 
     # (f) délégué macOS : appelé directement (pas de boucle, pas d'icône réelle)
     if sys.platform != "darwin":
@@ -178,6 +201,40 @@ def test_icone_app(ui):
                           f"terminate→{rep} (attendu 0) · quitter×{appels['quitter']} "
                           f"(attendu 1) · reopen→{reouv} (attendu True) · "
                           f"ouvrir×{appels['ouvrir']} (attendu 1)")
+
+                # Cmd+Tab (activation de l'app, sans fenêtre à montrer) ramène la page,
+                # avec deux gardes : pas pendant les premières secondes après le
+                # lancement, pas deux fois de suite. Même délégué, même compteur.
+                def _activer(attente=0.3):
+                    delegue.applicationDidBecomeActive_(None)
+                    time.sleep(attente)
+                    return appels["ouvrir"]
+                t0 = wing_icone._T0
+                try:
+                    # A. app « installée », JUSTE après le clic Dock (qui a posé _derniere)
+                    wing_icone._T0 = time.monotonic() - 100
+                    n_apres_clic = _activer()
+                    # B. app « jeune », anti-doublon refroidi : seule la garde des
+                    #    premières secondes peut encore refuser
+                    time.sleep(2.1)
+                    wing_icone._T0 = time.monotonic()
+                    n_jeune = _activer()
+                    # C. app « installée », rien de récent : ouvre
+                    wing_icone._T0 = time.monotonic() - 100
+                    n_ouvre = _activer()
+                    # D. aussitôt après : jamais deux fois de suite
+                    n_doublon = _activer()
+                finally:
+                    wing_icone._T0 = t0
+                if (n_apres_clic, n_jeune, n_ouvre, n_doublon) == (1, 1, 2, 2):
+                    ok("Dock : Cmd+Tab ramène la page — ignoré dans les 6 s après le "
+                       "lancement, ignoré juste après un clic sur l'icône, ouvre ensuite, "
+                       "jamais deux fois de suite")
+                else:
+                    echec("Cmd+Tab (activation de l'app) ne se comporte pas comme annoncé",
+                          f"ouvertures cumulées : juste après le clic={n_apres_clic} (attendu 1) · "
+                          f"app jeune={n_jeune} (attendu 1) · ensuite={n_ouvre} "
+                          f"(attendu 2) · aussitôt après={n_doublon} (attendu 2)")
 
     # (g) Windows : bouton de la barre des tâches (fenêtre toujours réduite), PAS d'icône
     #     de zone de notification ; lecture de source (la boucle de messages ne
@@ -226,3 +283,103 @@ def test_icone_app(ui):
            "tourne hors du try de preparer())")
     else:
         echec("l'échec du fil de l'icône Windows n'est pas journalisé", f"{traces}")
+
+    # (i) Windows : ramener la fenêtre de la page ne lève JAMAIS et renvoie False quand
+    #     elle est introuvable ou hors Windows (l'appelant ouvre alors la page).
+    plat0 = sys.platform
+    res = {}
+    try:
+        sys.platform = "linux"
+        res["hors_windows"] = wing_icone.activer_fenetre_page()
+        sys.platform = "win32"          # ici ctypes.WinDLL n'existe pas / EnumWindows lève
+        try:
+            res["erreur_windows"] = wing_icone.activer_fenetre_page()
+        except Exception as e:                           # ne doit PAS arriver
+            res["erreur_windows"] = f"A LEVÉ {e!r}"
+    finally:
+        sys.platform = plat0
+    if res == {"hors_windows": False, "erreur_windows": False}:
+        ok("Windows : activer_fenetre_page() renvoie False (hors Windows, ou si l'API "
+           "échoue) sans jamais lever — la page est alors ouverte normalement")
+    else:
+        echec("activer_fenetre_page() ne se comporte pas comme annoncé", f"{res}")
+
+    # (j) bridge.js : le voile « Wing Bridge est arrêté » — EXÉCUTÉ dans node avec un
+    #     DOM factice : pas avant 3 sondages ratés d'affilée, retiré au premier réussi
+    _controle_voile_js(HERE)
+
+
+_SCRIPT_VOILE = r'''
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const m1 = src.match(/let echecsPoll = 0;[\s\S]*?\nfunction voileMoteurArrete[\s\S]*?\n\}\n/);
+const m2 = src.match(/async function poll\(\) \{[\s\S]*?\n\}\n/);
+if (!m1 || !m2) { console.log("@@" + JSON.stringify({erreur: "fonctions introuvables"})); process.exit(0); }
+const corps = m1[0] + m2[0] + `
+return {poll, presente: () => !!document.getElementById("voileMoteurArrete"),
+        texte: () => (document.getElementById("voileMoteurArrete") || {}).texte};`;
+const els = {};
+const document = {
+  getElementById: (id) => els[id] || null,
+  createElement: () => { const e = {style: {}, children: [], setAttribute() {}, remove() { delete els[this.id]; },
+    appendChild(c) { this.children.push(c); } }; return e; },
+  body: { appendChild: (e) => { els[e.id] = e; e.texte = e.children.map(c => c.textContent).join("|"); } },
+  querySelector: () => null,
+};
+let reponse = "echec";
+const api = async () => { if (reponse === "echec") throw new Error("injoignable"); return {}; };
+const sessionStorage = {getItem: () => null, setItem() {}};
+const t = (k) => "T:" + k;
+const outils = new Function("document", "api", "sessionStorage", "t", "location", corps)(
+  document, api, sessionStorage, t, {reload() {}});
+(async () => {
+  const etapes = [];
+  for (let i = 0; i < 3; i++) { await outils.poll(); etapes.push(outils.presente()); }
+  const texte = outils.texte();
+  reponse = "ok"; await outils.poll(); etapes.push(outils.presente());
+  console.log("@@" + JSON.stringify({etapes, texte}));
+})();
+'''
+
+
+def _controle_voile_js(HERE_):
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    node = shutil.which("node") or next(
+        (c for c in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.exists(c)), None)
+    bridge = (HERE_ / "ui" / "bridge.js").read_text(encoding="utf-8")
+    pb = []
+    if 't("ui.bridge.arrete.titre")' not in bridge or 't("ui.bridge.arrete.texte")' not in bridge:
+        pb.append("les textes du voile ne passent plus par t() (non traduits)")
+    if not node:
+        if pb:
+            echec("voile « moteur arrêté » mal câblé", " ; ".join(pb))
+        note("node introuvable — comportement du voile « moteur arrêté » NON exécuté")
+        return
+    d = Path(tempfile.mkdtemp())
+    try:
+        f = d / "voile.js"
+        f.write_text(_SCRIPT_VOILE, encoding="utf-8")
+        r = subprocess.run([node, str(f), str(HERE_ / "ui" / "bridge.js")],
+                           capture_output=True, text=True, timeout=30)
+    finally:
+        import shutil as _sh
+        _sh.rmtree(d, ignore_errors=True)
+    l = [x for x in r.stdout.splitlines() if x.startswith("@@")]
+    res = json.loads(l[0][2:]) if l else {"erreur": (r.stderr or r.stdout)[-300:]}
+    if "erreur" in res:
+        echec("le contrôle du voile n'a pas pu s'exécuter — contrôle aveugle", res["erreur"])
+        return
+    if res.get("etapes") != [False, False, True, False]:
+        pb.append(f"présence du voile après 1, 2, 3 échecs puis un succès : "
+                  f"{res.get('etapes')} (attendu [False, False, True, False])")
+    if "ui.bridge.arrete.titre" not in str(res.get("texte")):
+        pb.append("le voile n'affiche pas le texte traduit")
+    if pb:
+        echec("voile « moteur arrêté » faux", " ; ".join(pb))
+    else:
+        ok("page : le voile « Wing Bridge est arrêté » n'apparaît qu'au 3ᵉ sondage raté "
+           "d'affilée, avec ses textes traduits, et disparaît au premier succès "
+           "(exécuté dans node)")

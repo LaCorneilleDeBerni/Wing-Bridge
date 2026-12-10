@@ -1264,5 +1264,9 @@
   "ui.icone.ouvrir": "Open Wing Bridge",
   "ui.icone.quitter": "Quit",
   "journal.icone.ok": "🖥️ App icon shown (Dock icon / taskbar)",
-  "journal.icone.ko": "⚠️ App icon unavailable ({err}) — the app keeps running"
+  "journal.icone.ko": "⚠️ App icon unavailable ({err}) — the app keeps running",
+  "journal.moteur.arret_icone": "Stop requested from the app icon (Dock / taskbar)",
+  "ui.bridge.arrete.titre": "Wing Bridge has stopped",
+  "ui.bridge.arrete.texte": "The application is no longer running. You can close this tab. To resume, start Wing Bridge again: this page will reload by itself.",
+  "journal.demarrage.onglet_reconnecte": "An already-open tab reconnected: no second tab is opened"
 }

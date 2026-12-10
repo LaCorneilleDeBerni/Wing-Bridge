@@ -30,6 +30,9 @@ d'environnement `WING_SANS_ICONE=1` : désactive l'icône (secours / diagnostic)
 import os
 import sys
 import threading
+import time
+
+_T0 = time.monotonic()      # heure de chargement du module ≈ démarrage de l'app
 
 
 def _lire(cle, defaut):
@@ -101,11 +104,26 @@ def _preparer_macos(ouvrir, quitter, log):
                         NSImage, NSMenu, NSMenuItem)
     from Foundation import NSObject
 
+    _derniere = [0.0]          # dernier « ouvrir » demandé par l'icône (anti-doublon)
+
     class _Delegue(NSObject):
         # Clic sur l'icône du Dock (app déjà lancée) → rouvre / ramène la page.
         def applicationShouldHandleReopen_hasVisibleWindows_(self, _app, _vis):
+            _derniere[0] = time.monotonic()
             threading.Thread(target=ouvrir, daemon=True).start()
             return True
+
+        # Cmd+Tab (ou toute activation de l'app) : l'app n'a AUCUNE fenêtre à
+        # montrer, donc rien ne se passait. On ramène la page. Gardes : pas dans les
+        # premières secondes (macOS active l'app à son propre lancement, le
+        # démarrage ouvre déjà le navigateur) et pas deux fois de suite (un clic sur
+        # le Dock déclenche aussi « rouvrir » juste avant).
+        def applicationDidBecomeActive_(self, _notif):
+            maintenant = time.monotonic()
+            if maintenant - _T0 < 6.0 or maintenant - _derniere[0] < 2.0:
+                return
+            _derniere[0] = maintenant
+            threading.Thread(target=ouvrir, daemon=True).start()
 
         # « Quitter » du menu du Dock (ou ⌘Q) : le chemin d'arrêt PROPRE, jamais un
         # terminate brut (la wing doit être rendue, l'assistant clavier arrêté).
@@ -268,3 +286,41 @@ def _fil_windows(ouvrir, quitter, log):   # pragma: no cover — Windows seuleme
     while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
         u32.TranslateMessage(ctypes.byref(msg))
         u32.DispatchMessageW(ctypes.byref(msg))
+
+
+def activer_fenetre_page(fragment_titre="Wing \u2192 grandMA3") -> bool:
+    """Windows : ramène au premier plan la fenêtre du navigateur dont le titre
+    contient `fragment_titre` (le titre de la page de l'app). Renvoie True si elle
+    a été trouvée et activée — l'appelant n'ouvre alors PAS un nouvel onglet.
+    False si introuvable (onglet en arrière-plan, autre plateforme, erreur) : il
+    ouvre alors la page normalement. Ne lève jamais.
+    """
+    if not sys.platform.startswith("win"):
+        return False
+    try:   # pragma: no cover — Windows seulement
+        import ctypes
+        from ctypes import wintypes
+        u32 = ctypes.WinDLL("user32", use_last_error=True)
+        trouvee = []
+        proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, _l):
+            if u32.IsWindowVisible(hwnd):
+                n = u32.GetWindowTextLengthW(hwnd)
+                if n:
+                    tampon = ctypes.create_unicode_buffer(n + 1)
+                    u32.GetWindowTextW(hwnd, tampon, n + 1)
+                    if fragment_titre in tampon.value:
+                        trouvee.append(hwnd)
+                        return False
+            return True
+
+        u32.EnumWindows(proto(_cb), 0)
+        if not trouvee:
+            return False
+        hwnd = trouvee[0]
+        if u32.IsIconic(hwnd):
+            u32.ShowWindow(hwnd, 9)            # SW_RESTORE
+        return bool(u32.SetForegroundWindow(hwnd))
+    except Exception:
+        return False

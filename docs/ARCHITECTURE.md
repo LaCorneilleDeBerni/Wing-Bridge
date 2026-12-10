@@ -500,6 +500,32 @@ disparaît avec lui et la nouvelle instance en pose une neuve.
 au premier `_preparer_macos()` ; un second appel dans le même process lèverait une erreur
 (absorbée par le fail-safe). Le moteur ne l'appelle qu'une fois par process.
 
+🔁 **Cmd+Tab ramène la page (macOS).** L'app n'a aucune fenêtre à montrer : activer l'app ne
+faisait rien. Le délégué du Dock implémente `applicationDidBecomeActive_` → `ouvrir`, avec
+deux gardes : ignoré pendant **6 s** après le chargement du module (`_T0` : macOS active l'app
+à son propre lancement, et le démarrage ouvre déjà le navigateur) et jamais **deux fois en
+moins de 2 s** (`_derniere`, que le clic sur le Dock met aussi à jour : il déclenche « rouvrir »
+puis « activer » à la suite). Vu par l'auteur sur Mac (Cmd+Tab et clic Dock).
+
+🪟 **Windows : le clic sur le bouton ne doit pas ouvrir un onglet de plus.** Constaté sur
+l'Asus : chaque clic ouvrait un nouvel onglet (`webbrowser.open`). `main()` passe donc à
+l'icône `_ouvrir_depuis_icone` : si la page est ouverte (`_ui_active()`) et que
+`wing_icone.activer_fenetre_page()` trouve la fenêtre du navigateur dont le titre contient
+« Wing → grandMA3 » (`EnumWindows`, restaure si réduite, `SetForegroundWindow`), on s'arrête
+là ; sinon (onglet en arrière-plan, API en échec, autre plateforme : renvoie `False`, ne lève
+jamais) la page est ouverte normalement. **Non vérifié sur machine réelle.**
+
+📝 **L'arrêt depuis l'icône est tracé.** `_quitter_depuis_icone` écrit
+`journal.moteur.arret_icone` AVANT `arret_propre()` (sans cela, l'arrêt par « Fermer la
+fenêtre » ne laissait aucune ligne dans le journal — constaté sur l'Asus).
+
+🪧 **Page : « Wing Bridge est arrêté ».** Fermer l'app laissait l'onglet affiché comme si tout
+allait bien jusqu'à un rechargement manuel. `poll()` (`ui/bridge.js`) compte les sondages
+ratés d'affilée (`echecsPoll`) : au **3ᵉ** il pose un voile plein écran (`voileMoteurArrete`,
+textes `ui.bridge.arrete.*`), retiré au premier sondage réussi ; au redémarrage de l'app, le
+changement d'`instance` recharge la page toute seule. Une page ne peut pas fermer son propre
+onglet (le navigateur le refuse) : le voile le dit. Contrôle exécuté dans node (DOM factice).
+
 **Non vérifié (à la date de ce paragraphe)** : tout le côté Windows (fenêtre réduite, bouton et
 trait dans la barre, clic = page sans restaurer, « Fermer la fenêtre » = arrêt propre,
 icône tirée de l'exécutable, `SetCurrentProcessExplicitAppUserModelID`) — écrit mais

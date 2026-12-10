@@ -131,6 +131,9 @@ def test_ids(html):
     # ids créés dynamiquement en JS (innerHTML) : légitimes bien qu'absents
     ids_html |= set(re.findall(r"id='([\w-]+)'", html))
     js = _js_de(html)
+    # ids posés par le JS lui-même sur un élément qu'il crée (`el.id = "x"`), ex. le
+    # voile « Wing Bridge est arrêté » : absents du HTML par construction.
+    ids_html |= set(re.findall(r'\.id\s*=\s*["\']([\w-]+)["\']', js))
     vises = set(re.findall(r'getElementById\("([\w-]+)"\)', js))
     vises |= set(re.findall(r"getElementById\('([\w-]+)'\)", js))
     if not vises:

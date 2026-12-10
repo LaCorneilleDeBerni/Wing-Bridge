@@ -23,6 +23,8 @@ time measured *inside* the background manual read (its duration was not measured
 ### Added
 
 - **An icon shows that Wing Bridge is running, and lets you reopen or quit it.** On macOS the app now has its icon in the Dock, with the white dot under it while it runs; a click brings the page back, and right-click → **Quit** stops it cleanly (the wing is handed back first). On Windows the same role is played by a **button in the taskbar** with the usual underline while the app runs and nothing once it is stopped (no icon hidden under the “^” arrow): clicking it opens the page, and right-click on the button → *Close window* stops the app cleanly. It goes with the change below: since closing the tab no longer stops the app, you need somewhere to see that it is still running. If the icon cannot be shown for any reason, the app starts without it as before (`WING_SANS_ICONE=1` turns it off). **Verified on a Mac (macOS 27, Safari)**: icon and dot, click, right-click menu, Quit removes the dot. **Not yet verified on a real Windows machine** — the code is written but has only been checked by reading and by the test suite; the Windows taskbar button is the second design (the first, a notification-area icon, was dropped at the author's request).
+- **Cmd+Tab brings the page back on macOS.** The app has no window of its own, so switching to it did nothing; it now reopens the page (not within the first seconds after launch, and never twice in a row).
+- **The page says when Wing Bridge has stopped.** After ⏻ Quit (or a crash) the open tab looked as if nothing had happened until you reloaded it; it now shows a full-page "Wing Bridge has stopped" notice after a few failed checks, and reloads by itself when the app is started again.
 
 ### Changed
 
@@ -30,6 +32,8 @@ time measured *inside* the background manual read (its duration was not measured
 
 ### Fixed
 
+- **Windows: clicking the taskbar button brings the browser window forward instead of opening one more tab each time** when the page is already open. **Not yet verified on a real machine** (the click opened a new tab on every press in the first Windows test).
+- **Quitting from the app icon is written to the log** (it left no line before).
 - **A page left open from before an engine restart reloads itself.** Its token was out of date, so its clicks were refused while it still looked alive.
 - **"Restart the engine" (🔄) brings the bridge back.** The confirmation text promised that everything would resume, but the bridge stayed stopped. If it was running, the new engine starts it again as soon as the wing is connected.
 - **The shortcuts are sent to grandMA3 again by themselves when it no longer holds them.** grandMA3 does not keep the shortcuts the app sets between two sessions: at every launch it gets its default ones back (seen on Windows: the wing's *Go-* key did nothing after restarting grandMA3 until you clicked the amber dot). While the bridge is running and the plugin answers, the app now notices and sends them again (at most 3 times in 10 minutes, never when a shortcut collides). *Settings → Launch* has a switch for it (on by default).
