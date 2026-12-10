@@ -1436,6 +1436,13 @@ intacte (`a_jour: True` juste après). Le scénario « MA3 relancé ⇒ table re
 zéro » est donc une hypothèse, pas un fait — le défaut a été reproduit par
 dérèglement direct dans MA3, pas par redémarrage.
 
+🔎 **Précision de l'auteur (10/12/2026) : MA3 ne conserve les raccourcis modifiés d'une session
+à l'autre que si le SHOW est sauvegardé.** Les deux relances propres de MA3 qui avaient gardé
+`Alt+B` (mesuré sur l'Asus) avaient un show sauvegardé ; sans sauvegarde, MA3 retrouve ses
+raccourcis par défaut. Non reproduit par un essai dédié (pas de relance avec show non sauvegardé).
+Le renvoi automatique (`shcuts_auto_tick`) est PROUVÉ sous Windows : écart provoqué par OSC
+(`Set KeyboardShortcut 95 …`), corrigé ~2 s plus tard.
+
 ⚠️ **Prérequis, piège vécu** : l'option **ShCuts doit être ACTIVE dans MA3
 lui-même**. Le fichier porte `KeyboardShortcutsActive="Yes"`, mais ça ne prouve
 pas que la console l'a activée : sans cela, les frappes du mode console sont

@@ -51,8 +51,12 @@ function majSanteBridge(s) {
   // s'est révélée INSTABLE entre deux démarrages (30 Hz ou 2,8 Hz, cause non
   // élucidée) : mieux vaut pouvoir le constater d'un coup
   // d'œil que se demander si « ça rame ».
-  const hz = (s.boucle && s.boucle.hz) ? t("ui.sante.bridge.hz", { hz: s.boucle.hz }) : "";
-  const lent = s.boucle && s.boucle.hz && s.boucle.hz < 12;
+  // ⚠️ Wing DÉBRANCHÉE : `s.boucle` garde le dernier relevé (« arrêté — 14,9 Hz »,
+  // « actif 31,5 Hz » vus par l'auteur). Cadence, « lent » et détails n'ont de sens
+  // que wing présente : sinon on n'affiche AUCUN chiffre périmé.
+  const vivante = !!s.wing;
+  const hz = (vivante && s.boucle && s.boucle.hz) ? t("ui.sante.bridge.hz", { hz: s.boucle.hz }) : "";
+  const lent = vivante && s.boucle && s.boucle.hz && s.boucle.hz < 12;
   // Quand c'est lent, on dit CE QU'ON MESURE plutôt que « lent » tout court.
   // « 0 réponse » = la wing ne répond pas du tout (piste : interface USB non
   // revendiquée après un redémarrage) ; sinon elle répond, mais lentement.
@@ -64,11 +68,11 @@ function majSanteBridge(s) {
   // 👁 Ce que la boucle avalait en silence avant l'audit du 25/09/2026 :
   // écritures DMX/LED refusées par la wing, tours abandonnés sur erreur.
   // Affiché dès qu'il y en a — un compteur qu'on ne voit pas ne sert à rien.
-  if (s.boucle && s.boucle.ecritures_ko > 0) {
+  if (vivante && s.boucle && s.boucle.ecritures_ko > 0) {
     detail += plural("ui.sante.bridge.ecritures_ko", s.boucle.ecritures_ko,
                      { err: s.boucle.ecriture_err || "?" });
   }
-  if (s.boucle && s.boucle.erreurs_tour > 0) {
+  if (vivante && s.boucle && s.boucle.erreurs_tour > 0) {
     detail += plural("ui.sante.bridge.erreurs_tour", s.boucle.erreurs_tour);
   }
   // ⚠️ PRIORITAIRE sur tout le reste de la pastille : un thread mort ne se
@@ -81,6 +85,11 @@ function majSanteBridge(s) {
     setHealth("hBridge", "", t("ui.sante.bridge.usb_morte"));
   } else if (tm.dmx_listener) {
     setHealth("hBridge", "", t("ui.sante.bridge.dmx_morte"));
+  } else if (s.mode === "bridge" && !s.wing) {
+    // Le mode « bridge » veut dire « l'utilisateur veut la wing active » : il reste
+    // vrai wing débranchée. Sans ce cas la pastille restait verte avec la dernière
+    // cadence connue (31,5 Hz) alors qu'il n'y avait plus rien au bout du câble.
+    setHealth("hBridge", "warn", t("ui.sante.bridge.attente_wing"));
   } else if (s.mode === "bridge") {
     setHealth("hBridge", lent ? "warn" : "on",
               (lent ? t("ui.sante.bridge.lent") : t("ui.sante.bridge.actif")) + hz + detail);

@@ -152,6 +152,19 @@ def _preparer_macos(ouvrir, quitter, log):
                 app.setApplicationIconImage_(img)
         delegue = _Delegue.alloc().init()
         app.setDelegate_(delegue)
+        # 🐛 MESURÉ (wing branchée, même build, mode bridge) : avec l'icône du Dock la
+        # boucle USB tombait à ~7,7 Hz au lieu de ~31 Hz — macOS met une app du Dock
+        # SANS fenêtre visible en « App Nap » et retarde ses minuteries. On le
+        # désactive pour toute la vie du process (sans empêcher la veille du Mac).
+        # Référence gardée : l'activité s'arrête si l'objet est libéré.
+        try:
+            from Foundation import NSProcessInfo
+            options = 0x00FFFFFF | (0xFF << 32)   # UserInitiatedAllowingIdleSystemSleep | LatencyCritical
+            boucle._activite = NSProcessInfo.processInfo().beginActivityWithOptions_reason_(
+                options, "Wing Bridge: real-time USB link to the wing")
+        except Exception as e:
+            if log:
+                log("journal.icone.ko", err=e)
         if log:
             log("journal.icone.ok")
         # Référence gardée vivante : NSApplication ne retient pas son délégué.

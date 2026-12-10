@@ -628,7 +628,7 @@
   "journal.reglage.demarrage_auto_off": "Automatic bridge start at launch disabled",
   "journal.demarrage.reprise_bridge": "Engine restart: the bridge was running, it will start again as soon as the wing is connected",
   "journal.demarrage.auto_arme": "Automatic start: the bridge will start as soon as the wing is connected",
-  "journal.shcut.auto": "↻ Shortcuts sent again to grandMA3 automatically: {n} no longer matched (grandMA3 can get its default shortcuts back, for example after a Windows restart)",
+  "journal.shcut.auto": "↻ Shortcuts sent again to grandMA3 automatically: {n} no longer matched (grandMA3 only keeps modified shortcuts if the show is saved; otherwise it gets its default shortcuts back)",
   "journal.reglage.shcuts_auto_on": "Automatic shortcut resend ENABLED",
   "journal.reglage.shcuts_auto_off": "Automatic shortcut resend disabled",
   "ui.param.shcuts_auto.label": "Send the shortcuts to grandMA3 again automatically when it no longer holds them (bridge started)",
@@ -1267,5 +1267,6 @@
   "journal.moteur.arret_icone": "Stop requested from the app icon (Dock / taskbar)",
   "ui.bridge.arrete.titre": "Wing Bridge has stopped",
   "ui.bridge.arrete.texte": "The application is no longer running. You can close this tab. To resume, start Wing Bridge again: this page will reload by itself.",
-  "journal.demarrage.onglet_reconnecte": "An already-open tab reconnected: no second tab is opened"
+  "journal.demarrage.onglet_reconnecte": "An already-open tab reconnected: no second tab is opened",
+  "ui.sante.bridge.attente_wing": "waiting for the wing — resumes by itself as soon as it is plugged back in"
 }

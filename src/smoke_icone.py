@@ -327,8 +327,15 @@ def test_icone_app(ui):
     #     DOM factice : pas avant 3 sondages ratés d'affilée, retiré au premier réussi
     _controle_voile_js(HERE)
 
+    # (m) pastille « Bridge » wing DÉBRANCHÉE : orange « en attente », plus de vert
+    #     avec la dernière cadence connue (signalé par l'auteur le 10/12/2026)
+    _controle_pastille_bridge_sans_wing(HERE)
+
     # (k) démarrage : pas de 2ᵉ onglet quand l'ancien s'est reconnecté
     _controle_ouverture_demarrage(HERE)
+
+    # (l) macOS : App Nap désactivé AVANT app.run() (sans quoi la boucle USB tombe à ~7,7 Hz)
+    _controle_app_nap(HERE)
 
 
 _SCRIPT_VOILE = r'''
@@ -498,3 +505,192 @@ def _controle_ouverture_demarrage(HERE_):
     else:
         ok("démarrage : le navigateur s'ouvre après 3 s, sauf si un onglet déjà ouvert s'est "
            "reconnecté (exécuté avec _ui_active / _ouvrir_url factices)")
+
+
+# ── (l) App Nap ───────────────────────────────────────────────────────────────
+# 🐛 MESURÉ (wing branchée, même build, mode bridge) : avec l'icône du Dock la boucle USB
+# tombait à ~7,7 Hz au lieu de ~31 Hz (macOS met en « App Nap » une app du Dock sans
+# fenêtre visible). Désactiver App Nap AVANT `app.run()` (qui ne rend jamais la main) et
+# GARDER la référence de l'activité ramène ~31 Hz. Le contrôle exécute la vraie `boucle()`
+# dans un process à part, avec NSApplication / NSProcessInfo factices.
+_SCRIPT_NAP = r'''
+import sys, json
+sys.path.insert(0, sys.argv[1]); mode = sys.argv[2]
+import AppKit, Foundation, wing_icone
+ordre = []
+class App:
+    def setActivationPolicy_(self, *a): pass
+    def setApplicationIconImage_(self, *a): pass
+    def setDelegate_(self, *a): pass
+    def run(self): ordre.append("run")
+class NSApp:
+    @staticmethod
+    def sharedApplication(): return App()
+class Info:
+    def beginActivityWithOptions_reason_(self, o, r):
+        if mode == "echec": raise RuntimeError("simulé")
+        ordre.append("nap"); return object()
+class NSPI:
+    @staticmethod
+    def processInfo(): return Info()
+AppKit.NSApplication = NSApp
+Foundation.NSProcessInfo = NSPI
+logs = []
+b = wing_icone.preparer(lambda: None, lambda: None, log=lambda *a, **k: logs.append(a[0]))
+b()
+print("@@" + json.dumps({"ordre": ordre, "logs": logs, "garde": hasattr(b, "_activite")}))
+'''
+
+
+def _jouer_nap(HERE_, mode):
+    import subprocess
+    r = subprocess.run([sys.executable, "-c", _SCRIPT_NAP, str(HERE_), mode],
+                       capture_output=True, text=True, timeout=40,
+                       env={**os.environ, "WING_SANS_ICONE": ""})
+    l = [x for x in r.stdout.splitlines() if x.startswith("@@")]
+    return json.loads(l[0][2:]) if l else {"erreur": (r.stderr or r.stdout)[-300:]}
+
+
+def _controle_app_nap(HERE_):
+    """App Nap désactivé avant app.run(), référence gardée, échec journalisé sans bloquer."""
+    src = (HERE_ / "wing_icone.py").read_text(encoding="utf-8")
+    i_nap = src.find("beginActivityWithOptions_reason_")
+    i_run = src.find("app.run()")
+    pb = []
+    if i_nap < 0:
+        pb.append("beginActivityWithOptions_reason_ absent : App Nap n'est plus désactivé")
+    elif i_run < 0 or i_nap > i_run:
+        pb.append("App Nap est désactivé APRÈS app.run() (qui ne rend jamais la main)")
+    if "boucle._activite" not in src:
+        pb.append("la référence de l'activité n'est plus conservée (libérée = App Nap revient)")
+    if pb:
+        echec("App Nap mal désactivé dans l'icône macOS", " ; ".join(pb))
+        return
+    if sys.platform != "darwin":
+        ok("App Nap : désactivé avant app.run() avec référence gardée (lecture de source ; "
+           "exécution sur macOS seulement)")
+        return
+    try:
+        import objc      # noqa: F401
+        import AppKit    # noqa: F401
+    except Exception as e:
+        note(f"App Nap : exécution non faite ici (pyobjc absent : {e})")
+        return
+    normal, panne = _jouer_nap(HERE_, "normal"), _jouer_nap(HERE_, "echec")
+    if "erreur" in normal or "erreur" in panne:
+        echec("le script App Nap a planté — contrôle aveugle",
+              str(normal.get("erreur") or panne.get("erreur")))
+        return
+    if normal.get("ordre") != ["nap", "run"]:
+        pb.append(f"ordre des appels {normal.get('ordre')} (attendu : App Nap puis run)")
+    if not normal.get("garde"):
+        pb.append("référence de l'activité non conservée (boucle._activite)")
+    if "journal.icone.ko" in normal.get("logs", []):
+        pb.append("journal.icone.ko écrit alors que tout va bien")
+    if panne.get("ordre") != ["run"] or "journal.icone.ko" not in panne.get("logs", []):
+        pb.append(f"échec d'App Nap : {panne} (attendu : run quand même + journal.icone.ko)")
+    if pb:
+        echec("App Nap : comportement de boucle() faux", " ; ".join(pb))
+    else:
+        ok("App Nap désactivé AVANT app.run(), référence conservée ; si l'appel échoue, "
+           "journal.icone.ko et l'app tourne quand même (boucle() exécutée avec AppKit factice)")
+
+
+_SCRIPT_PASTILLE = r'''
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const m = src.match(/function majSanteBridge\(s\) \{[\s\S]*?\n\}\n/);
+if (!m) { console.log("@@" + JSON.stringify({erreur: "majSanteBridge introuvable"})); process.exit(0); }
+let derniere = null;
+const setHealth = (id, cls, val) => { derniere = {id, cls, val}; };
+const t = (k, p) => (p && p.hz !== undefined) ? ` · ${p.hz} Hz` : "T:" + k;
+const plural = (k, n, p) => "P:" + k;
+const majSanteBridge = new Function("setHealth", "t", "plural", m[0] + "\nreturn majSanteBridge;")(setHealth, t, plural);
+function cas(s) { derniere = null; majSanteBridge(s); return derniere; }
+const saine = {hz: 31.5, vides: 0, t_read: 1};
+const lente = {hz: 7.7, vides: 0, t_read: 1};
+console.log("@@" + JSON.stringify({
+  a: cas({mode: "bridge", wing: false, boucle: saine, thread_mort: {}}),
+  b: cas({mode: "bridge", wing: true,  boucle: saine, thread_mort: {}}),
+  c: cas({mode: "bridge", wing: true,  boucle: lente, thread_mort: {}}),
+  d: cas({mode: "bridge", wing: false, boucle: saine, thread_mort: {usb_loop: true}}),
+  e: cas({mode: "idle",   wing: false, boucle: saine, thread_mort: {}}),
+  f: cas({mode: "idle",   wing: false, boucle: {hz: 14.9, vides: 2, t_read: 5, ecritures_ko: 3, erreurs_tour: 1}, thread_mort: {}}),
+  f2: cas({mode: "idle",  wing: false, boucle: {hz: 7.7, vides: 3, t_read: 9, claim: "x"}, thread_mort: {}}),
+  g: cas({mode: "learn",  wing: false, boucle: {hz: 14.9, vides: 2, t_read: 5}, thread_mort: {}}),
+  h: cas({mode: "idle",   wing: true,  boucle: {hz: 14.9, vides: 0, t_read: 1}, thread_mort: {}}),
+  h2: cas({mode: "bridge", wing: true, boucle: {hz: 9, vides: 2, t_read: 5, ecritures_ko: 3}, thread_mort: {}}),
+}));
+'''
+
+
+def _controle_pastille_bridge_sans_wing(HERE_):
+    """Pastille « Bridge » : mode bridge + wing absente = orange « en attente de la wing »,
+    SANS cadence. Les autres états ne bougent pas. Exécuté dans node (vrai majSanteBridge)."""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    pb = []
+    for lg in ("fr", "en"):
+        cat = json.loads((HERE_ / "locales" / f"{lg}.json").read_text(encoding="utf-8"))
+        if not cat.get("ui.sante.bridge.attente_wing"):
+            pb.append(f"clé ui.sante.bridge.attente_wing absente de {lg}.json")
+    node = shutil.which("node") or next(
+        (c for c in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.exists(c)), None)
+    bridge = (HERE_ / "ui" / "bridge.js").read_text(encoding="utf-8")
+    if not node:
+        i_att = bridge.find("ui.sante.bridge.attente_wing")
+        i_bri = bridge.find('else if (s.mode === "bridge") {')
+        if i_att < 0 or (i_bri >= 0 and i_att > i_bri):
+            pb.append("la branche « wing absente » manque ou vient APRÈS la branche bridge")
+        if pb:
+            echec("pastille Bridge sans wing mal câblée", " ; ".join(pb))
+        else:
+            ok("pastille Bridge : branche « en attente de la wing » avant la branche bridge")
+        note("node introuvable — pastille Bridge sans wing NON exécutée (lecture de source)")
+        return
+    d = Path(tempfile.mkdtemp())
+    try:
+        f = d / "pastille.js"
+        f.write_text(_SCRIPT_PASTILLE, encoding="utf-8")
+        r = subprocess.run([node, str(f), str(HERE_ / "ui" / "bridge.js")],
+                           capture_output=True, text=True, timeout=30)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    l = [x for x in r.stdout.splitlines() if x.startswith("@@")]
+    res = json.loads(l[0][2:]) if l else {"erreur": (r.stderr or r.stdout)[-300:]}
+    if "erreur" in res:
+        echec("le contrôle de la pastille Bridge n'a pas pu s'exécuter — contrôle aveugle",
+              res["erreur"])
+        return
+    a, b, c, dd, e, f, f2, g, h, h2 = (res.get(k) or {} for k in
+                                      ("a", "b", "c", "d", "e", "f", "f2", "g", "h", "h2"))
+    if a.get("cls") != "warn" or a.get("val") != "T:ui.sante.bridge.attente_wing":
+        pb.append(f"bridge + wing absente : {a} (attendu orange « en attente de la wing », "
+                  f"sans cadence)")
+    if b.get("cls") != "on" or b.get("val") != "T:ui.sante.bridge.actif · 31.5 Hz":
+        pb.append(f"bridge + wing branchée saine : {b} (attendu vert « actif » + cadence)")
+    if c.get("cls") != "warn" or not str(c.get("val", "")).startswith("T:ui.sante.bridge.lent"):
+        pb.append(f"bridge + wing branchée lente : {c} (attendu orange « lent »)")
+    if dd.get("cls") != "" or dd.get("val") != "T:ui.sante.bridge.usb_morte":
+        pb.append(f"thread USB mort, wing absente : {dd} (attendu rouge, PRIORITAIRE)")
+    if e.get("cls") != "off" or not str(e.get("val", "")).startswith("T:ui.sante.bridge.arrete"):
+        pb.append(f"mode repos, wing absente : {e} (attendu « arrêté »)")
+    # Wing absente : AUCUN chiffre périmé (cadence, vides, écritures refusées) dans la pastille.
+    for nom, cas_, cls_attendue in (("repos", f, "off"), ("repos, cadence périmée LENTE", f2, "off"),
+                                  ("apprentissage", g, "warn")):
+        v = str(cas_.get("val", ""))
+        if cas_.get("cls") != cls_attendue or "Hz" in v or "P:" in v or "lent" in v:
+            pb.append(f"mode {nom}, wing absente : {cas_} (attendu {cls_attendue!r} sans Hz ni détail)")
+    # Wing présente : comportement d'avant strictement inchangé.
+    if h.get("cls") != "off" or "14.9 Hz" not in str(h.get("val", "")):
+        pb.append(f"mode repos, wing branchée : {h} (attendu « arrêté » + cadence affichée)")
+    if h2.get("cls") != "warn" or "P:ui.sante.bridge.ecritures_ko" not in str(h2.get("val", "")) \
+            or not str(h2.get("val", "")).startswith("T:ui.sante.bridge.lent"):
+        pb.append(f"bridge lent + écritures refusées, wing branchée : {h2} (attendu « lent » + détails)")
+    if pb:
+        echec("pastille Bridge : état faux quand la wing est débranchée", " ; ".join(pb))
+    else:
+        ok("pastille Bridge : wing débranchée → orange « en attente de la wing » sans cadence ; "
+           "wing branchée saine/lente, thread mort et repos inchangés (exécuté dans node)")

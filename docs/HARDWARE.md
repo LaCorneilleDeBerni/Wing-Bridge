@@ -525,6 +525,14 @@ Les deux états **alternaient parfaitement** d'un démarrage à l'autre —
 d'initialisation est identique dans les deux cas (journal), durée identique
 (~2 s), aucun message de différence.
 
+> 🐢 **Autre cause possible d'une cadence basse (10/12/2026) : l'App Nap de l'icône du Dock.**
+> Avec l'icône du Dock et sans désactiver App Nap, la boucle tombait à ~7,7 Hz (écriture
+> 12-37 ms, lecture < 1 ms) au lieu de ~31 Hz ; sans icône ou avec App Nap désactivé : ~31 Hz
+> (mesure A/B, même build et même matériel). Ce n'est ni l'état « 2,7 Hz » ci-dessus (lecture
+> de ~330 ms) ni un défaut de la wing ou de l'adaptateur. Le pill orange « SLOW USB loop » est
+> la même alerte dans les deux cas : regarder `read` et `write` du message pour les distinguer.
+> Détail : `docs/ARCHITECTURE.md`, « Piège App Nap ».
+
 ### ❌ Essayé sans succès — NE PAS REFAIRE
 
 - **purger le canal de lecture à la connexion** (drain 40 × 5 ms) : sans effet ;

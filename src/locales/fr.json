@@ -629,7 +629,7 @@
   "journal.reglage.demarrage_auto_off": "Démarrage automatique du bridge au lancement désactivé",
   "journal.demarrage.reprise_bridge": "Redémarrage du moteur : le bridge tournait, il redémarrera dès que la wing sera connectée",
   "journal.demarrage.auto_arme": "Démarrage automatique : le bridge démarrera dès que la wing sera connectée",
-  "journal.shcut.auto": "↻ Raccourcis renvoyés automatiquement à grandMA3 : {n} ne correspondaient plus (grandMA3 peut retrouver ses raccourcis par défaut, par exemple après un redémarrage de Windows)",
+  "journal.shcut.auto": "↻ Raccourcis renvoyés automatiquement à grandMA3 : {n} ne correspondaient plus (grandMA3 ne garde les raccourcis modifiés que si le show est sauvegardé ; sinon il retrouve ses raccourcis par défaut)",
   "journal.reglage.shcuts_auto_on": "Renvoi automatique des raccourcis ACTIVÉ",
   "journal.reglage.shcuts_auto_off": "Renvoi automatique des raccourcis désactivé",
   "ui.param.shcuts_auto.label": "Renvoyer automatiquement les raccourcis à grandMA3 quand il ne les tient plus (bridge démarré)",
@@ -1267,5 +1267,6 @@
   "journal.moteur.arret_icone": "Arrêt demandé depuis l'icône de l'app (Dock / barre des tâches)",
   "ui.bridge.arrete.titre": "Wing Bridge est arrêté",
   "ui.bridge.arrete.texte": "L'application ne tourne plus. Tu peux fermer cet onglet. Pour reprendre, relance Wing Bridge : cette page se rechargera toute seule.",
-  "journal.demarrage.onglet_reconnecte": "Un onglet déjà ouvert s'est reconnecté : pas de second onglet"
+  "journal.demarrage.onglet_reconnecte": "Un onglet déjà ouvert s'est reconnecté : pas de second onglet",
+  "ui.sante.bridge.attente_wing": "en attente de la wing — reprise automatique dès qu'elle est rebranchée"
 }

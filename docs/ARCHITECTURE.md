@@ -496,6 +496,19 @@ disparaît avec lui et la nouvelle instance en pose une neuve.
 
 👻 **Pas d'icône fantôme sous Windows** : le bouton est celui d'une fenêtre du process ; `arret_propre()` finit par `os._exit(0)`, Windows détruit la fenêtre et le bouton disparaît avec le process (ce qui n'était PAS vrai d'une icône de zone de notification, retirée seulement à la sortie de la boucle).
 
+🐢 **Piège App Nap (macOS) — NE JAMAIS retirer sa désactivation.** Une app du Dock SANS fenêtre
+visible est mise en « App Nap » par macOS, qui retarde ses minuteries : la boucle USB de la wing
+tombait à **~7,7 Hz au lieu de ~31 Hz** (pastille Bridge orange, « SLOW USB loop »). Trouvé par
+l'auteur avec la wing branchée le 10/12/2026. Mesure A/B, même build #290, mode bridge, même
+matériel : **sans icône** (`WING_SANS_ICONE=1`) **31 Hz** ; **avec icône 7,7 Hz** ; **avec icône +
+App Nap désactivé** (build #291) **30,7-31,2 Hz**. `boucle()` appelle donc
+`NSProcessInfo.processInfo().beginActivityWithOptions_reason_(…)` AVANT `app.run()` (qui ne rend
+jamais la main) et garde la référence dans `boucle._activite` (libérée, l'activité s'arrête).
+Cause : supposée, non démontrée au sens strict (le correctif la lève). Règle : après TOUTE
+modification de l'icône, **vérifier la cadence avec la wing branchée** (bridge démarré, ~31 Hz) ;
+l'app tournait sans wing pendant tous les essais de l'icône, c'est pourquoi rien ne l'a montré
+plus tôt. Contrôle de fumée n°85 (l) : exécute la vraie `boucle()` avec AppKit factice.
+
 ⚠️ **Piège macOS** : la classe du délégué (`_Delegue`) est enregistrée auprès d'Objective-C
 au premier `_preparer_macos()` ; un second appel dans le même process lèverait une erreur
 (absorbée par le fail-safe). Le moteur ne l'appelle qu'une fois par process.

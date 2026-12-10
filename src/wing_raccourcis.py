@@ -385,12 +385,13 @@ def shcuts_auto_tick(maintenant=None) -> bool:
     """Renvoie TOUT SEUL les raccourcis quand grandMA3 ne les tient plus. Vrai si un
     renvoi est parti.
 
-    🐛 grandMA3 ne garde pas toujours les `Set KeyboardShortcut` d'une session à l'autre :
-    constaté sous Windows après un redémarrage de Windows avec MA3 ouvert (Go- redevenu
-    `Ctrl+Space`, la touche de la wing ne faisait plus rien tant qu'on ne cliquait pas la
-    pastille). ⚠️ Deux relances propres de MA3 seul ont, elles, GARDÉ les raccourcis
-    (mesuré sur l'Asus) : la perte n'est donc pas systématique à chaque lancement. Le
-    bridge DÉMARRÉ dit que l'utilisateur veut sa wing active : on resynchronise.
+    🐛 grandMA3 ne garde les `Set KeyboardShortcut` d'une session à l'autre QUE si le show
+    est SAUVEGARDÉ (précision de l'auteur) : sinon il retrouve ses raccourcis par défaut
+    (constaté sous Windows : Go- redevenu `Ctrl+Space`, la touche de la wing ne faisait
+    plus rien tant qu'on ne cliquait pas la pastille). Les deux relances propres de MA3
+    qui ont GARDÉ les raccourcis (mesuré sur l'Asus) avaient un show sauvegardé : la perte
+    n'est donc pas systématique à chaque lancement. Le bridge DÉMARRÉ dit que
+    l'utilisateur veut sa wing active : on resynchronise.
     Renvoi automatique prouvé sous Windows (écart provoqué, corrigé en ~2 s).
 
     Garde-fous : seulement bridge démarré, plugin qui répond (sinon on ne SAIT pas),
