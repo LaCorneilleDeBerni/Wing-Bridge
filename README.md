@@ -153,8 +153,9 @@ shortcut*). If the grandMA3 plugin changed, press *Install the plugin* again.
    background (and keeps the wing), so an accidental close or a browser reload
    never cuts a show. Relaunch the app, or type the address again, to get the
    page back. An icon tells you it is still running: the **Dock icon with its
-   white dot** on macOS, the **notification-area icon** on Windows — click it to
-   reopen the page, or right-click → **Quit** to stop. The **⏻ Quit** button
+   white dot** on macOS, the **taskbar button** (with its underline) on Windows — click it to
+   reopen the page; right-click → **Quit** (macOS) or **Close window**
+   (Windows) to stop. The **⏻ Quit** button
    does the same; the wing then goes back to its bootloader.
 5. **Set up the firmware.** Without firmware, the **Bridge** tab shows a
    “Firmware not configured” banner; its **Setup** button points to **Settings →

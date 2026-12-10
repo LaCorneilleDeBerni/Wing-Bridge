@@ -3,7 +3,7 @@
 smoke_icone.py — Wing Bridge
 =============================
 Icône « l'app tourne » (`wing_icone.py`) : icône du Dock avec son point (macOS),
-zone de notification (Windows). Voir smoke_core.py pour ok/echec/note/section.
+bouton de la barre des tâches avec son trait (Windows). Voir smoke_core.py pour ok/echec/note/section.
 
 🔒 Rien ici n'ouvre de vraie icône ni ne lance de boucle d'application : on
 vérifie les portes (désactivation, root), le fail-safe, le câblage dans `main()`,
@@ -29,7 +29,9 @@ def test_icone_app(ui):
 
     Réinjections : porte WING_SANS_ICONE ignorée ; root non écarté ; exception de
     l'icône qui remonte ; serveur plus déplacé sur un fil ; « Quitter » = terminate
-    brut ; délégué qui laisse macOS terminer ; clé de langue manquante.
+    brut ; délégué qui laisse macOS terminer ; clé de langue manquante ; Windows :
+    icône de zone de notification revenue, fenêtre non réduite, « Fermer » qui détruit
+    au lieu de passer par l'arrêt propre, fil qui lève sans journal.
     """
     section("85. Icône « l'app tourne » : jamais bloquante, « Quitter » = arrêt propre")
     import wing_icone
@@ -177,14 +179,50 @@ def test_icone_app(ui):
                           f"(attendu 1) · reopen→{reouv} (attendu True) · "
                           f"ouvrir×{appels['ouvrir']} (attendu 1)")
 
-    # (g) Windows : l'icône est retirée à la sortie et revient si l'Explorateur redémarre
+    # (g) Windows : bouton de la barre des tâches (fenêtre toujours réduite), PAS d'icône
+    #     de zone de notification ; lecture de source (la boucle de messages ne
+    #     s'exécute que sous Windows)
     pb = []
-    if "NIM_DELETE" not in code or "Shell_NotifyIconW(NIM_DELETE" not in code:
-        pb.append("l'icône n'est plus retirée à la fin du fil")
-    if "TaskbarCreated" not in code:
-        pb.append("l'icône ne revient plus après un redémarrage de l'Explorateur")
+    if "Shell_NotifyIconW" in code_sans_com:
+        pb.append("une icône de zone de notification est revenue (Shell_NotifyIconW)")
+    for jeton in ("WS_EX_APPWINDOW", "SW_SHOWMINNOACTIVE"):
+        if jeton not in code_sans_com:
+            pb.append(f"{jeton} absent : plus de bouton dans la barre des tâches / "
+                      f"fenêtre non réduite")
+    m = re.search(r"if msg == WM_SYSCOMMAND[^\n]*:\s*\n(?P<c>(?:[ \t]{16,}[^\n]*\n)+)",
+                  code_sans_com)
+    if not m or "_ouvrir()" not in m.group("c") or "return 0" not in m.group("c"):
+        pb.append("restaurer/agrandir ne fait plus « ouvrir la page + fenêtre reste "
+                  "réduite (return 0) »")
+    m = re.search(r"if msg == WM_CLOSE:\s*\n(?P<c>(?:[ \t]{16,}[^\n]*\n)+)", code_sans_com)
+    if not m or "quitter" not in m.group("c") or "return 0" not in m.group("c") \
+            or "DestroyWindow" in m.group("c") or "PostQuitMessage" in m.group("c"):
+        pb.append("« Fermer la fenêtre » ne passe plus par l'arrêt propre (quitter) "
+                  "avec return 0")
     if pb:
-        echec("icône Windows : cycle de vie incomplet", " ; ".join(pb))
+        echec("bouton de barre des tâches Windows mal conçu", " ; ".join(pb))
     else:
-        ok("Windows : icône retirée à la sortie et remise après redémarrage de "
-           "l'Explorateur (lecture de source — NON exécuté ici)")
+        ok("Windows : bouton de barre des tâches (fenêtre réduite, aucune icône de zone "
+           "de notification) ; clic = ouvre la page sans restaurer ; « Fermer la "
+           "fenêtre » = arrêt propre (lecture de source — NON exécuté ici)")
+
+    # (h) Windows : un fil d'icône qui lève est journalisé (garde de _preparer_windows) —
+    #     EXÉCUTÉ : le fil tourne hors du try de preparer()
+    fil0 = wing_icone._fil_windows
+    traces = []
+    try:
+        def _plante(*a, **k):
+            raise OSError("fenêtre refusée")
+        wing_icone._fil_windows = _plante
+        wing_icone._preparer_windows(lambda: None, lambda: None,
+                                     lambda cle, **kw: traces.append((cle, kw)))
+        fin = time.time() + 3
+        while time.time() < fin and not traces:
+            time.sleep(0.02)
+    finally:
+        wing_icone._fil_windows = fil0
+    if traces and traces[0][0] == "journal.icone.ko" and "err" in traces[0][1]:
+        ok("Windows : si le fil de l'icône lève, « journal.icone.ko » est écrit (le fil "
+           "tourne hors du try de preparer())")
+    else:
+        echec("l'échec du fil de l'icône Windows n'est pas journalisé", f"{traces}")

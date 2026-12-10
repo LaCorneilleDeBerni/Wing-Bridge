@@ -1595,7 +1595,7 @@ def main(open_browser: bool = True):
         threading.Thread(target=_keyboard_watchdog, daemon=True,
                          name="kbd_watchdog").start()
 
-    # Icône « l'app tourne » (barre de menus / zone de notification) : fermer
+    # Icône « l'app tourne » (Dock macOS / barre des tâches Windows) : fermer
     # l'onglet ne coupe plus rien, il faut un endroit où VOIR l'app et l'arrêter.
     # Sur macOS l'icône exige le fil principal : le serveur HTTP passe alors sur
     # un autre fil. Toute erreur d'icône laisse l'ancien comportement (jamais

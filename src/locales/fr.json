@@ -1263,6 +1263,6 @@
   "ui.icone.info": "Wing Bridge est en marche",
   "ui.icone.ouvrir": "Ouvrir Wing Bridge",
   "ui.icone.quitter": "Quitter",
-  "journal.icone.ok": "🖥️ Icône de l'app affichée (barre de menus / zone de notification)",
+  "journal.icone.ok": "🖥️ Icône de l'app affichée (icône du Dock / barre des tâches)",
   "journal.icone.ko": "⚠️ Icône de l'app indisponible ({err}) — l'app tourne quand même"
 }

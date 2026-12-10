@@ -27,7 +27,7 @@ ne l'est pas (voir plus bas).
 | Assistant clavier (mode console) | ✅ `wing_keyboard_windows.py` — `SendInput` + vol de focus minimal |
 | Détection de grandMA3 | ✅ `wing_ma3.py`, branches Windows |
 | Capture du firmware intégrée | ✅ Windows x64 **uniquement** (USBPcap vendoré) |
-| Icône « l'app tourne » (zone de notification) | ⚠️ `wing_icone.py` (`Shell_NotifyIconW`, ctypes) — **écrite mais NON vérifiée sur une vraie machine** (v1.1.1) ; peut être masquée sous la flèche « ^ » |
+| Icône « l'app tourne » (bouton de la barre des tâches) | ⚠️ `wing_icone.py` (petite fenêtre toujours réduite, ctypes) — bouton + trait tant que l'app tourne, rien une fois éteinte ; clic = ouvre la page, « Fermer la fenêtre » = arrêt propre ; **écrite mais NON vérifiée sur une vraie machine** (v1.1.1) |
 | `vm_active()` (détection de VM, purement informatif) | ❌ non porté — renvoie toujours `False`, le champ `vm` du diagnostic est inerte |
 | Windows **ARM** | ❌ non supporté : USBPcap n'a pas de pilote ARM64 signé, grandMA2 onPC n'existe qu'en x64 |
 

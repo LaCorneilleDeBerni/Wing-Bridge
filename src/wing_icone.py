@@ -2,8 +2,8 @@
 """
 wing_icone.py — Wing Bridge
 ============================
-Icône « l'app tourne » : icône du Dock avec son point (macOS) ou zone de
-notification (Windows). Ouvrir la page et quitter proprement en partent.
+Icône « l'app tourne » : icône du Dock avec son point (macOS) ou bouton dans la
+barre des tâches avec son trait (Windows). Ouvrir la page et quitter proprement en partent.
 
 🔑 POURQUOI (décision de l'auteur, v1.1.1) : fermer l'onglet ne coupe plus l'app
 (seul « ⏻ Quitter » l'éteint). Il faut donc un endroit où VOIR que l'app tourne
@@ -15,8 +15,11 @@ Deux contraintes de plateforme, d'où deux formes :
               que `main()` exécute sur le fil principal, le serveur HTTP passant
               sur un autre fil. (`launcher` rend la main
               aussitôt : c'est le MOTEUR lui-même qui porte l'icône et son point.)
-  • Windows — l'icône vit dans un fil à elle (fenêtre cachée + boucle de messages,
-              `Shell_NotifyIconW` via ctypes, aucune dépendance en plus).
+  • Windows — une petite fenêtre toujours réduite, dans un fil à elle (boucle de
+              messages, ctypes, aucune dépendance en plus) : Windows lui donne un
+              bouton dans la barre des tâches, avec son trait, qui disparaît à
+              l'arrêt. Pas d'icône de zone de notification (décision de l'auteur :
+              une vraie icône en bas, rien quand c'est éteint).
 
 🔒 FAIL-SAFE : toute erreur ici ne doit JAMAIS empêcher l'app de démarrer. Sans
 icône possible (pas de session graphique, repli administrateur, bibliothèque
@@ -140,14 +143,29 @@ def _preparer_macos(ouvrir, quitter, log):
     return boucle
 
 
-# ── Windows : zone de notification ────────────────────────────────────────────
+# ── Windows : bouton dans la barre des tâches (trait sous l'icône = l'app tourne) ─
 
 def _preparer_windows(ouvrir, quitter, log):
-    threading.Thread(target=_fil_windows, args=(ouvrir, quitter, log),
-                     daemon=True, name="icone_zone_notif").start()
+    def _garde():
+        # Le fil tourne HORS du try de preparer() : sans ce garde, une erreur de
+        # création de la fenêtre ne serait jamais journalisée (excepthook seulement).
+        try:
+            _fil_windows(ouvrir, quitter, log)
+        except Exception as e:
+            if log:
+                log("journal.icone.ko", err=e)
+    threading.Thread(target=_garde, daemon=True, name="icone_barre_taches").start()
 
 
 def _fil_windows(ouvrir, quitter, log):   # pragma: no cover — Windows seulement
+    """Une petite fenêtre, TOUJOURS réduite : Windows lui donne un bouton dans la
+    barre des tâches (icône de l'app + trait tant qu'elle existe), qui disparaît à
+    l'arrêt du process. Aucune icône cachée sous la flèche « ^ » (volontaire).
+      • clic sur le bouton (« restaurer ») → ouvre/actualise la page, la fenêtre
+        reste réduite ;
+      • « Fermer la fenêtre » (clic droit sur le bouton) → arrêt PROPRE
+        (`quitter`), jamais une fermeture brute.
+    """
     import ctypes
     from ctypes import wintypes
 
@@ -155,25 +173,12 @@ def _fil_windows(ouvrir, quitter, log):   # pragma: no cover — Windows seuleme
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     s32 = ctypes.WinDLL("shell32", use_last_error=True)
 
-    WM_USER, WM_COMMAND, WM_DESTROY = 0x0400, 0x0111, 0x0002
-    WM_LBUTTONDBLCLK, WM_RBUTTONUP = 0x0203, 0x0205
-    NIM_ADD, NIM_DELETE = 0, 2
-    NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
-    MF_STRING, MF_SEPARATOR, MF_GRAYED = 0, 0x800, 1
-    TPM_RIGHTBUTTON, TPM_RETURNCMD, TPM_BOTTOMALIGN = 2, 0x100, 0x20
-    MSG_ICONE = WM_USER + 20
-    ID_OUVRIR, ID_QUITTER = 1001, 1002
+    WM_CLOSE, WM_DESTROY, WM_SYSCOMMAND, WM_SETICON = 0x0010, 0x0002, 0x0112, 0x0080
+    SC_RESTORE, SC_MAXIMIZE = 0xF120, 0xF030
+    WS_CAPTION, WS_SYSMENU, WS_MINIMIZEBOX = 0x00C00000, 0x00080000, 0x00020000
+    WS_EX_APPWINDOW = 0x00040000
+    SW_SHOWMINNOACTIVE = 7
     LRESULT = ctypes.c_ssize_t
-
-    class NOTIFYICONDATAW(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND),
-                    ("uID", wintypes.UINT), ("uFlags", wintypes.UINT),
-                    ("uCallbackMessage", wintypes.UINT), ("hIcon", wintypes.HICON),
-                    ("szTip", wintypes.WCHAR * 128), ("dwState", wintypes.DWORD),
-                    ("dwStateMask", wintypes.DWORD), ("szInfo", wintypes.WCHAR * 256),
-                    ("uVersion", wintypes.UINT), ("szInfoTitle", wintypes.WCHAR * 64),
-                    ("dwInfoFlags", wintypes.DWORD), ("guidItem", ctypes.c_byte * 16),
-                    ("hBalloonIcon", wintypes.HICON)]
 
     WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT,
                                  wintypes.WPARAM, wintypes.LPARAM)
@@ -194,56 +199,28 @@ def _fil_windows(ouvrir, quitter, log):   # pragma: no cover — Windows seuleme
                                     wintypes.DWORD, ctypes.c_int, ctypes.c_int,
                                     ctypes.c_int, ctypes.c_int, wintypes.HWND,
                                     wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
-    u32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t,
-                                wintypes.LPCWSTR]
-    u32.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int,
-                                   ctypes.c_int, ctypes.c_int, wintypes.HWND,
-                                   wintypes.LPVOID]
-    u32.CreatePopupMenu.restype = wintypes.HMENU
+    u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                 wintypes.LPARAM]
+    u32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     s32.ExtractIconW.restype = wintypes.HICON
     s32.ExtractIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT]
     u32.LoadIconW.restype = wintypes.HICON
     u32.LoadIconW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
     k32.GetModuleHandleW.restype = wintypes.HINSTANCE
 
-    info = _lire("ui.icone.info", "Wing Bridge est en marche")
-    t_ouvrir = _lire("ui.icone.ouvrir", "Ouvrir Wing Bridge")
-    t_quitter = _lire("ui.icone.quitter", "Quitter")
-    tache_creee = u32.RegisterWindowMessageW("TaskbarCreated")
-    etat = {"hwnd": None, "nid": None}
+    titre = _lire("ui.icone.titre", "Wing Bridge")
 
-    def _ajouter():
-        s32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(etat["nid"]))
-
-    def _menu(hwnd):
-        m = u32.CreatePopupMenu()
-        u32.AppendMenuW(m, MF_STRING | MF_GRAYED, 0, info)
-        u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
-        u32.AppendMenuW(m, MF_STRING, ID_OUVRIR, t_ouvrir)
-        u32.AppendMenuW(m, MF_STRING, ID_QUITTER, t_quitter)
-        pt = wintypes.POINT()
-        u32.GetCursorPos(ctypes.byref(pt))
-        u32.SetForegroundWindow(hwnd)          # sinon le menu ne se ferme pas au clic ailleurs
-        cmd = u32.TrackPopupMenu(m, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_BOTTOMALIGN,
-                                 pt.x, pt.y, 0, hwnd, None)
-        u32.DestroyMenu(m)
-        return cmd
+    def _ouvrir():
+        threading.Thread(target=ouvrir, daemon=True).start()
 
     def _proc(hwnd, msg, wparam, lparam):
         try:
-            if msg == MSG_ICONE:
-                if lparam == WM_LBUTTONDBLCLK:
-                    threading.Thread(target=ouvrir, daemon=True).start()
-                elif lparam == WM_RBUTTONUP:
-                    cmd = _menu(hwnd)
-                    if cmd == ID_OUVRIR:
-                        threading.Thread(target=ouvrir, daemon=True).start()
-                    elif cmd == ID_QUITTER:
-                        threading.Thread(target=quitter, daemon=True).start()
-                return 0
-            if msg == tache_creee and etat["nid"] is not None:
-                _ajouter()                     # l'Explorateur a redémarré : on se remet
-                return 0
+            if msg == WM_SYSCOMMAND and (wparam & 0xFFF0) in (SC_RESTORE, SC_MAXIMIZE):
+                _ouvrir()                      # le clic sur le bouton ouvre la page…
+                return 0                       # …et la fenêtre RESTE réduite
+            if msg == WM_CLOSE:
+                threading.Thread(target=quitter, daemon=True).start()
+                return 0                       # c'est l'arrêt propre qui met fin au process
             if msg == WM_DESTROY:
                 u32.PostQuitMessage(0)
                 return 0
@@ -252,37 +229,38 @@ def _fil_windows(ouvrir, quitter, log):   # pragma: no cover — Windows seuleme
         return u32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
     proc = WNDPROC(_proc)                      # gardé vivant : sinon plantage au 1er message
-    hinst = k32.GetModuleHandleW(None)
-    classe = WNDCLASSW()
-    classe.lpfnWndProc = proc
-    classe.hInstance = hinst
-    classe.lpszClassName = "WingBridgeIcone"
-    if not u32.RegisterClassW(ctypes.byref(classe)):
-        raise OSError(ctypes.get_last_error(), "RegisterClassW")
-    hwnd = u32.CreateWindowExW(0, "WingBridgeIcone", "Wing Bridge", 0,
-                               0, 0, 0, 0, None, None, hinst, None)
-    if not hwnd:
-        raise OSError(ctypes.get_last_error(), "CreateWindowExW")
 
-    # Icône de l'exécutable (celle de l'app) ; icône système par défaut sinon.
+    # Identité d'application explicite : le bouton porte SON icône et se range seul,
+    # au lieu de se fondre dans le groupe générique de l'exécutable.
+    try:
+        s32.SetCurrentProcessExplicitAppUserModelID("LaCorneilleDeBerni.WingBridge")
+    except Exception:
+        pass
+
+    hinst = k32.GetModuleHandleW(None)
     hicon = None
     try:
-        hicon = s32.ExtractIconW(hinst, sys.executable, 0)
+        hicon = s32.ExtractIconW(hinst, sys.executable, 0)   # icône de l'exécutable
     except Exception:
         hicon = None
     if not hicon or hicon == 1:
-        hicon = u32.LoadIconW(None, ctypes.c_void_p(32512))    # IDI_APPLICATION
+        hicon = u32.LoadIconW(None, ctypes.c_void_p(32512))  # IDI_APPLICATION
 
-    nid = NOTIFYICONDATAW()
-    nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
-    nid.hWnd = hwnd
-    nid.uID = 1
-    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
-    nid.uCallbackMessage = MSG_ICONE
-    nid.hIcon = hicon
-    nid.szTip = info[:127]
-    etat["hwnd"], etat["nid"] = hwnd, nid
-    _ajouter()
+    classe = WNDCLASSW()
+    classe.lpfnWndProc = proc
+    classe.hInstance = hinst
+    classe.hIcon = hicon
+    classe.lpszClassName = "WingBridgeBouton"
+    if not u32.RegisterClassW(ctypes.byref(classe)):
+        raise OSError(ctypes.get_last_error(), "RegisterClassW")
+    hwnd = u32.CreateWindowExW(WS_EX_APPWINDOW, "WingBridgeBouton", titre,
+                               WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+                               0, 0, 320, 120, None, None, hinst, None)
+    if not hwnd:
+        raise OSError(ctypes.get_last_error(), "CreateWindowExW")
+    for taille in (0, 1):                      # ICON_SMALL, ICON_BIG
+        u32.SendMessageW(hwnd, WM_SETICON, taille, hicon)
+    u32.ShowWindow(hwnd, SW_SHOWMINNOACTIVE)   # réduite, sans prendre le focus
     if log:
         log("journal.icone.ok")
 
@@ -290,4 +268,3 @@ def _fil_windows(ouvrir, quitter, log):   # pragma: no cover — Windows seuleme
     while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
         u32.TranslateMessage(ctypes.byref(msg))
         u32.DispatchMessageW(ctypes.byref(msg))
-    s32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))

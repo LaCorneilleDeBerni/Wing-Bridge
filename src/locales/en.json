@@ -1263,6 +1263,6 @@
   "ui.icone.info": "Wing Bridge is running",
   "ui.icone.ouvrir": "Open Wing Bridge",
   "ui.icone.quitter": "Quit",
-  "journal.icone.ok": "🖥️ App icon shown (menu bar / notification area)",
+  "journal.icone.ok": "🖥️ App icon shown (Dock icon / taskbar)",
   "journal.icone.ko": "⚠️ App icon unavailable ({err}) — the app keeps running"
 }

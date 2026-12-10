@@ -462,7 +462,7 @@ encore (le poll n'exige pas de jeton) mais ses écritures étaient refusées.
 ⚠️ **Seul « ⏻ Quitter » éteint l'app** (la veille de l'ordinateur ou une coupure
 réseau ne tuent rien non plus).
 
-### Icône « l'app tourne » : Dock (macOS), zone de notification (Windows) — `wing_icone.py`
+### Icône « l'app tourne » : Dock (macOS), barre des tâches (Windows) — `wing_icone.py`
 
 **Pourquoi.** Fermer l'onglet ne coupe plus rien (voir ci-dessus) : il faut un endroit où
 VOIR que l'app tourne encore, et d'où la rouvrir ou l'arrêter sans retrouver l'onglet.
@@ -471,10 +471,10 @@ tous les deux jours).
 
 | | macOS | Windows |
 |---|---|---|
-| Forme | icône du **Dock**, avec son point blanc tant que le moteur tourne | icône de la **zone de notification** (`Shell_NotifyIconW`, ctypes, aucune dépendance) |
-| Fil | **fil principal** : la boucle `NSApplication` l'exige. `main()` déplace donc `server.serve_forever` sur un fil (`http_serveur`) et exécute `boucle_icone()` sur le principal | un fil à elle (`icone_zone_notif`) : fenêtre cachée + boucle de messages ; le serveur reste sur le principal |
-| Clic | clic sur l'icône (app déjà lancée) → `applicationShouldHandleReopen` rouvre/actualise la page | double-clic → rouvre la page |
-| Menu | clic droit : « Ouvrir Wing Bridge » + « Quitter » (⌘Q compris : `applicationShouldTerminate_` **annule** le terminate de macOS et lance `arret_propre`) | clic droit : « Ouvrir Wing Bridge » + « Quitter » |
+| Forme | icône du **Dock**, avec son point blanc tant que le moteur tourne | **bouton de la barre des tâches** avec son trait tant que le moteur tourne : une petite fenêtre TOUJOURS réduite (`WS_EX_APPWINDOW`, `SW_SHOWMINNOACTIVE`), ctypes, aucune dépendance. Aucune icône de zone de notification (écartée à la demande de l'auteur) |
+| Fil | **fil principal** : la boucle `NSApplication` l'exige. `main()` déplace donc `server.serve_forever` sur un fil (`http_serveur`) et exécute `boucle_icone()` sur le principal | un fil à elle (`icone_barre_taches`) : fenêtre réduite + boucle de messages ; le serveur reste sur le principal. Un garde journalise `journal.icone.ko` si ce fil lève (il tourne hors du `try` de `preparer()`) |
+| Clic | clic sur l'icône (app déjà lancée) → `applicationShouldHandleReopen` rouvre/actualise la page | clic sur le bouton (`SC_RESTORE`) → rouvre la page, la fenêtre **reste réduite** (`return 0`) |
+| Menu | clic droit : « Ouvrir Wing Bridge » + « Quitter » (⌘Q compris : `applicationShouldTerminate_` **annule** le terminate de macOS et lance `arret_propre`) | clic droit sur le bouton → « Fermer la fenêtre » = `WM_CLOSE` → `quitter` (`arret_propre`), `return 0` : jamais de destruction directe |
 
 ⚠️ **Le point du Dock n'existe que parce que le MOTEUR est une vraie application.** `launcher`
 rend la main aussitôt : il ne peut pas le porter. C'est `wing_server` lui-même qui passe en
@@ -494,11 +494,14 @@ bibliothèque (pyobjc) est absente ; ou toute exception survient en préparant l
 (journal `journal.icone.ko`). Un appel de `🔄` (`os.execv`) remplace le process : l'icône
 disparaît avec lui et la nouvelle instance en pose une neuve.
 
+👻 **Pas d'icône fantôme sous Windows** : le bouton est celui d'une fenêtre du process ; `arret_propre()` finit par `os._exit(0)`, Windows détruit la fenêtre et le bouton disparaît avec le process (ce qui n'était PAS vrai d'une icône de zone de notification, retirée seulement à la sortie de la boucle).
+
 ⚠️ **Piège macOS** : la classe du délégué (`_Delegue`) est enregistrée auprès d'Objective-C
 au premier `_preparer_macos()` ; un second appel dans le même process lèverait une erreur
 (absorbée par le fail-safe). Le moteur ne l'appelle qu'une fois par process.
 
-**Non vérifié (à la date de ce paragraphe)** : tout le côté Windows (`Shell_NotifyIconW`,
-boucle de messages, icône tirée de l'exécutable) — écrit mais jamais exécuté sur une
-vraie machine ; la visibilité sous la flèche « ^ » (icônes masquées par défaut) ; le
-comportement de l'antivirus face à l'exécutable qui ajoute une icône.
+**Non vérifié (à la date de ce paragraphe)** : tout le côté Windows (fenêtre réduite, bouton et
+trait dans la barre, clic = page sans restaurer, « Fermer la fenêtre » = arrêt propre,
+icône tirée de l'exécutable, `SetCurrentProcessExplicitAppUserModelID`) — écrit mais
+jamais exécuté sur une vraie machine ; ouverture de la page à chaque clic (nouvel onglet
+ou onglet existant ? à mesurer sous Opera) ; Alt+Tab (une fenêtre réduite y figure).

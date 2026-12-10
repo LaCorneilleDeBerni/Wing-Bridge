@@ -68,7 +68,7 @@ ce silence que ce fichier casse.
                                  favori non confiné ; save écrasait la config sûre
   test_acces_reseau             Windows : l'écoute DMX (donc l'invite du pare-feu) attend la
                                 demande de l'utilisateur ; migration des réglages d'avant
-  test_icone_app                icône « l'app tourne » (Dock / zone de notification) : jamais
+  test_icone_app                icône « l'app tourne » (Dock / barre des tâches) : jamais
                                 bloquante, « Quitter » passe par l'arrêt propre, serveur sur un fil
   test_recherche_maj            recherche de mise à jour : seul appel sortant, silencieuse,
                                 confinée au dépôt, éteignable (aucun accès Internet en test)
