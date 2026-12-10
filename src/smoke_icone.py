@@ -286,18 +286,37 @@ def test_icone_app(ui):
 
     # (i) Windows : ramener la fenêtre de la page ne lève JAMAIS et renvoie False quand
     #     elle est introuvable ou hors Windows (l'appelant ouvre alors la page).
+    # ⚠️ Portable : sur une VRAIE machine Windows, l'appel réel trouverait la fenêtre
+    # de la page ouverte (et la mettrait au premier plan pendant le build !). On
+    # remplace donc ctypes.WinDLL par une fonction qui LÈVE, sur toutes les plateformes
+    # (constaté sur l'Asus : le contrôle d'origine y renvoyait True).
+    import ctypes
     plat0 = sys.platform
+    avait_windll = hasattr(ctypes, "WinDLL")
+    windll0 = getattr(ctypes, "WinDLL", None)
+
+    def _windll_qui_leve(*a, **k):
+        raise OSError("API Windows indisponible (simulé)")
+
     res = {}
     try:
         sys.platform = "linux"
         res["hors_windows"] = wing_icone.activer_fenetre_page()
-        sys.platform = "win32"          # ici ctypes.WinDLL n'existe pas / EnumWindows lève
+        sys.platform = "win32"
+        ctypes.WinDLL = _windll_qui_leve
         try:
             res["erreur_windows"] = wing_icone.activer_fenetre_page()
         except Exception as e:                           # ne doit PAS arriver
             res["erreur_windows"] = f"A LEVÉ {e!r}"
     finally:
         sys.platform = plat0
+        if avait_windll:
+            ctypes.WinDLL = windll0
+        else:
+            try:
+                del ctypes.WinDLL
+            except AttributeError:
+                pass
     if res == {"hors_windows": False, "erreur_windows": False}:
         ok("Windows : activer_fenetre_page() renvoie False (hors Windows, ou si l'API "
            "échoue) sans jamais lever — la page est alors ouverte normalement")
