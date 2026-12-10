@@ -374,11 +374,14 @@ foreach ($f in $fenetres) {
     $onglets = $f.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tab)
     foreach ($o in $onglets) {
         if ($o.Current.Name.StartsWith('__TITRE__')) {
+            $h = [System.IntPtr]$f.Current.NativeWindowHandle
+            # Restaurer AVANT de sélectionner : sélectionné pendant que la fenêtre est
+            # réduite, l'onglet n'est pas redessiné à la restauration (page NOIRE, Opera,
+            # Asus 10/12/2026). Pause : laisser la fenêtre se redessiner.
+            if ([WB.U]::IsIconic($h)) { [void][WB.U]::ShowWindow($h, 9); Start-Sleep -Milliseconds 300 }
             $sel = $o.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
             $sel.Select()
             Start-Sleep -Milliseconds 300
-            $h = [System.IntPtr]$f.Current.NativeWindowHandle
-            if ([WB.U]::IsIconic($h)) { [void][WB.U]::ShowWindow($h, 9) }
             if ([WB.U]::SetForegroundWindow($h)) { Write-Output '__JETON__' }
             exit 0
         }

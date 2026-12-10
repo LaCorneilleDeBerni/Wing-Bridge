@@ -124,7 +124,7 @@ def test_icone_app(ui):
         pb.append("_ouvrir_depuis_icone a disparu de main()")
     else:
         corps = "\n".join(l.split("#")[0] for l in mo.group("c").splitlines())
-        for jeton in ("_ui_active()", "activer_fenetre_page()", "_ouvrir_url(url)"):
+        for jeton in ("activer_fenetre_page()", "_ouvrir_url(url)"):
             if jeton not in corps:
                 pb.append(f"_ouvrir_depuis_icone n'utilise plus {jeton}")
     if not re.search(r"if boucle_icone is not None:\s*\n\s*threading\.Thread\("
@@ -987,6 +987,10 @@ def _controle_onglet_cache(HERE_):
                       "Chrome_WidgetWin_1", "MozillaWindowClass", wing_icone._JETON_UIA):
             if jeton not in decode:
                 pb.append(f"le script UIA ne contient plus « {jeton} »")
+        i_res, i_sel = decode.find("ShowWindow($h, 9)"), decode.find(".Select()")
+        if i_res < 0 or i_sel < 0 or i_res > i_sel:
+            pb.append("le script UIA doit RESTAURER la fenêtre réduite AVANT Select() "
+                      "(sinon page noire à la restauration)")
         if "InvokePattern" in decode:
             pb.append("le script UIA utilise InvokePattern (un onglet se SÉLECTIONNE)")
         if "__TITRE__" in decode or "__JETON__" in decode:
@@ -1042,7 +1046,7 @@ def _controle_onglet_cache(HERE_):
         sys.platform = plat0
         wing_icone.subprocess.run = run0
 
-    # (3) le câblage : titre → UIA → _ouvrir_url, UIA seulement si la page est vivante
+    # (3) le câblage : titre → UIA → _ouvrir_url, UIA même si ui_active est faux
     src = (HERE_ / "wing_ui.py").read_text(encoding="utf-8")
     m = re.search(r"^( +)def _ouvrir_depuis_icone\(\):\n(.*?)^\1def _quitter_depuis_icone",
                   src, re.S | re.M)
@@ -1053,7 +1057,7 @@ def _controle_onglet_cache(HERE_):
         cas = {}
         for nom, actif, titre, uia in (("titre_ok", True, True, True), ("uia_ok", True, False, True),
                                        ("rien_ne_marche", True, False, False),
-                                       ("page_morte", False, True, True)):
+                                       ("page_inactive_onglet_cache", False, False, True)):
             ordre = []
 
             class _W:
@@ -1073,7 +1077,8 @@ def _controle_onglet_cache(HERE_):
             g["_ouvrir_depuis_icone"]()
             cas[nom] = ordre
         attendu = {"titre_ok": ["titre"], "uia_ok": ["titre", "uia"],
-                   "rien_ne_marche": ["titre", "uia", "url"], "page_morte": ["url"]}
+                   "rien_ne_marche": ["titre", "uia", "url"],
+                   "page_inactive_onglet_cache": ["titre", "uia"]}
         if cas != attendu:
             pb.append(f"ordre des essais du clic : {cas} (attendu {attendu})")
 
@@ -1087,5 +1092,5 @@ def _controle_onglet_cache(HERE_):
     else:
         ok("Windows : onglet caché → UI Automation (-EncodedCommand, Select jamais Invoke, "
            "sans shell, avec délai) ; seul le jeton donne True, tout le reste False sans lever ; "
-           "clic : titre → UIA → onglet, UIA jamais si la page est morte (simulé, rien n'a "
+           "clic : titre → UIA → onglet, UIA aussi quand ui_active est faux (page cachée bridée) (simulé, rien n'a "
            "tourné sur un vrai Windows)")

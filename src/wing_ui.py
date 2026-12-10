@@ -1645,7 +1645,10 @@ def main(open_browser: bool = True):
         # la fenêtre est introuvable (onglet en arrière-plan), on ouvre la page.
         # Onglet caché derrière d'autres (titre de fenêtre = onglet AFFICHÉ) : UI
         # Automation le sélectionne. Seulement ici, sur le clic (jamais au démarrage).
-        if sys.platform.startswith("win") and _ui_active():
+        # Sans condition sur _ui_active() : une page cachée voit ses minuteurs bridés par
+        # le navigateur et passe « inactive » alors que son onglet existe (Asus, 10/12/2026) ;
+        # on retomberait sur une NOUVELLE fenêtre. Page vraiment absente : ≈ 1 s perdue.
+        if sys.platform.startswith("win"):
             if wing_icone.activer_fenetre_page():
                 return
             if wing_icone.activer_onglet_page(log=log):
