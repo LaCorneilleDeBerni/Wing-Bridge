@@ -235,6 +235,15 @@ button.btn {
   padding: 9px 16px; font-size: 14px; cursor: pointer; font-weight: 500;
 }
 button.btn:hover { border-color: var(--muted); }
+/* Lien présenté comme un bouton (« Écrire un e-mail ») : même aspect que button.btn,
+   sans le bleu souligné du navigateur. */
+a.btn {
+  display: inline-block; text-decoration: none;
+  background: var(--card2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 9px 16px; font-size: 14px; cursor: pointer; font-weight: 500;
+}
+a.btn:hover { border-color: var(--muted); }
 button.btn.primary { background: var(--accent); color: #14171c; border: none; }
 button.btn.primary:hover { filter: brightness(1.1); }
 button.btn.danger { color: var(--red); }
