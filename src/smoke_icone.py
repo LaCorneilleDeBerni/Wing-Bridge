@@ -955,5 +955,5 @@ def _controle_fenetre_dediee(HERE_, ui):
            "--app, Opera par utilisateur compris ; Firefox -new-window) ; Internet Explorer, inconnu ou illisible "
            "→ repli, jamais un autre navigateur ; arguments "
            "exacts, sans shell ni profil ; Popen qui lève → repli ; sans effet hors Windows ; "
-           "filet : sans page connectée au bout de 10 s → onglet ordinaire ; Opera en --new-window (il ignore --app) ; "
+           "filet : sans page connectée au bout de 30 s → onglet ordinaire ; Opera en --new-window (il ignore --app) ; "
            "_ouvrir_url retombe sur l'onglet (simulé, rien n'a tourné sur un vrai Windows)")

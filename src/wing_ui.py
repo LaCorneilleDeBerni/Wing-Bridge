@@ -1246,7 +1246,9 @@ def _ouvrir_url(url: str) -> bool:
         return False
 
 
-DELAI_VERIF_FENETRE_S = 10.0   # > UI_PING_FRAIS_S : le temps qu'une page batte le cœur
+DELAI_VERIF_FENETRE_S = 30.0   # > UI_PING_FRAIS_S ; large : un navigateur lancé À FROID restaure sa session
+                               # (tous ses onglets) avant de charger la page — constaté sur l'Asus : un
+                               # délai de 10 s ajoutait un 2e onglet à un Opera simplement lent
 
 
 def _verifier_fenetre(url: str) -> None:

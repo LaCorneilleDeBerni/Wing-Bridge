@@ -486,7 +486,7 @@ icône de barre de menus, a été essayée puis remplacée à la demande de l'au
 rendue, l'assistant clavier arrêté). Contrôle `test_icone_app` : aucun `terminate_(`,
 `sys.exit(`, `os._exit(`, `os.kill(` dans `wing_icone.py`.
 
-**Windows : fenêtre dédiée.** `_ouvrir_url` essaie d'abord `wing_icone.ouvrir_fenetre_dediee()` : le navigateur par défaut en mode application (Chromium sauf Opera) ou en nouvelle fenêtre (Opera, Firefox, qui ignorent ou n'ont pas `--app`), avec un filet de 10 s (`_verifier_fenetre`) qui ouvre l'onglet ordinaire si la page ne s'est pas connectée, pour que le bouton de la barre des tâches retrouve toujours la fenêtre par son titre ; sinon `webbrowser.open` comme avant (détails : `docs/WINDOWS.md`). Fermer cette fenêtre n'arrête pas l'app, comme un onglet.
+**Windows : fenêtre dédiée.** `_ouvrir_url` essaie d'abord `wing_icone.ouvrir_fenetre_dediee()` : le navigateur par défaut en mode application (Chromium sauf Opera) ou en nouvelle fenêtre (Opera, Firefox, qui ignorent ou n'ont pas `--app`), avec un filet de 30 s (`_verifier_fenetre` ; 10 s ajoutait un 2e onglet à un Opera lancé à froid, qui restaure d'abord toute sa session) qui ouvre l'onglet ordinaire si la page ne s'est pas connectée, pour que le bouton de la barre des tâches retrouve toujours la fenêtre par son titre ; sinon `webbrowser.open` comme avant (détails : `docs/WINDOWS.md`). Fermer cette fenêtre n'arrête pas l'app, comme un onglet.
 
 🔒 **Fail-safe : l'icône ne bloque JAMAIS le démarrage.** `wing_icone.preparer()` renvoie
 `None` — et `main()` sert comme avant — si : la variable d'environnement
