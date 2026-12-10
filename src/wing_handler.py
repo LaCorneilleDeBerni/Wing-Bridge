@@ -319,6 +319,7 @@ class Handler(BaseHTTPRequestHandler):
         ("/api/plugin_slot", "_post_plugin_slot"),
         ("/api/osc/target", "_post_osc_target"),
         ("/api/diagnostic", "_post_diagnostic"),
+        ("/api/rapport", "_post_rapport"),
         ("/api/osc/listen", "_post_osc_listen"),
         ("/api/osc/listen/clear", "_post_osc_listen_clear"),
         ("/api/console/open_settings", "_post_console_open_settings"),
@@ -1292,6 +1293,49 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         self._json({"ok": True, "path": str(dest), "name": dest.name})
+
+    def _post_rapport(self, body):
+        """« Signaler un bug » / « Suggérer une amélioration » : prépare le rapport
+        (anonymisé) que l'UTILISATEUR enverra lui-même. Rien ne part d'ici.
+        {"type": "bug"|"idee", "texte": ≤ 2000 car., "enregistrer": bool,
+         "ouvrir": bool, "frais": bool}
+        → {titre, corps_court, rapport_complet, url_github, mailto, adresse}
+        (+ name si "enregistrer"). "ouvrir" ouvre la page de l'issue dans le
+        navigateur PAR DÉFAUT (geste de l'utilisateur : l'app ne se connecte à
+        rien). "frais" force un nouveau diagnostic (ouverture du dialogue)."""
+        import wing_ui as core
+        import wing_rapport
+        type_ = wv.choix(body, "type", wing_rapport.TYPES)
+        texte = wv.texte(body, "texte", wing_rapport.LONGUEUR_TEXTE_MAX, "")
+        enregistrer = wv.booleen(body, "enregistrer", False)
+        ouvrir = wv.booleen(body, "ouvrir", False)
+        frais = wv.booleen(body, "frais", False)
+        try:
+            diag = wing_rapport.diagnostic_recent(core.texte_diagnostic, time.time(), frais)
+            res = wing_rapport.construire(type_, texte, diag)
+            if enregistrer:
+                dest = core.ecrire_fichier(res["rapport_complet"], "wing-bridge-report")
+                res["name"] = dest.name
+                try:
+                    if sys.platform == "darwin":
+                        core.run_in_user_session(["open", "-R", str(dest)], timeout=5)
+                    elif sys.platform.startswith("win"):
+                        subprocess.Popen(["explorer", "/select," + str(dest)],
+                                         creationflags=0x08000000)
+                except Exception:
+                    pass
+            if ouvrir:
+                if sys.platform == "darwin":
+                    core.run_in_user_session(["open", res["url_github"]], timeout=5)
+                else:
+                    import webbrowser
+                    webbrowser.open(res["url_github"])
+                core.log("journal.rapport.ouvert", type=type_)
+        except Exception as e:
+            self._json({"ok": False, "error": str(e)}, 500)
+            return
+        res["ok"] = True
+        self._json(res)
 
     def _post_osc_listen(self, body):
         # {"port": 8001} — 0 pour arrêter. Phase d'OBSERVATION : on

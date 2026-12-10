@@ -1737,3 +1737,129 @@ function majMasquer() {
   const bar = document.getElementById("majBar");
   if (bar) bar.style.display = "none";
 }
+
+
+// ── Signaler un bug / suggérer une amélioration ─────────────────────────────
+// Prépare un rapport ANONYMISÉ (route /api/rapport) que l'utilisateur envoie
+// lui-même : issue GitHub pré-remplie, copie (e-mail sans compte GitHub) ou
+// fichier. Rien ne part tout seul. L'aperçu affiche EXACTEMENT ce qui est joint.
+let _rapport = {type: "bug", dernier: null, minuteur: null, n: 0};
+
+function rapportMsg(texte, ok) {
+  const m = document.getElementById("rapportMsg");
+  m.textContent = texte || "";
+  m.style.color = ok === true ? "var(--green)" : ok === false ? "var(--red)" : "";
+}
+
+function rapportBoutons(actifs) {
+  for (const id of ["rapportBtnGithub", "rapportBtnCopier", "rapportBtnFichier"])
+    document.getElementById(id).disabled = !actifs;
+}
+
+async function rapportCharger(frais) {
+  // Un numéro par appel : la réponse d'une saisie plus ancienne ne remplace pas la
+  // plus récente (le diagnostic peut prendre un moment).
+  const n = ++_rapport.n;
+  rapportBoutons(false);
+  let d;
+  try {
+    d = await api("/api/rapport", {type: _rapport.type,
+      texte: document.getElementById("rapportTexte").value, frais: !!frais});
+  } catch (e) { d = {ok: false, error: t("ui.commun.moteur_injoignable")}; }
+  if (n !== _rapport.n) return null;
+  if (!d.ok) {
+    _rapport.dernier = null;
+    document.getElementById("rapportApercu").value = "";
+    rapportMsg(t("ui.modale.rapport.erreur", {err: d.error || t("ui.commun.erreur")}), false);
+    return null;
+  }
+  _rapport.dernier = d;
+  document.getElementById("rapportApercu").value = d.rapport_complet;
+  const mail = document.getElementById("rapportBtnMail");
+  if (d.mailto) { mail.href = d.mailto; mail.hidden = false; } else { mail.hidden = true; }
+  document.getElementById("rapportAideMail").textContent = d.adresse
+    ? t("ui.modale.rapport.aide_adresse", {adresse: d.adresse})
+    : t("ui.modale.rapport.aide_sans_adresse");
+  rapportBoutons(true);
+  rapportMsg("");
+  return d;
+}
+
+function rapportOuvrir(type) {
+  _rapport.type = type;
+  _rapport.dernier = null;
+  document.getElementById("rapportTitre").textContent =
+    t(type === "idee" ? "ui.modale.rapport.titre_idee" : "ui.modale.rapport.titre_bug");
+  document.getElementById("rapportLabel").textContent =
+    t(type === "idee" ? "ui.modale.rapport.label_idee" : "ui.modale.rapport.label_bug");
+  document.getElementById("rapportTexte").value = "";
+  document.getElementById("rapportApercu").value = t("ui.modale.rapport.chargement");
+  rapportMsg("");
+  document.getElementById("voileRapport").classList.add("ouvert");
+  rapportCharger(true);
+}
+
+function rapportFermer(ev) {
+  if (ev && ev.target && ev.target.id !== "voileRapport") return;
+  clearTimeout(_rapport.minuteur);
+  _rapport.n++;                                  // une réponse tardive est ignorée
+  document.getElementById("voileRapport").classList.remove("ouvert");
+}
+
+function rapportSaisie() {
+  // Pas de nouvel appel à chaque lettre : on attend une courte pause.
+  rapportBoutons(false);
+  clearTimeout(_rapport.minuteur);
+  _rapport.minuteur = setTimeout(() => rapportCharger(false), 600);
+}
+
+// Presse-papiers : l'API moderne, sinon un textarea temporaire. Renvoie true/false.
+async function copierTexte(txt) {
+  try {
+    if (navigator.clipboard && window.isSecureContext !== false) {
+      await navigator.clipboard.writeText(txt);
+      return true;
+    }
+  } catch (e) { /* repli ci-dessous */ }
+  try {
+    const z = document.createElement("textarea");
+    z.value = txt; z.style.position = "fixed"; z.style.opacity = "0";
+    document.body.appendChild(z); z.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(z);
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+async function rapportCopier() {
+  if (!_rapport.dernier) return;
+  const ok = await copierTexte(_rapport.dernier.rapport_complet);
+  rapportMsg(t(ok ? "ui.modale.rapport.copie_ok" : "ui.modale.rapport.copie_echec"), ok);
+  if (!ok) document.getElementById("rapportApercu").select();
+}
+
+async function rapportGithub() {
+  const d = _rapport.dernier;
+  if (!d) return;
+  // Copie d'abord (geste de l'utilisateur), puis le moteur ouvre la page dans le
+  // navigateur PAR DÉFAUT : le rapport complet est trop long pour l'adresse.
+  const copie = await copierTexte(d.rapport_complet);
+  let r;
+  try {
+    r = await api("/api/rapport", {type: _rapport.type,
+      texte: document.getElementById("rapportTexte").value, ouvrir: true});
+  } catch (e) { r = {ok: false, error: t("ui.commun.moteur_injoignable")}; }
+  if (!r.ok) { rapportMsg(t("ui.modale.rapport.erreur", {err: r.error || t("ui.commun.erreur")}), false); return; }
+  rapportMsg(t(copie ? "ui.modale.rapport.github_ok" : "ui.modale.rapport.github_ok_sans_copie"), copie);
+}
+
+async function rapportFichier() {
+  if (!_rapport.dernier) return;
+  let r;
+  try {
+    r = await api("/api/rapport", {type: _rapport.type,
+      texte: document.getElementById("rapportTexte").value, enregistrer: true});
+  } catch (e) { r = {ok: false, error: t("ui.commun.moteur_injoignable")}; }
+  if (!r.ok) { rapportMsg(t("ui.modale.rapport.erreur", {err: r.error || t("ui.commun.erreur")}), false); return; }
+  rapportMsg(t("ui.modale.rapport.fichier_ok", {nom: r.name}), true);
+}

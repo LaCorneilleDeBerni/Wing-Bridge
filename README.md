@@ -30,7 +30,7 @@ tested by the author, but most of the code was not hand-written.
 
 In practice:
 
-- There is an 86-check test suite, and every feature was verified against a
+- There is an 87-check test suite, and every feature was verified against a
   real wing and a real grandMA3 onPC before release.
 - The USB protocol was reverse-engineered and checked byte-for-byte against
   packet captures.
@@ -210,7 +210,7 @@ Windows 11 PC for v1.0.2 and v1.0.3). Details in the **Help** tab and in
 | **Faders** | Type and target of the 8 faders (executor, crossfade, GrandMaster, Speed Master…), pickup |
 | **Encoders** | Attribute groups for the 4 wheels, directory of MA3's attributes |
 | **Profiles** | Save/load mappings by name — one profile per wing |
-| **Settings** | 10 cards (two more on Windows: **Desktop shortcut** and a network-access prompt in **DMX output**): **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **🚀 Launch** (start the bridge by itself when the wing is connected — off by default), **Updates** (once-a-day check of GitHub for a newer release, with a banner if there is one; nothing is downloaded or installed, and it is the only outgoing connection of the app — it can be turned off), uninstall |
+| **Settings** | 11 cards (two more on Windows: **Desktop shortcut** and a network-access prompt in **DMX output**): **🧭 Guided setup** (restarts the bridge after a guided setup), **🎛️ grandMA3** (OSC target + plugin), **🔌 DMX output** (XLR A/B), button **💡 LEDs**, **🔍 USB detection**, **🧩 Firmware**, **⌨️ Keyboard test**, **🚀 Launch** (start the bridge by itself when the wing is connected — off by default), **🐞 Report a bug / suggest an idea** (prepares an anonymised report that you read and send yourself — nothing is sent by the app), **Updates** (once-a-day check of GitHub for a newer release, with a banner if there is one; nothing is downloaded or installed, and it is the only connection the app makes by itself — it can be turned off), uninstall |
 | **Help** | All of the app's help, organised by tab — including installing the MA3 plugin |
 
 ### MA3 plugin — the console's state feedback
@@ -360,6 +360,22 @@ hardware you use alongside Wing Bridge.
 
 ---
 
+### Reporting a problem or suggesting an idea
+
+In Wing Bridge, open **Settings → Report a bug or suggest an idea**. The app prepares a
+report (version, system, wing state, the end of the log) with your folder, user and
+machine names, tokens and private addresses removed, and shows it to you in full before
+anything is used. **Nothing is sent by the app itself**: you choose what to do with it.
+
+- **Open on GitHub** — your default browser opens a new issue on this repository with a
+  summary filled in (needs a GitHub account). The full report is too long for the form, so
+  it is copied to your clipboard: paste it into the issue.
+- **Copy the report** — to send it by e-mail instead (no GitHub account needed). The
+  address to write to will be listed here once a neutral mailbox exists; until then,
+  please use GitHub issues.
+- **Create a file** — saves the same report as a text file (and shows its folder), to
+  attach to an issue.
+
 ## Wing safety
 
 The firmware is uploaded **into RAM on every plug-in** — exactly the same
@@ -402,7 +418,7 @@ Wing 2 vers 3/
 │   ├── wing_*.py           the engine's modules (see docs/ARCHITECTURE.md)
 │   ├── wing_firmware_extract.py  reconstructs the firmware from a capture (pure Python)
 │   ├── wing_keyboard*.py   console-mode keyboard helper (macOS / Windows)
-│   ├── smoke_test.py       86 checks, run before every build
+│   ├── smoke_test.py       87 checks, run before every build
 │   ├── build_server.sh     rebuild of the engine only (the normal case)
 │   ├── build_app.sh        full rebuild (keyboard helper included)
 │   ├── build_zip_macos.sh  package the signed .app into the release .zip
@@ -468,7 +484,7 @@ of the code). On the build Mac, after the `python3 -m venv` from
 
 ```bash
 cd src
-~/wing-env/bin/python3 smoke_test.py   # ~86 checks, ~45 s, no hardware
+~/wing-env/bin/python3 smoke_test.py   # ~87 checks, ~45 s, no hardware
 ./build_server.sh                      # rebuild of the ENGINE only — the normal case (95 %)
 ```
 

@@ -70,6 +70,8 @@ ce silence que ce fichier casse.
                                 demande de l'utilisateur ; migration des réglages d'avant
   test_icone_app                icône « l'app tourne » (Dock / barre des tâches) : jamais
                                 bloquante, « Quitter » passe par l'arrêt propre, serveur sur un fil
+  test_rapport                  « Signaler un bug » : rapport anonymisé, URL GitHub bornée, route
+                                stricte, aucun envoi par l'app (l'utilisateur envoie lui-même)
   test_recherche_maj            recherche de mise à jour : seul appel sortant, silencieuse,
                                 confinée au dépôt, éteignable (aucun accès Internet en test)
   test_ecritures_usb_comptees   écritures DMX/LED refusées avalées en silence
@@ -142,6 +144,7 @@ from smoke_i18n import test_i18n
 from smoke_maj import test_recherche_maj
 from smoke_reseau import test_acces_reseau
 from smoke_icone import test_icone_app
+from smoke_rapport import test_rapport
 from smoke_securite import (
     test_xss_profil_importe, test_profil_mal_type, test_pas_de_route_debug,
     test_une_seule_boucle_usb, test_empreinte_firmware_a_l_envoi,
@@ -596,6 +599,8 @@ def main():
         test_acces_reseau(ui)
     if ui is not None:
         test_icone_app(ui)
+    if ui is not None:
+        test_rapport(ui)
     if ui is not None:
         test_ecritures_usb_comptees(ui)
     test_part_unique()

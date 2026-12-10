@@ -1368,6 +1368,19 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
 
   <!-- ═══ Mises à jour — réglage machine `verifier_maj` (settings.json), défaut
        coché. Seul appel sortant de l'app (voir wing_maj.py). JS : majMaj. -->
+  <!-- ═══ Signaler un bug / suggérer une idée ═══
+       Prépare un rapport ANONYMISÉ que l'utilisateur envoie lui-même (issue GitHub
+       pré-remplie, copie pour un e-mail, ou fichier). Aucun envoi automatique.
+       Logique : ui/parametres.js (rapport*), route POST /api/rapport. -->
+  <div class="card" id="carteRapport">
+    <h2 data-i18n="ui.param.rapport.titre">🐞 Signaler un bug ou suggérer une idée</h2>
+    <div class="muted" style="font-size:13px;margin-bottom:10px" data-i18n="ui.param.rapport.txt">Prépare un rapport (version, système, état de la wing, journal) que tu relis puis envoies toi-même : rien n'est envoyé automatiquement. Les noms de dossier, de session et de machine, les jetons et les adresses privées en sont retirés.</div>
+    <div class="toolbar">
+      <button class="btn" id="rapportBtnBug" onclick="rapportOuvrir('bug')" data-i18n="ui.param.rapport.bouton_bug">🐞 Signaler un bug</button>
+      <button class="btn" id="rapportBtnIdee" onclick="rapportOuvrir('idee')" data-i18n="ui.param.rapport.bouton_idee">💡 Suggérer une amélioration</button>
+    </div>
+  </div>
+
   <div class="card" id="carteMaj">
     <h2 data-i18n="ui.param.maj.titre">Mises à jour</h2>
     <div class="muted" style="font-size:13px;margin-bottom:10px" data-i18n="ui.param.maj.txt">
@@ -1466,6 +1479,31 @@ pour savoir qui tourne sur quelle version" data-i18n-title="ui.entete.build_tip"
     <!-- Lien vers la page Aide : visible seulement quand la fenêtre affiche la
          version COURTE d'une rubrique (clé aide.<sujet>.court). -->
     <div class="aide-plus" id="aidePlus" hidden><a href="#" onclick="aideVoirPlus(); return false" data-i18n="ui.modale.aide.plus">Plus de détails dans l'Aide →</a></div>
+  </div>
+</div>
+
+<!-- ═══ Fenêtre « Signaler un bug / Suggérer une amélioration » ═══
+     Le rapport affiché dans la zone en lecture seule est EXACTEMENT ce qui est copié,
+     enregistré ou résumé dans l'issue : l'utilisateur relit tout avant d'envoyer. -->
+<div class="voile" id="voileRapport" onclick="rapportFermer(event)">
+  <div class="modale" onclick="event.stopPropagation()">
+    <header><h3 id="rapportTitre" data-i18n="ui.modale.rapport.titre_bug">Signaler un bug</h3>
+      <button class="btn" onclick="rapportFermer()" data-i18n="ui.modale.rapport.fermer">Fermer</button></header>
+    <div class="corps">
+      <p id="rapportLabel" data-i18n="ui.modale.rapport.label_bug">Décris le problème : ce que tu faisais, ce qui s'est passé, ce que tu attendais.</p>
+      <textarea id="rapportTexte" rows="4" maxlength="2000" style="width:100%" oninput="rapportSaisie()"></textarea>
+      <h4 data-i18n="ui.modale.rapport.apercu">Rapport joint — relis-le avant d'envoyer</h4>
+      <textarea id="rapportApercu" rows="10" readonly style="width:100%;font-family:monospace;font-size:12px"></textarea>
+      <div class="toolbar" style="margin-top:10px">
+        <button class="btn" id="rapportBtnGithub" onclick="rapportGithub()" data-i18n="ui.modale.rapport.bouton_github">Ouvrir sur GitHub</button>
+        <button class="btn" id="rapportBtnCopier" onclick="rapportCopier()" data-i18n="ui.modale.rapport.bouton_copier">Copier le rapport</button>
+        <button class="btn" id="rapportBtnFichier" onclick="rapportFichier()" data-i18n="ui.modale.rapport.bouton_fichier">Créer un fichier</button>
+        <a class="btn" id="rapportBtnMail" href="#" hidden data-i18n="ui.modale.rapport.bouton_mail">Écrire un e-mail</a>
+      </div>
+      <p class="hnote" data-i18n="ui.modale.rapport.aide_github">GitHub s'ouvre dans ton navigateur avec un résumé déjà rempli (compte GitHub nécessaire). Le rapport complet est trop long pour le formulaire : il est copié dans le presse-papiers, colle-le dans l'issue — ou glisse le fichier enregistré.</p>
+      <p class="hnote" id="rapportAideMail"></p>
+      <p class="muted" id="rapportMsg" aria-live="polite" style="font-size:12.5px"></p>
+    </div>
   </div>
 </div>
 

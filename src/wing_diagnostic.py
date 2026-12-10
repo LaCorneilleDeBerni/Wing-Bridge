@@ -74,9 +74,12 @@ def _diag_home():
     return None
 
 
-def build_diagnostic() -> Path:
-    """Rassemble TOUT ce qu'il faut pour diagnostiquer à distance, en un seul
-    fichier texte que l'utilisateur n'a plus qu'à envoyer.
+def texte_diagnostic() -> str:
+    """Le TEXTE du rapport de diagnostic (rien n'est écrit sur le disque).
+
+    Rassemble TOUT ce qu'il faut pour diagnostiquer à distance. Sert à
+    `build_diagnostic()` (fichier sur le Bureau) et à « Signaler un bug »
+    (wing_rapport.py, qui l'anonymise avant de l'afficher).
 
     Chaque section est isolée : une section qui échoue ne doit pas priver des
     autres — c'est justement quand quelque chose est cassé qu'on génère ça.
@@ -203,13 +206,27 @@ def build_diagnostic() -> Path:
                 lambda: _queue_fin(wm.PROFILE_DIR.parent / "wing_keyboard.log", 150)),
     ]
 
-    nom = f"wing-bridge-diagnostic-{datetime.datetime.now():%Y%m%d-%H%M}.txt"
+    return "\n".join(parties) + "\n"
+
+
+def ecrire_fichier(texte, prefixe="wing-bridge-diagnostic") -> Path:
+    """Écrit `texte` dans un fichier daté (Bureau, sinon dossier de données) et le
+    rend à l'utilisateur. Renvoie le chemin."""
+    import datetime
+    import wing_ui as core
+    nom = f"{prefixe}-{datetime.datetime.now():%Y%m%d-%H%M}.txt"
     home = _diag_home()
     dest = (home / "Desktop" / nom) if home else (wm.PROFILE_DIR.parent / nom)
-    dest.write_text("\n".join(parties) + "\n", encoding="utf-8")
+    dest.write_text(texte, encoding="utf-8")
     wm.own_like_parent(dest)
     core.log("journal.diag.ecrit", dest=dest)
     return dest
+
+
+def build_diagnostic() -> Path:
+    """Le rapport de diagnostic, écrit dans un fichier que l'utilisateur n'a plus
+    qu'à envoyer (voir `texte_diagnostic`)."""
+    return ecrire_fichier(texte_diagnostic())
 
 
 def install_crash_logging():

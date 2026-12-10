@@ -67,7 +67,7 @@ from wing_init import full_init
 sys.modules.setdefault("wing_ui", sys.modules[__name__])
 
 import wing_diagnostic
-from wing_diagnostic import build_diagnostic, install_crash_logging
+from wing_diagnostic import build_diagnostic, texte_diagnostic, ecrire_fichier, install_crash_logging
 import wing_profils
 from wing_profils import (_profil_de_secours, autosave_loop, detect_recovery,
                            save_reference, importer_profil, charger_favori,
