@@ -39,6 +39,7 @@ relaunch), and the Windows button with a browser other than Opera.
 
 ### Fixed
 
+- Bridge pill now also says "waiting for the wing" on the Windows unplug path that goes through an automatic reconnection (mode idle with the bridge expected), instead of "stopped".
 - **The Bridge indicator no longer shows a stale rate when the wing is unplugged.** With the wing unplugged it stayed green "active · 31.5 Hz" (or "stopped · 14.9 Hz"): the last measured loop rate was still displayed. It now turns orange "waiting for the wing — resumes by itself as soon as it is plugged back in", and no rate, "slow" flag or error counter is shown while no wing is connected. The same code was probably already in 1.1.0 (read from the code, not re-checked on that version).
 - **Windows: clicking the taskbar button brings the browser window forward instead of opening one more tab each time** when the page is already open.
 - **Quitting from the app icon is written to the log** (it left no line before).

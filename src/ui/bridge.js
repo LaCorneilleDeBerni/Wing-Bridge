@@ -85,10 +85,13 @@ function majSanteBridge(s) {
     setHealth("hBridge", "", t("ui.sante.bridge.usb_morte"));
   } else if (tm.dmx_listener) {
     setHealth("hBridge", "", t("ui.sante.bridge.dmx_morte"));
-  } else if (s.mode === "bridge" && !s.wing) {
+  } else if (!s.wing && (s.mode === "bridge" || s.reprise_bridge)) {
     // Le mode « bridge » veut dire « l'utilisateur veut la wing active » : il reste
     // vrai wing débranchée. Sans ce cas la pastille restait verte avec la dernière
     // cadence connue (31,5 Hz) alors qu'il n'y avait plus rien au bout du câble.
+    // `reprise_bridge` : sous Windows, l'arrachage « errno 5 » passe par une
+    // reconnexion qui met le mode à « idle » tout en gardant le bridge ATTENDU ;
+    // sans ce second test la pastille disait « arrêté » (constaté sur l'Asus).
     setHealth("hBridge", "warn", t("ui.sante.bridge.attente_wing"));
   } else if (s.mode === "bridge") {
     setHealth("hBridge", lent ? "warn" : "on",

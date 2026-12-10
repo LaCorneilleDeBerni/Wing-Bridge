@@ -620,8 +620,29 @@ console.log("@@" + JSON.stringify({
   g: cas({mode: "learn",  wing: false, boucle: {hz: 14.9, vides: 2, t_read: 5}, thread_mort: {}}),
   h: cas({mode: "idle",   wing: true,  boucle: {hz: 14.9, vides: 0, t_read: 1}, thread_mort: {}}),
   h2: cas({mode: "bridge", wing: true, boucle: {hz: 9, vides: 2, t_read: 5, ecritures_ko: 3}, thread_mort: {}}),
+  i: cas({mode: "idle",   wing: false, reprise_bridge: true,  boucle: {hz: 14.9, vides: 2, t_read: 5}, thread_mort: {}}),
+  i2: cas({mode: "idle",  wing: false, reprise_bridge: false, boucle: {hz: 14.9, vides: 2, t_read: 5}, thread_mort: {}}),
 }));
 '''
+
+
+def _statut_reprise_bridge():
+    """/api/status expose `reprise_bridge` = resume_mode == "bridge", même en mode idle."""
+    import etat
+    import wing_statut
+    pb = []
+    try:
+        for mode, resume, attendu in (("idle", "bridge", True), ("idle", None, False),
+                                      ("bridge", None, False)):
+            with etat.injecter() as E:
+                E.STATE.update(mode=mode, resume_mode=resume)
+                v = wing_statut.statut().get("reprise_bridge")
+            if v is not attendu:
+                pb.append(f"statut reprise_bridge={v!r} pour mode={mode} resume_mode={resume} "
+                          f"(attendu {attendu})")
+    except Exception as ex:
+        pb.append(f"statut illisible : {type(ex).__name__}: {ex}")
+    return pb
 
 
 def _controle_pastille_bridge_sans_wing(HERE_):
@@ -664,8 +685,14 @@ def _controle_pastille_bridge_sans_wing(HERE_):
         echec("le contrôle de la pastille Bridge n'a pas pu s'exécuter — contrôle aveugle",
               res["erreur"])
         return
-    a, b, c, dd, e, f, f2, g, h, h2 = (res.get(k) or {} for k in
-                                      ("a", "b", "c", "d", "e", "f", "f2", "g", "h", "h2"))
+    a, b, c, dd, e, f, f2, g, h, h2, i1, i2 = (res.get(k) or {} for k in
+                                      ("a", "b", "c", "d", "e", "f", "f2", "g", "h", "h2", "i", "i2"))
+    # Chemin Windows « errno 5 » : reconnexion automatique = mode idle + bridge ATTENDU.
+    if i1.get("cls") != "warn" or i1.get("val") != "T:ui.sante.bridge.attente_wing":
+        pb.append(f"repos + bridge attendu (reprise_bridge), wing absente : {i1} "
+                  f"(attendu orange « en attente de la wing », sans cadence)")
+    if i2.get("cls") != "off" or "Hz" in str(i2.get("val", "")):
+        pb.append(f"repos sans bridge attendu, wing absente : {i2} (attendu « arrêté » sans Hz)")
     if a.get("cls") != "warn" or a.get("val") != "T:ui.sante.bridge.attente_wing":
         pb.append(f"bridge + wing absente : {a} (attendu orange « en attente de la wing », "
                   f"sans cadence)")
@@ -689,6 +716,7 @@ def _controle_pastille_bridge_sans_wing(HERE_):
     if h2.get("cls") != "warn" or "P:ui.sante.bridge.ecritures_ko" not in str(h2.get("val", "")) \
             or not str(h2.get("val", "")).startswith("T:ui.sante.bridge.lent"):
         pb.append(f"bridge lent + écritures refusées, wing branchée : {h2} (attendu « lent » + détails)")
+    pb += _statut_reprise_bridge()
     if pb:
         echec("pastille Bridge : état faux quand la wing est débranchée", " ; ".join(pb))
     else:

@@ -46,6 +46,10 @@ def statut() -> dict:
             "shcuts_auto": etat.E.SETTINGS.get("shcuts_auto", True),
             "reprise_armee": (etat.E.STATE["mode"] == "learn"
                               and etat.E.STATE["resume_mode"] == "bridge"),
+            # Le bridge est ATTENDU (resume_mode armé) : pendant une reconnexion
+            # `connect_wing` remet le mode à « idle » (chemin errno 5 sous
+            # Windows) ; la page doit alors dire « en attente de la wing ».
+            "reprise_bridge": etat.E.STATE["resume_mode"] == "bridge",
             # `encodeurs_ma3` RÉINTRODUIT : cette fois elle pilote
             # réellement, via enc_attr_selon_ma3()
             # (wing_faders.py). `encodeurs` reste l'OBSERVATION brute.
@@ -90,6 +94,7 @@ def statut() -> dict:
         "demarrage_auto": instantane["demarrage_auto"],
         "shcuts_auto": instantane["shcuts_auto"],
         "reprise_armee": instantane["reprise_armee"],
+        "reprise_bridge": instantane["reprise_bridge"],
         "encodeurs_ma3": instantane["encodeurs_ma3"],
         "plugin_slot": instantane["plugin_slot"],
         "shcuts_horodate": instantane["shcuts_horodate"],
