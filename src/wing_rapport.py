@@ -18,8 +18,9 @@ Le rapport est TOUJOURS EN ANGLAIS (il part chez un mainteneur), comme
 wing_diagnostic.py : les textes ci-dessous sont donc des constantes anglaises,
 pas des clés du catalogue de l'interface.
 
-⚠️ ADRESSE_RAPPORT est VIDE tant que l'auteur n'a pas créé une boîte neutre
-(jamais à son nom). Vide → l'interface ne propose aucun lien mail.
+⚠️ ADRESSE_RAPPORT est la boîte NEUTRE créée pour ça (même pseudo que le dépôt, jamais
+le nom de l'auteur). Boîte gratuite : elle peut être supprimée après un an d'inactivité
+(rappel : s'y connecter tous les 6 mois). Vide → l'interface ne propose aucun lien mail.
 
 Contrôle test_rapport (smoke_rapport.py).
 """
@@ -29,9 +30,9 @@ import socket
 import sys
 from urllib.parse import quote
 
-# Boîte de réception des rapports envoyés par e-mail. VIDE tant qu'elle n'existe
-# pas : ne JAMAIS y mettre l'adresse personnelle de l'auteur.
-ADRESSE_RAPPORT = ""
+# Boîte de réception des rapports envoyés par e-mail. Ne JAMAIS y mettre l'adresse
+# personnelle de l'auteur.
+ADRESSE_RAPPORT = "lacorneilledeberni@proton.me"
 
 DEPOT_ISSUES = "https://github.com/LaCorneilleDeBerni/Wing-Bridge/issues/new"
 TYPES = ("bug", "idee")

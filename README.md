@@ -370,9 +370,9 @@ anything is used. **Nothing is sent by the app itself**: you choose what to do w
 - **Open on GitHub** — your default browser opens a new issue on this repository with a
   summary filled in (needs a GitHub account). The full report is too long for the form, so
   it is copied to your clipboard: paste it into the issue.
-- **Copy the report** — to send it by e-mail instead (no GitHub account needed). The
-  address to write to will be listed here once a neutral mailbox exists; until then,
-  please use GitHub issues.
+- **Copy the report** — to send it by e-mail instead (no GitHub account needed): paste
+  it into a message to **lacorneilledeberni@proton.me**. This is a free mailbox that may
+  change one day; if a message bounces, please open a GitHub issue.
 - **Create a file** — saves the same report as a text file (and shows its folder), to
   attach to an issue.
 
