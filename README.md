@@ -307,6 +307,16 @@ hardware you use alongside Wing Bridge.
   onPC requires that license / dongle, and Wing Bridge cannot generate sACN or
   Art-Net by itself. Only the **LEDs** are confirmed as real output from the wing.
 - **LTC outputs: not tested.**
+- **A worn or generic USB hub or adapter can stop the wing from starting.** The wing
+  always powers up in bootloader and waits for its firmware; through a worn hub or a
+  generic USB-A → USB-C adapter, that transfer sometimes fails and the wing stays in
+  bootloader. Seen on a Mac, where the failures stopped after changing the adapter
+  (before: wing behind a USB 2.0 hub; after: new adapter, no failure). Plug the wing
+  **directly**, or through a good adapter. Wear of the hubs is the author's
+  hypothesis, not measured.
+- **Windows, dedicated window:** it uses your default browser. Opera started cold may
+  place the page in its restored session window instead of a window of its own;
+  Firefox keeps its tab bar; Brave and Vivaldi are not tested on real hardware.
 - **MIDI: not handled** (neither the wing's MIDI in nor any MIDI output).
 - **Intel Mac: never validated on real hardware.** The app is built universal
   (Intel + Apple Silicon, macOS 11+) and the x86_64 code has been checked under

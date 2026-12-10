@@ -7,25 +7,26 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.1.1] — 2026-12-09
+## [1.1.1] — 2026-12-10
 
-Build **#289** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
+Build **#299** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
 and launched it several times, plus the way the app now shows that it runs (see below).
-**Verified on real machines.** Windows 11 PC (data of the user, files extracted from a
-marked download): the page opens in 1 to 2 seconds instead of 12 to 28; three launches
-within a few milliseconds leave a single copy listening; a second launch with a tab open
-does nothing, with the tab closed it reopens the browser; closing the tab and reloading
-never asks "leave the page?" and never stops the app; 🔄 brings the bridge back by itself;
-the taskbar button appears with its underline, a click brings the browser window forward
-without one more tab, "Close window" stops the app cleanly (and is logged), and the open
-tab then shows the "stopped" notice; relaunching with the old tab open adds no second
-tab; the automatic shortcut resend was proved by forcing a wrong shortcut in grandMA3
-(corrected about 2 seconds later). Mac (Safari, macOS 27): Dock icon with its dot, click
-and Cmd+Tab bring the page back, Quit from the Dock or from the page shows the "stopped"
-notice and keeps it, relaunching reloads the old tab. **Not verified**: 🔄 on a Mac with
-the wing plugged in, the page's behaviour after a tab has been hidden for more than about
-five minutes (browsers slow background pages down, so a second tab is then possible after a
-relaunch), and the Windows button with a browser other than Opera.
+**Verified on real machines.** Windows 11 PC (build 299, Opera): the page opens in 1 to 2
+seconds instead of 12 to 28; three launches within a few milliseconds leave a single copy
+listening; a second launch with a tab open does nothing; closing the tab and reloading
+never stops the app; 🔄 restarts the bridge without a second window; ⏻ Quit shows the
+"stopped" notice and leaves nothing listening; the taskbar button brings the window forward
+(32 ms when the tab is shown) and, when the tab is hidden behind others or the window is
+minimized or the page is asleep, selects it without opening a new window (about 1 to 1.5 s,
+three tries on a minimized window; two windows: the most recently active one; double click:
+one search); with the tab closed it opens a new dedicated window; the unplugged-wing pill is
+orange without a stale rate. Mac (Safari, macOS 27, build 294 for the pill and 🔄 with the
+wing plugged in, ~31 Hz): Dock icon with its dot (it stays after 🔄), click and Cmd+Tab
+bring the page back, Quit shows the "stopped" notice, the Mac can sleep. **Not verified**:
+the dedicated window with Edge, Chrome, Firefox, Brave and Vivaldi; the first activation of
+the hidden-tab search on a browser that had never been queried (Chromium turns on its
+accessibility mode, the cost was not measured); the Mac with the final build 299 on the
+wing's hardware beyond the checks above; Intel Mac.
 
 ### Added
 
