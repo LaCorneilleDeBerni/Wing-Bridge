@@ -7,9 +7,9 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.2.0] — 2026-12-10
+## [1.2.0] — 2026-12-11
 
-Build **#303** on both platforms. A minor release: it fixes what a user found after
+Build **#304** on both platforms. A minor release: it fixes what a user found after
 downloading 1.1.0 on Windows and launching it several times, and adds new features (an icon
 that shows the app is running, a dedicated window on Windows, in-app problem reporting;
 see below).
@@ -22,13 +22,12 @@ never stops the app; 🔄 restarts the bridge without a second window; ⏻ Quit 
 minimized or the page is asleep, selects it without opening a new window (about 1 to 1.5 s,
 three tries on a minimized window; two windows: the most recently active one; double click:
 one search); with the tab closed it opens a new dedicated window; the unplugged-wing pill is
-orange without a stale rate. Mac (Safari, macOS 27, build 294 for the pill and 🔄 with the
+orange without a stale rate; with build 304 (final): version shown, report dialog (copy, GitHub page opened with the report copied, file, personal-data search on a real report: none found), cold starts with Opera closed (3 of 3 normal; over all cold starts of builds 302 to 304, one page out of nine stayed blank with "…" and its cause was not found — a safety net now reloads such a page once after 10 s, forced on purpose and seen reloading once, without loop), hidden-tab click, 🔄, ⏻ Quit. Mac (Safari, macOS 27, build 294 for the pill and 🔄 with the
 wing plugged in, ~31 Hz): Dock icon with its dot (it stays after 🔄), click and Cmd+Tab
 bring the page back, Quit shows the "stopped" notice, the Mac can sleep. The **bug / idea
 report** (builds 300 to 302) was seen on a Mac by the author (dialog, buttons, appearance); the
 anonymisation was checked with the real user and machine names of that Mac. **Not verified**:
-the report on Windows (clipboard, browser opening, folder opening), the clipboard and the
-pre-filled issue on a real GitHub page, a report e-mail actually received;
+a report e-mail actually received (the Windows PC has no mail client); the safety net's automatic test (needs Node.js, absent on the Windows test PC, so run on the Mac only);
 the dedicated window with Edge, Chrome, Firefox, Brave and Vivaldi; the first activation of
 the hidden-tab search on a browser that had never been queried (Chromium turns on its
 accessibility mode, the cost was not measured; Opera's load after a click was under 1 % of the
