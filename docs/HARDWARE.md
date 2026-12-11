@@ -600,7 +600,7 @@ guéri par ENDPOINT UNBLOCK).
 `_usb_boucle` : le tour « aucune wing ouverte » est dans `_tour_sans_wing()`
 (extrait tel quel le 07/12/2026).
 
-**Pastille « Bridge » pendant l'attente (v1.1.1).** Pendant l'attente de la wing, l'état peut être
+**Pastille « Bridge » pendant l'attente (v1.2.0).** Pendant l'attente de la wing, l'état peut être
 `mode = "bridge"` (`WingUnplugged`) OU `mode = "idle"` avec `resume_mode = "bridge"` (filet
 « flux muet » / `errno 5`). `/api/status` expose donc `reprise_bridge` et la pastille affiche
 « en attente de la wing » (orange, sans cadence) dans les deux cas — voir `ARCHITECTURE.md`,

@@ -7,10 +7,12 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.1.1] — 2026-12-10
+## [1.2.0] — 2026-12-10
 
-Build **#302** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
-and launched it several times, plus the way the app now shows that it runs (see below).
+Build **#303** on both platforms. A minor release: it fixes what a user found after
+downloading 1.1.0 on Windows and launching it several times, and adds new features (an icon
+that shows the app is running, a dedicated window on Windows, in-app problem reporting;
+see below).
 **Verified on real machines.** Windows 11 PC (build 299, Opera): the page opens in 1 to 2
 seconds instead of 12 to 28; three launches within a few milliseconds leave a single copy
 listening; a second launch with a tab open does nothing; closing the tab and reloading

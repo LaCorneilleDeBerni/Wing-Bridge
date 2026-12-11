@@ -5,7 +5,7 @@ wing_icone.py — Wing Bridge
 Icône « l'app tourne » : icône du Dock avec son point (macOS) ou bouton dans la
 barre des tâches avec son trait (Windows). Ouvrir la page et quitter proprement en partent.
 
-🔑 POURQUOI (décision de l'auteur, v1.1.1) : fermer l'onglet ne coupe plus l'app
+🔑 POURQUOI (décision de l'auteur, v1.2.0) : fermer l'onglet ne coupe plus l'app
 (seul « ⏻ Quitter » l'éteint). Il faut donc un endroit où VOIR que l'app tourne
 encore, et d'où la rouvrir ou l'arrêter sans retrouver l'onglet.
 

@@ -383,7 +383,7 @@ garde du module d'origine. Contrôle `test_handler_mince`.
    Elle laisse passer une requête SANS `Origin` : tout programme local.
 2. **Jeton d'API** (25/09/2026, `wing_jeton.py`) : exigé sur **tout POST** et
    sur `GET /api/keystrokes` (en-tête `X-Wing-Jeton` ; le paramètre `?jeton=` reste accepté
-   par le serveur mais la page ne l'utilise plus depuis la v1.1.1). Un par lancement de l'app, conservé à travers `os.execv`.
+   par le serveur mais la page ne l'utilise plus depuis la v1.2.0). Un par lancement de l'app, conservé à travers `os.execv`.
    L'onglet le reçoit dans la page (`<meta name="wing-jeton">`) et `api()`
    (ui/core.js) le joint ; l'assistant clavier le lit dans le fichier 0600
    (tableau ci-dessus) et le relit sur un refus 403.
@@ -436,8 +436,8 @@ le rend jamais vrai.
 non le navigateur » vient uniquement du moteur (`_ouvrir_url`, qui détourne par
 la session graphique de l'utilisateur en repli admin/root).
 
-**2. Fermer l'onglet ne coupe RIEN (décision de l'auteur, v1.1.1).** Seul
-« ⏻ Quitter » éteint l'app. Avant la v1.1.1, la page envoyait un signal à la
+**2. Fermer l'onglet ne coupe RIEN (décision de l'auteur, v1.2.0).** Seul
+« ⏻ Quitter » éteint l'app. Avant la v1.2.0, la page envoyait un signal à la
 fermeture (`pagehide` → `sendBeacon`) et le moteur s'éteignait 5 s plus tard sauf
 rechargement. Ce mécanisme a été **retiré** : le signal n'est pas fiable (Safari le
 perd — mesuré sur macOS 27 : la requête n'arrive jamais ; bugs WebKit connus), et
@@ -467,7 +467,7 @@ réseau ne tuent rien non plus).
 
 **Pourquoi.** Fermer l'onglet ne coupe plus rien (voir ci-dessus) : il faut un endroit où
 VOIR que l'app tourne encore, et d'où la rouvrir ou l'arrêter sans retrouver l'onglet.
-Décision de l'auteur (v1.1.1, publiée avec les autres correctifs : pas de mise à jour
+Décision de l'auteur (v1.2.0, publiée avec les autres correctifs : pas de mise à jour
 tous les deux jours).
 
 | | macOS | Windows |
@@ -575,7 +575,7 @@ onglet caché / fenêtre réduite / page endormie retrouvés sans nouvelle fenê
 **Non vérifié** : Edge, Chrome, Firefox, Brave, Vivaldi ; le coût processeur de la TOUTE PREMIÈRE
 activation de l'accessibilité de Chromium ; Alt+Tab (une fenêtre réduite y figure).
 
-### Démarrage rapide : le manuel de MA3 ne bloque plus l'ouverture du port (v1.1.1)
+### Démarrage rapide : le manuel de MA3 ne bloque plus l'ouverture du port (v1.2.0)
 
 Lire les ~360 pages `keyword_*.html` du manuel MA3 prend de **12 à 60 s à froid sous Windows**
 (analyse de l'antivirus à la 1ʳᵉ lecture) ; `migrate_profile` le faisait pour corriger la casse
@@ -589,7 +589,7 @@ s'ouvre en 1 à 2 s au lieu de 12 à 28. Même chantier : le fichier du jeton s'
 **unique par appel** (`<nom>.<pid>.<aléa>.part`), car trois instances lancées coup sur coup se
 disputaient un nom fixe (`File exists` sous Windows).
 
-### 🔄 « Redémarrer le moteur » : le bridge repart, l'onglet n'est pas doublé (v1.1.1)
+### 🔄 « Redémarrer le moteur » : le bridge repart, l'onglet n'est pas doublé (v1.2.0)
 
 `_post_hard_reset` pose deux variables d'environnement, héritées par l'`execv` (macOS) comme par le
 process neuf (Windows) : `WING_BRIDGE_REPRISE=1` si le bridge tournait (ou si `resume_mode` valait
@@ -600,7 +600,7 @@ changement d'`instance`). La page n'affiche pas le voile « arrêté » pendant 
 (`redemarrageEnCours`). Cas connu, non corrigé : l'ancien moteur peut avoir lancé un assistant
 clavier avant de disparaître — deux assistants un court instant.
 
-### Pastille « Bridge » sans cadence périmée (v1.1.1)
+### Pastille « Bridge » sans cadence périmée (v1.2.0)
 
 `/api/status` expose `reprise_bridge` (= `STATE["resume_mode"] == "bridge"`). Wing débranchée, deux
 chemins existent (voir `HARDWARE.md`, « Reprise du bridge ») : `WingUnplugged` (mode `bridge`) ou

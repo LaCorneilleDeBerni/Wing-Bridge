@@ -143,7 +143,7 @@ os.environ["WING_API_JETON"] = API_JETON
 #    sous Safari/Firefox) :
 #   1. Relancer l'app pendant qu'un onglet est déjà ouvert ⇒ AUCUN nouvel
 #      onglet, aucun 2ᵉ serveur — le nouveau process ressort.
-#   2. Fermer l'onglet ne coupe RIEN (décision de l'auteur, v1.1.1) : seul
+#   2. Fermer l'onglet ne coupe RIEN (décision de l'auteur, v1.2.0) : seul
 #      « ⏻ Quitter » éteint Wing Bridge. Un signal de fermeture envoyé par la
 #      page n'est pas fiable (Safari perd le beacon à la fermeture), et un arrêt
 #      sur simple fermeture risquait de couper l'app en plein show (F5, onglet

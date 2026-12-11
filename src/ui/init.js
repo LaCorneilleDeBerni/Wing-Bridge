@@ -29,7 +29,7 @@ void [poll, pollDMX];
 
 // ── Fermer l'onglet ne coupe PAS Wing Bridge ─────────────────────────────────
 //
-// 🎯 Décision de l'auteur (v1.1.1) : seul « ⏻ Quitter » éteint l'app. Le signal de
+// 🎯 Décision de l'auteur (v1.2.0) : seul « ⏻ Quitter » éteint l'app. Le signal de
 // fermeture envoyé par la page (requête sur pagehide) n'est pas fiable — Safari
 // le perd — et il risquait de couper l'app en plein show (F5, onglet ralenti).
 // Aucun écouteur de fermeture de page : pas de boîte « quitter la page ? ».

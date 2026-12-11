@@ -196,7 +196,7 @@ def test_imports():
 def test_cycle_de_vie(ui):
     """Cycle de vie : réutilisation d'onglet ; fermer l'onglet NE coupe PAS l'app.
 
-    Décision de l'auteur (v1.1.1) : seul « ⏻ Quitter » éteint Wing Bridge. Le
+    Décision de l'auteur (v1.2.0) : seul « ⏻ Quitter » éteint Wing Bridge. Le
     signal de fermeture envoyé par la page n'était pas fiable (Safari le perd) et
     risquait de couper l'app en plein show. Pannes surveillées :
       • la route /api/instance disparaît → l'onglet ne se réutilise plus ;
