@@ -600,6 +600,20 @@ changement d'`instance`). La page n'affiche pas le voile « arrêté » pendant 
 (`redemarrageEnCours`). Cas connu, non corrigé : l'ancien moteur peut avoir lancé un assistant
 clavier avant de disparaître — deux assistants un court instant.
 
+### Surveillance de démarrage de la page (v1.2.0) — un FILET, la cause n'est pas établie
+
+Constat (Asus/Opera, 11/12/2026, 1 démarrage à froid sur 6) : HTML affiché, pastilles restées à « … »,
+`demarrerInterface()` jamais exécutée (donc plus de `poll()`, pas de voile), et rien ne relançait.
+Cause inconnue (le jeton périmé et le cache sont exclus par la lecture du code : `/api/status` n'exige pas
+de jeton, les routes HTML/JS/locales posent `no-store`). Deux gardes : (1) `wing_ui.html`, script inline en fin
+de `<head>` (donc AVANT les scripts `defer`) : si `window.__WING_VIVANT` n'est pas posé 10 s après le chargement,
+`location.reload()` une seule fois (clé `sessionStorage` `wingRechargeDemarrage`, au plus 1/min ; stockage
+indisponible → rien ; voile `#voileMoteurArrete` affiché → rien) ; `__WING_VIVANT` est posé au tout début de
+`demarrerInterface` (`ui/init.js`). (2) `ui/i18n.js` `chargerCatalogues` : chaque catalogue a un délai de 5 s
+(`Promise.race` + `AbortController`), pour que `I18N_PRET` se résolve toujours (repli sur le français du
+balisage). Contrôle de fumée 85, sous-contrôle (p) (`smoke_icone._controle_demarrage_page`), vu rouge par
+8 réinjections ; jamais vu dans un vrai navigateur.
+
 ### Pastille « Bridge » sans cadence périmée (v1.2.0)
 
 `/api/status` expose `reprise_bridge` (= `STATE["resume_mode"] == "bridge"`). Wing débranchée, deux

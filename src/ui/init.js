@@ -36,6 +36,7 @@ void [poll, pollDMX];
 // L'encart de l'onglet Bridge (ui.bridge.vie.encart) l'explique.
 
 function demarrerInterface() {
+  window.__WING_VIVANT = true;   // l'init a démarré : la surveillance de wing_ui.html se tait
   appliquerLangue(LANG);   // pose la langue + traduit le DOM statique
   initHelp();
   construireAide();   // la page Aide, bâtie depuis ui/aides.js

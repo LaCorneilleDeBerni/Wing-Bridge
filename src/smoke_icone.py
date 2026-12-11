@@ -342,6 +342,8 @@ def test_icone_app(ui):
 
     # (o) Windows : onglet caché derrière d'autres → sélectionné par UI Automation
     _controle_onglet_cache(HERE)
+    # (p) la page qui n'a jamais démarré se recharge une fois ; catalogues avec délai
+    _controle_demarrage_page(HERE)
 
 
 _SCRIPT_VOILE = r'''
@@ -1094,3 +1096,157 @@ def _controle_onglet_cache(HERE_):
            "sans shell, avec délai) ; seul le jeton donne True, tout le reste False sans lever ; "
            "clic : titre → UIA → onglet, UIA aussi quand ui_active est faux (page cachée bridée) (simulé, rien n'a "
            "tourné sur un vrai Windows)")
+
+
+# ── (p) Démarrage de la page : filet contre l'onglet « inerte » ──────────────────────
+# Constat Asus (11/12/2026, 1 démarrage à froid sur 6) : HTML affiché, pastilles à « … »,
+# init JS jamais démarrée, rien ne relançait. Cause NON établie : on pose un filet.
+_SCRIPT_CATALOGUES = r"""
+const vm = require("vm"), fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+async function jouer(nom, faux_fetch) {
+  const bac = {console: {warn() {}, log() {}}, setTimeout, clearTimeout, Promise,
+               AbortController, localStorage: {getItem() { return null; }, setItem() {}},
+               navigator: {language: "fr"}, document: {documentElement: {setAttribute() {}}},
+               fetch: faux_fetch};
+  bac.window = bac;
+  vm.createContext(bac);
+  vm.runInContext(src, bac);
+  const t0 = Date.now();
+  const fin = await Promise.race([bac.I18N_PRET.then(() => "resolu"),
+                                  new Promise((r) => setTimeout(() => r("PAS RESOLU"), 8000))]);
+  const cat = vm.runInContext("CATALOGUE.fr.cle", bac);
+  return {fin, ms: Date.now() - t0, cle: cat === undefined ? null : cat};
+}
+(async () => {
+  const sortie = {};
+  sortie.normal = await jouer("normal", async () => ({ok: true, json: async () => ({cle: "v"})}));
+  sortie.pendu = await jouer("pendu", () => new Promise(() => {}));
+  console.log("@@" + JSON.stringify(sortie));
+  process.exit(0);
+})();
+"""
+
+_SCRIPT_SURVEILLANCE = r"""
+const vm = require("vm"), fs = require("fs");
+const code = fs.readFileSync(process.argv[2], "utf8");
+function jouer({vivant, voile, stocke, stockage_leve}) {
+  let reloads = 0, minuteur = null, ecrit = null;
+  const maintenant = 1000000000000;
+  const bac = {
+    window: {__WING_VIVANT: vivant},
+    document: {getElementById: (id) => (voile && id === "voileMoteurArrete") ? {} : null},
+    sessionStorage: {
+      getItem() { if (stockage_leve) throw new Error("bloqué"); return stocke == null ? null : String(stocke); },
+      setItem(k, v) { if (stockage_leve) throw new Error("bloqué"); ecrit = [k, v]; }},
+    location: {reload() { reloads++; }},
+    setTimeout(f, ms) { minuteur = {f, ms}; return 1; },
+    Date: {now: () => maintenant}};
+  bac.window.sessionStorage = bac.sessionStorage;
+  let exception = null;
+  try { vm.runInNewContext(code, Object.assign(bac, {})); } catch (e) { exception = String(e); }
+  const delai = minuteur ? minuteur.ms : null;
+  try { if (minuteur) minuteur.f(); } catch (e) { exception = String(e); }
+  return {reloads, delai, exception, ecrit: !!ecrit};
+}
+const maintenant = 1000000000000;
+console.log("@@" + JSON.stringify({
+  jamais_demarre: jouer({vivant: false}),
+  deja_recharge: jouer({vivant: false, stocke: maintenant - 5000}),
+  recharge_ancien: jouer({vivant: false, stocke: maintenant - 120000}),
+  vivant: jouer({vivant: true}),
+  voile: jouer({vivant: false, voile: true}),
+  stockage_bloque: jouer({vivant: false, stockage_leve: true})}));
+"""
+
+
+def _controle_demarrage_page(HERE_):
+    """La page qui n'a jamais démarré se recharge UNE fois ; les catalogues ont un délai."""
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    pb = []
+    html = (HERE_ / "wing_ui.html").read_text(encoding="utf-8")
+    init = (HERE_ / "ui" / "init.js").read_text(encoding="utf-8")
+    i18n = (HERE_ / "ui" / "i18n.js").read_text(encoding="utf-8")
+
+    # (a) statique : le script inline, AVANT les scripts defer, garde + délai ≥ 10 s
+    m = re.search(r"<script>((?:(?!</script>).)*?wingRechargeDemarrage(?:(?!</script>).)*?)</script>",
+                  html, re.S)
+    premier_defer = html.find('<script src="/ui/core.js" defer>')
+    code = m.group(1) if m else ""
+    if not m:
+        pb.append("script de surveillance de démarrage introuvable dans wing_ui.html (inline)")
+    else:
+        if premier_defer < 0 or m.start() > premier_defer:
+            pb.append("la surveillance de démarrage vient APRÈS les scripts defer")
+        d = re.search(r"DELAI_MS\s*=\s*(\d+)", code)
+        if not d or int(d.group(1)) < 10000:
+            pb.append("délai de la surveillance < 10 s (une machine lente serait rechargée à tort)")
+        for jeton in ("sessionStorage", "__WING_VIVANT", "location.reload", "voileMoteurArrete",
+                      "MIN_ENTRE_MS"):
+            if jeton not in code:
+                pb.append(f"la surveillance n'utilise plus {jeton}")
+    corps = re.search(r"function demarrerInterface\(\) \{(.*?)appliquerLangue\(LANG\)", init, re.S)
+    if not corps or "__WING_VIVANT = true" not in corps.group(1):
+        pb.append("demarrerInterface ne pose plus window.__WING_VIVANT AVANT son premier travail")
+    if "AbortController" not in i18n or "CATALOGUE_DELAI_MS" not in i18n \
+            or "Promise.race" not in i18n:
+        pb.append("chargerCatalogues n'a plus de délai (Promise.race / AbortController)")
+
+    node = shutil.which("node") or next(
+        (c for c in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.exists(c)), None)
+    if node and m:
+        d = Path(tempfile.mkdtemp())
+        try:
+            (d / "surv.js").write_text(_SCRIPT_SURVEILLANCE, encoding="utf-8")
+            (d / "code.js").write_text(code, encoding="utf-8")
+            r = subprocess.run([node, str(d / "surv.js"), str(d / "code.js")],
+                               capture_output=True, text=True, timeout=30)
+            l = [x for x in r.stdout.splitlines() if x.startswith("@@")]
+            res = json.loads(l[0][2:]) if l else None
+            if res is None:
+                pb.append("la surveillance n'a pas pu être exécutée : " + (r.stderr or r.stdout)[-200:])
+            else:
+                a, b, c, v, vo, sb = (res[k] for k in ("jamais_demarre", "deja_recharge",
+                                       "recharge_ancien", "vivant", "voile", "stockage_bloque"))
+                if a["reloads"] != 1 or a["delai"] is None or a["delai"] < 10000 or not a["ecrit"]:
+                    pb.append(f"page jamais démarrée : {a} (attendu 1 rechargement après ≥ 10 s, horodaté)")
+                if b["reloads"] != 0:
+                    pb.append(f"déjà rechargée dans la minute : {b} (attendu aucun 2ᵉ rechargement)")
+                if c["reloads"] != 1:
+                    pb.append(f"rechargement vieux de 2 min : {c} (attendu 1 rechargement)")
+                if v["reloads"] != 0:
+                    pb.append(f"init démarrée : {v} (attendu aucun rechargement)")
+                if vo["reloads"] != 0:
+                    pb.append(f"voile « moteur arrêté » affiché : {vo} (attendu aucun rechargement)")
+                if sb["reloads"] != 0 or sb["exception"]:
+                    pb.append(f"stockage bloqué : {sb} (attendu aucune exception NI boucle de rechargements)")
+            (d / "cat.js").write_text(_SCRIPT_CATALOGUES, encoding="utf-8")
+            r = subprocess.run([node, str(d / "cat.js"), str(HERE_ / "ui" / "i18n.js")],
+                               capture_output=True, text=True, timeout=40)
+            l = [x for x in r.stdout.splitlines() if x.startswith("@@")]
+            res = json.loads(l[0][2:]) if l else None
+            if res is None:
+                pb.append("i18n.js n'a pas pu être exécuté : " + (r.stderr or r.stdout)[-200:])
+            else:
+                n, p_ = res["normal"], res["pendu"]
+                if n["fin"] != "resolu" or n["cle"] != "v" or n["ms"] > 2000:
+                    pb.append(f"catalogue normal : {n} (attendu résolu vite, contenu chargé)")
+                if p_["fin"] != "resolu" or not (4000 <= p_["ms"] <= 7000):
+                    pb.append(f"fetch qui ne se règle jamais : {p_} (attendu I18N_PRET résolu "
+                              f"après ~5 s — sinon toute l'init reste bloquée)")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    if pb:
+        echec("démarrage de la page (filet contre l'onglet inerte) : comportement incorrect",
+              " ; ".join(pb))
+    else:
+        ok("démarrage de la page : surveillance inline AVANT les scripts (≥ 10 s, un rechargement "
+           "par minute, jamais sans stockage ni voile), __WING_VIVANT posé au début de l'init, "
+           "catalogues avec délai de 5 s" + ("" if node else " (node introuvable : lecture de "
+           "source seule)") + " — cause de l'onglet inerte NON établie, ceci est un filet")
+        if not node:
+            note("node introuvable — surveillance de démarrage et délai des catalogues NON exécutés")

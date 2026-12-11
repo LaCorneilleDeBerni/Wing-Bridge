@@ -411,6 +411,29 @@ details.help.info > summary { color: var(--blue); font-weight: 600; }
 details.help.warn { background: rgba(255,180,0,.07); border-color: var(--accent); }
 details.help.warn > summary { color: var(--accent); font-weight: 600; }
 </style>
+<script>
+/* Surveillance de démarrage — FILET, pas une cause trouvée.
+   Constat (Asus, 11/12/2026, 1 démarrage à froid sur 6) : la page s'affichait mais son
+   JavaScript n'avait jamais démarré (pastilles restées à « … », plus rien ne sondait le
+   moteur, aucun voile). Si `window.__WING_VIVANT` (posé au tout début de
+   demarrerInterface, ui/init.js) n'existe pas 10 s après le chargement, on recharge la
+   page UNE fois. Garde : au plus un rechargement par minute (sessionStorage) ; stockage
+   indisponible → aucun rechargement (jamais de boucle) ; voile « moteur arrêté »
+   affiché → rien (serveur éteint, un rechargement ne servirait à rien). */
+(function () {
+  var DELAI_MS = 10000, MIN_ENTRE_MS = 60000, CLE = "wingRechargeDemarrage";
+  setTimeout(function () {
+    if (window.__WING_VIVANT) return;
+    if (document.getElementById("voileMoteurArrete")) return;
+    try {
+      var avant = +(sessionStorage.getItem(CLE) || 0);
+      if (Date.now() - avant < MIN_ENTRE_MS) return;
+      sessionStorage.setItem(CLE, String(Date.now()));
+    } catch (e) { return; }
+    location.reload();
+  }, DELAI_MS);
+})();
+</script>
 </head>
 <body>
 

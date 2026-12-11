@@ -38,15 +38,34 @@ const CATALOGUE = { fr: {}, en: {} };
    REGLES_PLURIEL. `fr`/`en` d'abord, les autres à la suite. */
 const LANGUES_SUPPORTEES = ["fr", "en"];
 
+/* Délai maximal d'un catalogue : un fetch qui ne se règle jamais (démarrage à froid,
+   réseau local qui hoquette) bloquerait I18N_PRET, donc toute l'init (init.js l'attend) :
+   page figée sur « … ». Passé ce délai on abandonne ce catalogue et on continue avec le
+   français du balisage, exactement comme pour un rejet. */
+const CATALOGUE_DELAI_MS = 5000;
+
 async function chargerCatalogues() {
   await Promise.all(LANGUES_SUPPORTEES.map(async (lg) => {
-    try {
-      const r = await fetch("/locales/" + lg + ".json", { cache: "no-store" });
-      if (r.ok) CATALOGUE[lg] = await r.json();
-      else console.warn("i18n : /locales/" + lg + ".json → HTTP " + r.status);
-    } catch (e) {
-      console.warn("i18n : catalogue " + lg + " non chargé (" + e
-                   + ") — repli sur le texte du balisage");
+    const ctl = (typeof AbortController === "function") ? new AbortController() : null;
+    // Minuterie passée telle quelle à setTimeout (pas d'appel de résolution écrit ici).
+    const delai = new Promise((fin) => setTimeout(fin, CATALOGUE_DELAI_MS, "delai"));
+    const charge = (async () => {
+      try {
+        const r = await fetch("/locales/" + lg + ".json",
+                              { cache: "no-store", signal: ctl ? ctl.signal : undefined });
+        if (r.ok) CATALOGUE[lg] = await r.json();
+        else console.warn("i18n : /locales/" + lg + ".json → HTTP " + r.status);
+      } catch (e) {
+        console.warn("i18n : catalogue " + lg + " non chargé (" + e
+                     + ") — repli sur le texte du balisage");
+      }
+      return "fini";
+    })();
+    const fin = await Promise.race([charge, delai]);
+    if (fin === "delai") {
+      if (ctl) ctl.abort();
+      console.warn("i18n : catalogue " + lg + " trop long (> " + CATALOGUE_DELAI_MS
+                   + " ms) — repli sur le texte du balisage");
     }
   }));
 }
