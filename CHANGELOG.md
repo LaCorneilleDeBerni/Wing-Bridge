@@ -9,7 +9,7 @@ the project aims for [semantic versioning](https://semver.org/).
 
 ## [1.1.1] — 2026-12-10
 
-Build **#299** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
+Build **#302** on both platforms. Fixes found by a user who downloaded 1.1.0 on Windows
 and launched it several times, plus the way the app now shows that it runs (see below).
 **Verified on real machines.** Windows 11 PC (build 299, Opera): the page opens in 1 to 2
 seconds instead of 12 to 28; three launches within a few milliseconds leave a single copy
@@ -22,11 +22,15 @@ three tries on a minimized window; two windows: the most recently active one; do
 one search); with the tab closed it opens a new dedicated window; the unplugged-wing pill is
 orange without a stale rate. Mac (Safari, macOS 27, build 294 for the pill and 🔄 with the
 wing plugged in, ~31 Hz): Dock icon with its dot (it stays after 🔄), click and Cmd+Tab
-bring the page back, Quit shows the "stopped" notice, the Mac can sleep. **Not verified**:
+bring the page back, Quit shows the "stopped" notice, the Mac can sleep. The **bug / idea
+report** (builds 300 to 302) was seen on a Mac by the author (dialog, buttons, appearance); the
+anonymisation was checked with the real user and machine names of that Mac. **Not verified**:
+the report on Windows (clipboard, browser opening, folder opening), the clipboard and the
+pre-filled issue on a real GitHub page, a report e-mail actually received;
 the dedicated window with Edge, Chrome, Firefox, Brave and Vivaldi; the first activation of
 the hidden-tab search on a browser that had never been queried (Chromium turns on its
-accessibility mode, the cost was not measured); the Mac with the final build 299 on the
-wing's hardware beyond the checks above; Intel Mac.
+accessibility mode, the cost was not measured; Opera's load after a click was under 1 % of the
+machine); the Mac with the final build and the wing plugged in beyond the checks above; Intel Mac.
 
 ### Added
 
@@ -39,6 +43,7 @@ wing's hardware beyond the checks above; Intel Mac.
 ### Changed
 
 - **Closing the browser tab no longer stops Wing Bridge; only ⏻ Quit does.** The signal the page sent when closing could not be relied on: Safari drops it (measured on macOS 27; known WebKit bugs), so on Safari the app almost never stopped, while on other browsers a reload or a slowed background tab could stop it in the middle of a show. One behaviour on every browser is safer. The Bridge tab says so, and the browser's generic "leave this page?" box is gone. Relaunching the app or typing the address again brings the page back.
+- **README: a worn or generic USB hub or adapter can stop the wing from starting** (it stays in its bootloader). Seen on a Mac where the failures stopped after changing the adapter; plug the wing directly or through a good adapter. Wear is the author's hypothesis, not measured.
 
 ### Fixed
 

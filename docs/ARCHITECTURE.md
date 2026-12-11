@@ -201,7 +201,7 @@ Sept, tous démons, lancés au démarrage :
 | `osc_in_loop` | écoute le retour OSC de MA3 | événementiel |
 | `autosave_loop` | sauvegarde de récupération du profil | 5 s |
 | `vegas_loop` | chenillard de test des LEDs | à la demande |
-| `vie_loop` | arrêt à la fermeture de l'onglet (voir « Cycle de vie ») | 0,5 s |
+| `shcuts_auto` | renvoie tout seul les raccourcis à grandMA3 s'il ne les tient plus (voir `GRANDMA3_SYNC.md`) | 4 s |
 | serveur HTTP | interface web + file de frappes | événementiel |
 | `journal_disque` | écrit le journal sur disque par lots (voir « Journal différé ») | événementiel |
 
@@ -382,8 +382,8 @@ garde du module d'origine. Contrôle `test_handler_mince`.
    `Origin` ou `Host` trahit un autre site (y compris le DNS rebinding).
    Elle laisse passer une requête SANS `Origin` : tout programme local.
 2. **Jeton d'API** (25/09/2026, `wing_jeton.py`) : exigé sur **tout POST** et
-   sur `GET /api/keystrokes` (en-tête `X-Wing-Jeton`, ou `?jeton=` pour
-   `sendBeacon`). Un par lancement de l'app, conservé à travers `os.execv`.
+   sur `GET /api/keystrokes` (en-tête `X-Wing-Jeton` ; le paramètre `?jeton=` reste accepté
+   par le serveur mais la page ne l'utilise plus depuis la v1.1.1). Un par lancement de l'app, conservé à travers `os.execv`.
    L'onglet le reçoit dans la page (`<meta name="wing-jeton">`) et `api()`
    (ui/core.js) le joint ; l'assistant clavier le lit dans le fichier 0600
    (tableau ci-dessus) et le relit sur un refus 403.
@@ -408,9 +408,9 @@ réels trouvés : un index de fader à 10 000 créait 9 993 étiquettes, un inde
 à -1 écrivait dans la dernière, `bool("false")` valait `True`. Contrôle
 `test_validation_entrees`.
 
-## Cycle de vie : instance unique, réutilisation d'onglet, arrêt à la fermeture
+## Cycle de vie : instance unique, réutilisation d'onglet, arrêt volontaire seulement (⏻ Quitter)
 
-Deux comportements voulus, **universels** — aucune dépendance à un navigateur
+Trois comportements voulus, **universels** — aucune dépendance à un navigateur
 précis ni au mode `--app`, identiques sous Safari/Firefox :
 
 **1. Relancer l'app n'ouvre pas un 2ᵉ onglet.** Au tout début de `main()` (avant
@@ -529,14 +529,18 @@ puis « activer » à la suite). Vu par l'auteur sur Mac (Cmd+Tab et clic Dock).
 
 🪟 **Windows : le clic sur le bouton ne doit pas ouvrir un onglet de plus.** Constaté sur
 l'Asus : chaque clic ouvrait un nouvel onglet (`webbrowser.open`). `main()` passe donc à
-l'icône `_ouvrir_depuis_icone` : si la page est ouverte (`_ui_active()`) et que
-`wing_icone.activer_fenetre_page()` trouve la fenêtre du navigateur dont le titre contient
-« Wing → grandMA3 » (`EnumWindows`, restaure si réduite, `SetForegroundWindow`), on s'arrête
-là ; sinon (onglet en arrière-plan, API en échec, autre plateforme : renvoie `False`, ne lève
-jamais) on tente `wing_icone.activer_onglet_page()` (UI Automation : retrouve l'onglet caché derrière
-d'autres, `Select()`, ramène la fenêtre — voir `docs/WINDOWS.md`) ; en dernier recours la page est
-ouverte normalement (jamais pire qu'avant). **Non vérifié sur machine réelle** (le principe l'a été
-à la main sur Opera).
+l'icône `_ouvrir_depuis_icone`, qui essaie, dans cet ordre : (1) `wing_icone.activer_fenetre_page()` —
+la fenêtre du navigateur dont le titre contient « Wing → grandMA3 » (`EnumWindows`, restaure si
+réduite, `SetForegroundWindow`) ; (2) `wing_icone.activer_onglet_page()` — UI Automation, pour
+l'onglet CACHÉ derrière d'autres (le titre d'une fenêtre est celui de l'onglet affiché) : voir
+`docs/WINDOWS.md` ; (3) en dernier recours, `_ouvrir_url` (jamais pire qu'avant).
+⚠️ **Aucune condition sur `_ui_active()` pour (1) et (2)** (build #299) : le navigateur bride
+les minuteries d'une page cachée, qui passe « inactive » (battement une fois par minute, mesuré
+sur l'Asus) alors que son onglet existe ; garder cette condition ouvrait alors une NOUVELLE
+fenêtre. Page vraiment absente : ≈ 1 s perdue avant l'ouverture. Le script UI Automation
+**restaure la fenêtre réduite AVANT `Select()`** (l'ordre inverse donnait une page NOIRE, vu sur
+#298). Vérifié sur l'Asus (Opera, #299) : onglet caché, fenêtre réduite (3/3), page endormie,
+chemin rapide, deux fenêtres, double-clic.
 
 📝 **L'arrêt depuis l'icône est tracé.** `_quitter_depuis_icone` écrit
 `journal.moteur.arret_icone` AVANT `arret_propre()` (sans cela, l'arrêt par « Fermer la
@@ -565,8 +569,42 @@ la vraie fonction avec `_ui_active` / `_ouvrir_url` factices. Coût : ~3 s avant
 froid. Limite connue : un onglet en arrière-plan sonde plus lentement et peut ne pas être revenu
 au bout de 3 s (un 2ᵉ onglet s'ouvre alors).
 
-**Non vérifié (à la date de ce paragraphe)** : tout le côté Windows (fenêtre réduite, bouton et
-trait dans la barre, clic = page sans restaurer, « Fermer la fenêtre » = arrêt propre,
-icône tirée de l'exécutable, `SetCurrentProcessExplicitAppUserModelID`) — écrit mais
-jamais exécuté sur une vraie machine ; ouverture de la page à chaque clic (nouvel onglet
-ou onglet existant ? à mesurer sous Opera) ; Alt+Tab (une fenêtre réduite y figure).
+**Windows : vérifié sur l'Asus (Windows 11, Opera, build #299)** : fenêtre réduite et bouton avec
+son trait, clic = page devant sans onglet de plus, « Fermer la fenêtre » = arrêt propre et journalisé,
+onglet caché / fenêtre réduite / page endormie retrouvés sans nouvelle fenêtre, 🔄 et ⏻ Quitter.
+**Non vérifié** : Edge, Chrome, Firefox, Brave, Vivaldi ; le coût processeur de la TOUTE PREMIÈRE
+activation de l'accessibilité de Chromium ; Alt+Tab (une fenêtre réduite y figure).
+
+### Démarrage rapide : le manuel de MA3 ne bloque plus l'ouverture du port (v1.1.1)
+
+Lire les ~360 pages `keyword_*.html` du manuel MA3 prend de **12 à 60 s à froid sous Windows**
+(analyse de l'antivirus à la 1ʳᵉ lecture) ; `migrate_profile` le faisait pour corriger la casse
+des commandes du profil AVANT d'ouvrir le port : l'app semblait morte et l'utilisateur la
+relançait. Désormais `main()` pose `wing_ma3.differer_lecture_manuel(True)` : `ma3_motscles()`
+rend tout de suite un **repli** (mots que l'app connaît) ; le fil de fond
+`terminer_demarrage_motscles` lit le manuel, lève le différé, puis `recorriger_profil_courant()`
+repasse la correction de casse sur le profil déjà chargé (ne remplace une valeur que si elle n'a
+pas changé entre-temps ; journal `journal.ma3.casse_recorrigee`). Mesuré sur l'Asus : la page
+s'ouvre en 1 à 2 s au lieu de 12 à 28. Même chantier : le fichier du jeton s'écrit sous un nom
+**unique par appel** (`<nom>.<pid>.<aléa>.part`), car trois instances lancées coup sur coup se
+disputaient un nom fixe (`File exists` sous Windows).
+
+### 🔄 « Redémarrer le moteur » : le bridge repart, l'onglet n'est pas doublé (v1.1.1)
+
+`_post_hard_reset` pose deux variables d'environnement, héritées par l'`execv` (macOS) comme par le
+process neuf (Windows) : `WING_BRIDGE_REPRISE=1` si le bridge tournait (ou si `resume_mode` valait
+« bridge ») — lue et CONSOMMÉE par `reprendre_bridge_apres_redemarrage()`, qui arme `resume_mode`
+(même mécanisme que « Démarrer automatiquement ») ; et `WING_ONGLET_OUVERT=1` si un onglet battait
+(`_ui_active()`), pour que le successeur n'en ouvre pas un SECOND (l'onglet se recharge seul par
+changement d'`instance`). La page n'affiche pas le voile « arrêté » pendant ce redémarrage
+(`redemarrageEnCours`). Cas connu, non corrigé : l'ancien moteur peut avoir lancé un assistant
+clavier avant de disparaître — deux assistants un court instant.
+
+### Pastille « Bridge » sans cadence périmée (v1.1.1)
+
+`/api/status` expose `reprise_bridge` (= `STATE["resume_mode"] == "bridge"`). Wing débranchée, deux
+chemins existent (voir `HARDWARE.md`, « Reprise du bridge ») : `WingUnplugged` (mode `bridge`) ou
+le filet « flux muet » / `errno 5` sous Windows (mode `idle`, `resume_mode` = `bridge`). `majSanteBridge`
+(`ui/bridge.js`) affiche donc, quand `!s.wing && (s.mode === "bridge" || s.reprise_bridge)`, la pastille
+orange « en attente de la wing » SANS cadence — avant, elle gardait la dernière valeur (vert « 31,5 Hz »
+sur Mac, « arrêté — 14,9 Hz » sur Windows). Contrôle de fumée 85, vu rouge par réinjection.

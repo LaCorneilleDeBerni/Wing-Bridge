@@ -1443,6 +1443,14 @@ raccourcis par défaut. Non reproduit par un essai dédié (pas de relance avec 
 Le renvoi automatique (`shcuts_auto_tick`) est PROUVÉ sous Windows : écart provoqué par OSC
 (`Set KeyboardShortcut 95 …`), corrigé ~2 s plus tard.
 
+**Renvoi automatique des raccourcis (v1.1.1, `wing_raccourcis.shcuts_auto_boucle`).** Un fil
+(`shcuts_auto`) fait un tour toutes les 4 s. `shcuts_auto_tick()` renvoie la table
+(`shcuts_envoyer`) quand grandMA3 ne la tient plus. Garde-fous : seulement **bridge démarré**,
+**plugin qui répond** (sinon on ne SAIT pas), jamais s'il y a une **collision** (l'écriture est
+refusée), au plus **3 renvois par 10 minutes** et **20 s d'écart** (jamais de boucle d'envois) ;
+journal `journal.shcut.auto`. Réglage MACHINE `shcuts_auto` (défaut : oui ; case dans Paramètres, carte « Lancement », route `POST /api/shcuts_auto`, journal `journal.reglage.shcuts_auto_on/off`).
+Contrôle de fumée dans `smoke_raccourcis.py`.
+
 ⚠️ **Prérequis, piège vécu** : l'option **ShCuts doit être ACTIVE dans MA3
 lui-même**. Le fichier porte `KeyboardShortcutsActive="Yes"`, mais ça ne prouve
 pas que la console l'a activée : sans cela, les frappes du mode console sont

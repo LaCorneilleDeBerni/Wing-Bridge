@@ -600,6 +600,24 @@ guéri par ENDPOINT UNBLOCK).
 `_usb_boucle` : le tour « aucune wing ouverte » est dans `_tour_sans_wing()`
 (extrait tel quel le 07/12/2026).
 
+**Pastille « Bridge » pendant l'attente (v1.1.1).** Pendant l'attente de la wing, l'état peut être
+`mode = "bridge"` (`WingUnplugged`) OU `mode = "idle"` avec `resume_mode = "bridge"` (filet
+« flux muet » / `errno 5`). `/api/status` expose donc `reprise_bridge` et la pastille affiche
+« en attente de la wing » (orange, sans cadence) dans les deux cas — voir `ARCHITECTURE.md`,
+« Pastille Bridge sans cadence périmée ». Mesuré sur l'Asus : débranchement = pastille orange sans
+Hz, rebranchement = verte, le bridge repart.
+
+## Wing bloquée en bootloader au branchement : câble, hub, adaptateur (10/12/2026)
+
+La wing arrive TOUJOURS en bootloader à la mise sous tension (480 Mb/s, « Device Speed = 2 ») ; son
+firmware vit en RAM et doit être renvoyé à chaque branchement. Causes documentées d'un démarrage
+raté : un **câble défectueux** (30 % de réussite contre 100 % avec un bon câble) et un **hub / adaptateur
+USB-A→USB-C générique** (0/6 contre 6/6 en direct sur Windows ; sur Mac, la wing derrière un « USB2.0 HUB »
+échouait de façon répétée, puis plus aucun échec après changement d'adaptateur, 10/12/2026).
+Hypothèse de l'auteur, NON mesurée : des hubs très utilisés s'usent. Hypothèses réfutées : « batterie »
+ou « sortie de veille » (échecs constatés sur secteur). ⏻ Quitter laisse la wing en bootloader (4/4),
+🔄 non. Conseil au README : brancher la wing directement ou par un bon adaptateur.
+
 ## Valeurs fantômes après une reconnexion
 
 À chaque reconnexion, `prev_faders` / `prev_encs` gardaient l'état d'AVANT la
